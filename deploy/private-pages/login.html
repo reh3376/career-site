@@ -1,0 +1,140 @@
+<!doctype html>
+<!--
+  The sign-in box every private page shows until the right username and
+  password are given. It is one file with nothing to load, and it names no
+  page: the web server serves it in place of whatever was asked for.
+
+  It decides nothing. It sends what was typed to the web server, which holds
+  the one username and a hash of the one password. Right: the server sets a
+  cookie and this page reloads into the real one. Wrong: the visitor is sent
+  to the site's landing page.
+
+  See deploy/README.md, "Private pages".
+-->
+<html lang="en" data-private-page="sign-in">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<title>Sign in</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; }
+  main {
+    min-height: 100%;
+    display: grid;
+    place-items: center;
+    padding: 1.25rem;
+  }
+  body {
+    background: #0e1716;
+    color: #e3ecea;
+    font: 1.0625rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .box {
+    width: 100%;
+    max-width: 24rem;
+    padding: 1.75rem;
+    border: 1px solid #6f8280;
+    border-radius: 8px;
+    background: #152120;
+    box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 0.45);
+  }
+  h1 { margin: 0 0 1.25rem; font-size: 1.375rem; line-height: 1.25; }
+  label { display: block; margin: 1rem 0 0.3rem; font-weight: 600; }
+  input {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.5rem 0.75rem;
+    border: 2px solid #9cb0ad;
+    border-radius: 6px;
+    background: #0d1615;
+    color: #e3ecea;
+    font: inherit;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1.5rem; }
+  button {
+    min-height: 2.75rem;
+    padding: 0.5rem 1.25rem;
+    border: 2px solid #7cc3c9;
+    border-radius: 6px;
+    background: #7cc3c9;
+    color: #0d1615;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  button.quiet { background: transparent; color: #93d0d5; border-color: #6f8280; }
+  button[disabled] { opacity: 0.6; cursor: progress; }
+  :focus-visible { outline: 3px solid #f0cd82; outline-offset: 2px; }
+  .note { margin: 1rem 0 0; color: #9cb0ad; font-size: 0.9375rem; }
+</style>
+</head>
+<body>
+<main>
+<div class="box" role="dialog" aria-modal="true" aria-labelledby="heading">
+  <h1 id="heading">Sign in to continue</h1>
+  <form id="form" method="post" autocomplete="on" novalidate>
+    <label for="username">Username</label>
+    <input id="username" name="username" type="text" autocomplete="username"
+           autocapitalize="none" autocorrect="off" spellcheck="false" required autofocus>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <div class="row">
+      <button type="submit" id="open">Open</button>
+      <button type="button" id="cancel" class="quiet">Cancel</button>
+    </div>
+  </form>
+  <noscript><p class="note">This page needs scripts turned on.</p></noscript>
+</div>
+</main>
+<script>
+(function () {
+  "use strict";
+  var HOME = "/";
+  // The page's own folder is the first part of the address. This file is
+  // served for every address under it, so it works that out from where it is.
+  var folder = "/" + (location.pathname.split("/")[1] || "");
+  var form = document.getElementById("form");
+  var open = document.getElementById("open");
+
+  function leave() { location.replace(HOME); }
+
+  // Basic credentials are bytes. Encode the text as UTF-8 first, so a
+  // password with an accent or a symbol outside Latin-1 is sent as typed.
+  function basic(username, password) {
+    var bytes = new TextEncoder().encode(username + ":" + password);
+    var text = "";
+    for (var i = 0; i < bytes.length; i++) text += String.fromCharCode(bytes[i]);
+    return "Basic " + btoa(text);
+  }
+
+  document.getElementById("cancel").addEventListener("click", leave);
+
+  form.addEventListener("submit", function (event) {
+    event.preventDefault();
+    var username = document.getElementById("username").value;
+    var password = document.getElementById("password").value;
+    // Nothing typed is a failed sign-in, like anything else that is wrong.
+    if (!username || !password) { leave(); return; }
+    open.disabled = true;
+    fetch(folder + "/_enter", {
+      method: "POST",
+      headers: { Authorization: basic(username, password) },
+      credentials: "same-origin",
+      cache: "no-store",
+      redirect: "error"
+    }).then(function (answer) {
+      // 204 and nothing else means the server set the cookie. The same
+      // address now answers with the real page.
+      if (answer.status === 204) location.reload();
+      else leave();
+    }, leave);
+  });
+})();
+</script>
+</body>
+</html>

@@ -16,6 +16,7 @@ import (
 
 	v1 "github.com/reh3376/career-site/services/api/gen/career/v1"
 	"github.com/reh3376/career-site/services/api/internal/corpusscope"
+	"github.com/reh3376/career-site/services/api/internal/dbturn"
 	"github.com/reh3376/career-site/services/api/internal/hiring"
 	"github.com/reh3376/career-site/services/api/internal/jd"
 	"github.com/reh3376/career-site/services/api/internal/prompts"
@@ -381,6 +382,10 @@ func (f *fakeResumes) WriteReviewResume(ctx context.Context, submissionID int64,
 // and never part of what the member is sent.
 func TestReviewResumeAgainstPostgres(t *testing.T) {
 	h, pool, ctx := hiringStack(t)
+	// This test holds a résumé at "writing" while it reads what the admin
+	// is shown. hiring's tests fail every row in that state, as a restart
+	// does, so the two take turns.
+	dbturn.ReviewResumes(t, pool)
 	// The gate is whatever is in force: a stored setting wins over the
 	// fallback, so the test reads it and does not assume one. The run is
 	// marked as having finished below it, which is what the offer reads.

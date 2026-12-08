@@ -12,6 +12,8 @@ deploy/
 ├── setup-server.sh              one-shot server provisioning
 ├── corpus-sync.sh               rsync the private corpus to the box (`make sync-corpus`)
 ├── corpus-manifest.example.txt  shape of the gitignored docs/personal/corpus-manifest.txt
+├── private-pages.sh             a static page behind one username and password (see "Private pages")
+├── private-pages/login.html     the sign-in box every private page shows until signed in
 └── live-check.sh                functional check of a running deployment
 ```
 
@@ -362,6 +364,113 @@ come back. Everything under the private mount is ingested as
 text is never quoted on the site. The manifest kinds include `profile`, the
 owner's career facts sheet that the JD judge reads first on every call. The
 sync never deletes on the server.
+
+## Private pages
+
+A private page is a folder of static files that the site's web server
+serves at an address of its own, to anyone who gives one username and
+password. It is for something to hand to a few people: a briefing, a draft.
+It has nothing to do with the site's accounts, its database or the api.
+
+Nothing about a page is in this repository: not its address, not its files,
+not its username. This repository holds the general part only, which is
+`deploy/private-pages.sh`, the sign-in box, and two blocks in the
+Caddyfiles. A page lives in the private repository, one folder each:
+
+| In `docs/personal/private-pages/<name>/` | What it is |
+|---|---|
+| `site/` | The page's files, `index.html` first |
+| `login.env` | `PAGE_USERNAME` and `PAGE_PASSWORD`. Never committed, never sent to the server |
+| `page.caddy` | Built from the name and `login.env`. Holds a hash of the password. Never committed |
+
+`<name>` is the address: the page answers at `/<name>/`.
+
+```bash
+deploy/private-pages.sh new <name> <folder>   # register a folder as a page
+$EDITOR docs/personal/private-pages/<name>/login.env
+deploy/private-pages.sh try <name>            # run it here, behind Caddyfile.prod, at http://localhost:8480/<name>/
+deploy/private-pages.sh push <name>           # install it on the server
+deploy/private-pages.sh remove <name>         # take it off the server
+deploy/private-pages.sh selftest              # the checks below, on a made-up page
+```
+
+To change the username or password, edit `login.env` and `push` again. That
+also signs out anyone who was signed in.
+
+### How the check works
+
+The web server makes the decision. The page's own script does not.
+
+| Asked for | Answer |
+|---|---|
+| The sign-in call, with the right pair | A cookie, and nothing else |
+| Any address under the page, with that cookie | The page's own files |
+| Any address under the page, without it | The sign-in box, whatever was asked for |
+
+So no file of a page is sent to someone who has not signed in. The box
+sends what was typed to the web server, which compares it with the one
+username and a bcrypt hash of the one password. A wrong pair is answered
+401 with no cookie, and the box sends the visitor to the landing page.
+
+The cookie is unreadable by a script, sent over https only, sent to that
+page's address only, and gone when the browser closes. It is the same for
+everyone who signs in, and each `push` makes a new one.
+
+A page is sent with `X-Robots-Tag: noindex`, `Cache-Control: no-store`,
+and a content policy of its own in place of the site's, because a
+self-contained page carries its fonts and images inside its own files.
+
+### Where it lives on the server
+
+In the web server's data volume, `caddy_data`, under `/data/private-pages`:
+`sites/<name>/` for the files, `caddy/<name>.caddy` for the snippet, and
+`login.html`. Caddyfile.prod loads `caddy/*.caddy`, and on a server with no
+page that pattern matches nothing.
+
+`push` runs `selftest` first, then sends the page over ssh into the
+running caddy container. There it checks that the web server would accept
+its config with the new snippet, on a copy, before it changes anything.
+Then it swaps the page in and reloads the web server without a restart. If
+the reload fails it puts back what was there. A bad snippet left in place
+would stop the whole site from starting the next time caddy restarts,
+which is why it is checked first.
+
+Nothing here needs a rollout once Caddyfile.prod loads private pages. The
+volume is not in any backup, and does not need to be: the page is in the
+private repository, and `push` puts it back.
+
+### What `selftest` proves
+
+It starts the real Caddyfile.prod in a throwaway container, with stand-ins
+for the web app, the api and /v2c, and checks 43 things, among them:
+
+- every file of the page is answered with the sign-in box until signed in,
+  and byte for byte afterwards;
+- a wrong pair, a missing pair, a wrong username with the right password
+  and a cookie one character off are each refused, and none is answered
+  with a cookie;
+- the refusal carries no `WWW-Authenticate`, so the browser shows no
+  prompt of its own;
+- a 401 from the api keeps its own header and body, and every other
+  address is answered with the site's own content policy, so the rest of
+  the site is as it was;
+- a page whose config the web server would refuse is not installed, and
+  the web server still starts afterwards.
+
+`push` checks the installed page from outside the same way, without the
+pair. The pair is never sent from the owner's machine to the server: only
+the owner signing in sends it.
+
+### What it does not do
+
+- It does not limit how often a pair can be tried. The address is not
+  published and the password must be 12 characters or more, and that is
+  the whole defence against guessing.
+- It keeps no record of who signed in. There is one pair, shared by
+  everyone who has it.
+- It does not hide that an address exists: a private page answers with a
+  sign-in box, where an address nobody has registered answers with the
+  site's own 404.
 
 ## Embeddings and the LLM (Ollama)
 

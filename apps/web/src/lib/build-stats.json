@@ -9,15 +9,15 @@
     "botNames": [
       "dependabot[bot]"
     ],
-    "byAssistant": 569,
-    "byBot": 25,
+    "byAssistant": 575,
+    "byBot": 28,
     "byOwner": 47,
-    "commits": 1057,
-    "days": 71,
+    "commits": 1070,
+    "days": 82,
     "firstCommit": "2026-09-18",
-    "lastCommit": "2026-11-27",
-    "merges": 416,
-    "nonMerge": 641,
+    "lastCommit": "2026-12-08",
+    "merges": 420,
+    "nonMerge": 650,
     "ownerNames": [
       "Roger Edward Henley II",
       "Roger Henley"
@@ -25,12 +25,12 @@
   },
   "lines": {
     "code": {
-      "files": 600,
+      "files": 602,
       "languages": [
         {
-          "files": 182,
+          "files": 183,
           "language": "Go",
-          "lines": 52391
+          "lines": 52458
         },
         {
           "files": 167,
@@ -53,9 +53,9 @@
           "lines": 7788
         },
         {
-          "files": 21,
+          "files": 22,
           "language": "Shell",
-          "lines": 2774
+          "lines": 3436
         },
         {
           "files": 34,
@@ -68,7 +68,7 @@
           "lines": 268
         }
       ],
-      "lines": 114055
+      "lines": 114784
     },
     "config": {
       "files": 35,
@@ -103,10 +103,10 @@
         {
           "files": 149,
           "language": "Markdown",
-          "lines": 40892
+          "lines": 41001
         }
       ],
-      "lines": 40892
+      "lines": 41001
     },
     "generated": {
       "files": 78,
@@ -119,7 +119,7 @@
         {
           "files": 19,
           "language": "TypeScript",
-          "lines": 31376
+          "lines": 31385
         },
         {
           "files": 1,
@@ -137,15 +137,15 @@
           "lines": 183
         }
       ],
-      "lines": 97672
+      "lines": 97681
     },
     "tests": {
-      "files": 130,
+      "files": 131,
       "languages": [
         {
-          "files": 108,
+          "files": 109,
           "language": "Go",
-          "lines": 22683
+          "lines": 22748
         },
         {
           "files": 16,
@@ -158,7 +158,7 @@
           "lines": 807
         }
       ],
-      "lines": 25135
+      "lines": 25200
     }
   },
   "structure": {
@@ -166,7 +166,7 @@
     "ciChecks": 15,
     "customChecks": 6,
     "directDependencies": 27,
-    "goTests": 573,
+    "goTests": 575,
     "migrations": 79,
     "pythonTests": 35,
     "requirements": 237,
