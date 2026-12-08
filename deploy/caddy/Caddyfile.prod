@@ -62,6 +62,32 @@
     @site not path /v2c /v2c/*
     header @site Content-Security-Policy "default-src 'self'; img-src 'self' data: https://avatars.githubusercontent.com https://api.github.com; font-src 'self' https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self' https://api.github.com https://api.pwnedpasswords.com https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 
+    # Private pages: static pages that need one username and password.
+    #
+    # Each one is a snippet the web server loads from its own data volume.
+    # Neither the snippet nor the page is in this repository, so this file
+    # says nothing about what they are or where they are. On a server that
+    # has none, the pattern matches no file and nothing is loaded.
+    # deploy/private-pages.sh builds and installs them; see deploy/README.md.
+    import /data/private-pages/caddy/*.caddy
+
+    # A private page's sign-in answers 401 when the pair is wrong. Sent as
+    # it comes, that answer carries WWW-Authenticate, and the browser puts
+    # its own password prompt over the page's. This takes the header off.
+    #
+    # It touches only a 401 that Caddy itself raises, and a private page's
+    # sign-in is the one thing here that raises one. A 401 from the api or
+    # from /v2c is a response, not an error, and passes through as it was
+    # sent. Every other error is answered exactly as it was before this
+    # block existed. deploy/private-pages.sh selftest checks all three.
+    handle_errors {
+        @sign_in_refused `{err.status_code} == 401`
+        handle @sign_in_refused {
+            header -WWW-Authenticate
+            respond 401
+        }
+    }
+
     # /v2c -> the veterans' military-to-civilian translator. X-Real-IP is
     # set here (replacing anything the client sent) because the
     # translator's per-visitor rate limit keys on it, as the api's does.

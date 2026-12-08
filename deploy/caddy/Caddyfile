@@ -6,6 +6,21 @@
 :80 {
     encode zstd gzip
 
+    # Private pages, as in Caddyfile.prod: snippets loaded from the web
+    # server's data volume, none of them in this repository. With none
+    # installed the pattern matches no file. See deploy/README.md.
+    import /data/private-pages/caddy/*.caddy
+
+    # Takes WWW-Authenticate off a refused private-page sign-in, so the
+    # browser shows no password prompt of its own. As in Caddyfile.prod.
+    handle_errors {
+        @sign_in_refused `{err.status_code} == 401`
+        handle @sign_in_refused {
+            header -WWW-Authenticate
+            respond 401
+        }
+    }
+
     # /api/* -> Go API. Same-origin routing means the browser never touches
     # api:8080 directly; cookies stay first-party and CORS is unnecessary.
     handle /api/* {
