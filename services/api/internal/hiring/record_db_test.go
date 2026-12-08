@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+
+	"github.com/reh3376/career-site/services/api/internal/dbturn"
 )
 
 func recordReqs() []RequirementInput {
@@ -443,6 +445,9 @@ func TestOverrideChangesTheEffectiveValue(t *testing.T) {
 // off. Nothing here writes to the submission.
 func TestReviewResumeRow(t *testing.T) {
 	r, ctx := testRepo(t)
+	// This test ends by failing every résumé left at "writing", in the
+	// whole table. Another package's test may be holding one there.
+	dbturn.ReviewResumes(t, r.pool)
 	reviewer := testUser(t, r, ctx)
 	f := newFixture(t, r, ctx, 0.6)
 
