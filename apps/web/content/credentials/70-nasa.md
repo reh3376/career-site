@@ -10,4 +10,4 @@ order: 70
 visibility: public
 ---
 
-Number theory: algorithms for fast factorisation of large primes, aimed at RSA public-key cryptography. The work helped start the Great Internet Mersenne Prime Search.
+Number theory: algorithms for fast factorisation of products of large primes, aimed at breaking RSA public-key encryption. The work helped start the Great Internet Mersenne Prime Search.
