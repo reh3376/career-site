@@ -19,8 +19,8 @@ running while it was being improved.
 
 Replaced the dry house, the largest project of the role. The original
 was built in 1948 and was still in service, with availability,
-performance and quality all badly degraded. Built its replacement and
-took dry house OEE (overall equipment effectiveness) from between 0.40
+performance and quality all badly degraded. Co-designed and built its replacement
+and took dry house OEE (overall equipment effectiveness) from between 0.40
 and 0.59 to above 0.90.
 
 The plant ran on Allen-Bradley, Siemens and GE PLCs, mostly

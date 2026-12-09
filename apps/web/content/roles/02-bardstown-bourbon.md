@@ -16,10 +16,12 @@ Led capital projects, process engineering and automation, and
 ISO-certified quality systems. Built and grew cross-functional
 engineering teams, and managed vendors and integrators.
 
-Doubled plant capacity, delivered during a live-plant controls
-migration from Allen-Bradley L82 to a new Ignition build, with
-production continuing throughout. Recognised by the Ignition Discovery
-Award at ICC 2019.
+Doubled plant capacity by adding a new distillation column,
+fermenters and cookers, with production continuing throughout. The new
+equipment came up on a live-plant controls migration: Allen-Bradley
+ControlLogix processors from L63 to L82, and a new Ignition SCADA
+system. The migration was recognised by the Ignition Discovery Award at
+ICC 2019.
 
 Cut natural-gas use by more than 40%. The energy project was recognised
 by the EPA / ENERGY STAR Project of the Year and the Douglas C. Griffin
