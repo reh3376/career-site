@@ -35,7 +35,7 @@
         {
           "files": 167,
           "language": "TSX",
-          "lines": 32112
+          "lines": 32114
         },
         {
           "files": 82,
@@ -68,7 +68,7 @@
           "lines": 268
         }
       ],
-      "lines": 114784
+      "lines": 114786
     },
     "config": {
       "files": 35,
@@ -103,10 +103,10 @@
         {
           "files": 149,
           "language": "Markdown",
-          "lines": 41001
+          "lines": 41004
         }
       ],
-      "lines": 41001
+      "lines": 41004
     },
     "generated": {
       "files": 78,
@@ -150,7 +150,7 @@
         {
           "files": 16,
           "language": "TypeScript",
-          "lines": 1645
+          "lines": 1649
         },
         {
           "files": 6,
@@ -158,7 +158,7 @@
           "lines": 807
         }
       ],
-      "lines": 25200
+      "lines": 25204
     }
   },
   "structure": {

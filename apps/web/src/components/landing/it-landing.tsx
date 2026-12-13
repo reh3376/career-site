@@ -145,16 +145,18 @@ export function ItLanding({ signedIn = false }: { signedIn?: boolean }) {
             <span aria-hidden="true" className="text-accent">
               &middot;
             </span>
-            Doubled capacity at Bardstown Bourbon during
-            a live-plant controls migration. Ignition Discovery Award,
-            ICC 2019.
+            Doubled capacity at Bardstown Bourbon with a new distillation
+            column, fermenters and cookers, during a live-plant migration
+            from Allen-Bradley L63 to L82 and onto Ignition SCADA. Ignition
+            Discovery Award, ICC 2019.
           </li>
           <li className="flex gap-3">
             <span aria-hidden="true" className="text-accent">
               &middot;
             </span>
             Cut natural-gas use by more than 40%. EPA / ENERGY STAR Project
-            of the Year and the Griffen Environmental Award, both 2021.
+            of the Year and the Douglas C. Griffin Environmental Sustainability
+            Award, both 2021.
           </li>
         </ul>
 
