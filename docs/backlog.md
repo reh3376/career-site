@@ -1536,6 +1536,20 @@ Still open:
 
 ## 6. Site and content
 
+- **Add the "Strictly From Nowhere" podcast episode to the podcasts
+  section.** Roger asked on 2026-12-14. The episode is "Roger Henley |
+  The Future of Human AI Symbiosis" on the Strictly From Nowhere
+  Podcast (YouTube, https://youtu.be/6-FDbmx2Sag). The section
+  (`apps/web/src/components/landing/podcasts.tsx`, both landing modes)
+  is built around one show today, "Two Guys and a PLC", with that
+  show's logo and name, so a second show needs each episode to carry
+  its show; the newest-first order and link-out rule (no embed, nothing
+  loaded from YouTube) stay. Roger wants a brief summary with it: it is
+  drawn from the episode's own description or transcript, never written
+  from inference, and Roger approves its words before it ships. The
+  title and date come from the episode's page, as the existing entries'
+  do. Done when Roger has approved it live.
+
 - **`activity_events.session_id` is never written.** Found 2026-10-12
   while the welcome-back panel shipped and rendered nothing. The column
   has existed since the table did; all 272 production rows carry NULL.
