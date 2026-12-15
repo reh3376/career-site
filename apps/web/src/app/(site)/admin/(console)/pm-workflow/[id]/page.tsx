@@ -6,7 +6,7 @@ import { callApi } from "@/lib/api-fetch";
 import { getSessionCookie } from "@/lib/session";
 
 import { setPmwReviewAction, withdrawPmwAction } from "../actions";
-import { ExportPanel } from "../export";
+import { RespondentCsv } from "../downloads";
 import { STATUS_LABEL, minutes, type PmwSummary } from "../types";
 
 export const metadata: Metadata = { title: "Admin · PM workflow response" };
@@ -183,8 +183,23 @@ export default async function PmwResponse({ params }: { params: Promise<{ id: st
         ) : null}
       </dl>
 
-      <div className="mt-12">
-        <ExportPanel preselect={[s.respondentId]} />
+      <div className="mt-12 rounded-md border border-line bg-paper-2 px-5 py-5">
+        <h2 className="font-mono text-[11px] tracking-[0.14em] text-ink-3 uppercase">Their data</h2>
+        <p className="mt-2 text-sm text-ink-2">
+          Every answer in this response as one CSV, in the form&apos;s order and keyed on user_id, whatever its review
+          status. The follow-up email and your notes are never in it.
+        </p>
+        <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3">
+          <RespondentCsv id={s.respondentId} synthetic={Boolean(s.synthetic)} />
+          {s.synthetic ? null : (
+            <Link
+              href={`/admin/pm-workflow/export?dataset=answers&scope=everything&ids=${s.respondentId}`}
+              className="text-sm text-accent"
+            >
+              Choose columns and rows
+            </Link>
+          )}
+        </div>
       </div>
 
       <form action={withdrawPmwAction} className="mt-12 rounded-md border border-signal px-5 py-5">
