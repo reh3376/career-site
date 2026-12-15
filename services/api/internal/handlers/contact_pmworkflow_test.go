@@ -15,6 +15,7 @@ import (
 	v1 "github.com/reh3376/career-site/services/api/gen/career/v1"
 	"github.com/reh3376/career-site/services/api/internal/auth"
 	"github.com/reh3376/career-site/services/api/internal/email"
+	"github.com/reh3376/career-site/services/api/internal/pmworkflow"
 	"github.com/reh3376/career-site/services/api/internal/turnstile"
 	"github.com/reh3376/career-site/services/api/internal/users"
 )
@@ -240,6 +241,85 @@ func TestSurveyContactIsStoredAnonymouslyAgainstPostgres(t *testing.T) {
 			return
 		case <-deadline:
 			t.Fatal("no mail to the owner for the survey's message")
+		}
+	}
+}
+
+// A removal request about a test run (FR-PMW-14) says so in its
+// subject, in the inbox and in the owner's mail, so it is never taken for
+// a real one. The label comes from the stored flag: a real response, and
+// an id that names nothing, are not labelled.
+func TestSurveyContactAboutATestRunSaysSoAgainstPostgres(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		if os.Getenv("CI") != "" {
+			t.Fatal("TEST_DATABASE_URL is unset in CI: the database-backed tests would skip silently")
+		}
+		t.Skip("TEST_DATABASE_URL not set; skipping the database-backed path")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	repo := users.New(pool)
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	// A throwaway instrument version, so the real version's row is never
+	// written with a stand-in definition.
+	in := pmworkflow.Current
+	suffix, _ := pmworkflow.NewPublicID()
+	in.FormVersion = "pmw-test-" + suffix
+	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM pmw_instruments WHERE form_version = $1`, in.FormVersion) })
+	stored := func(test bool) string {
+		t.Helper()
+		resp := pmworkflow.Response{Consent: true, FormVersion: in.FormVersion, ConsentVersion: in.ConsentVersion,
+			Tasks: []pmworkflow.TaskAnswer{{TaskID: "M01", KCR: "keep"}}, Synthetic: test}
+		if err := in.Check(&resp); err != nil {
+			t.Fatal(err)
+		}
+		id, err := repo.PMWInsert(ctx, &in, []byte(`{}`), &resp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM pmw_respondents WHERE public_id = $1`, id) })
+		return id
+	}
+
+	mail := &captureMailer{got: make(chan email.Message, 8)}
+	h := NewContact(log, repo, NewAuth(log, repo, nil, nil, AuthConfig{}), mail,
+		"owner@example.test", "site@example.test", "https://example.test")
+	subjects := func(id string) (inbox, mailed string) {
+		t.Helper()
+		res, err := h.SubmitContact(ctx, surveyContactReq(id, "any-token"))
+		if err != nil {
+			t.Fatalf("submit about %s: %v", id, err)
+		}
+		ticket := res.Msg.GetTicketId()
+		t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM support_messages WHERE ticket_id = $1`, ticket) })
+		if err := pool.QueryRow(ctx, `SELECT subject FROM support_messages WHERE ticket_id = $1`, ticket).Scan(&inbox); err != nil {
+			t.Fatal(err)
+		}
+		deadline := time.After(5 * time.Second)
+		for {
+			select {
+			case m := <-mail.got:
+				if strings.Contains(m.TextBody, id) {
+					return inbox, m.Subject
+				}
+			case <-deadline:
+				t.Fatalf("no mail to the owner about %s", id)
+			}
+		}
+	}
+
+	if inbox, mailed := subjects(stored(true)); inbox != "Remove my response (test run)" || !strings.HasSuffix(mailed, "Remove my response (test run)") {
+		t.Fatalf("a test run's removal request: inbox %q, mail %q", inbox, mailed)
+	}
+	for _, id := range []string{stored(false), surveyID} {
+		if inbox, mailed := subjects(id); inbox != "Remove my response" || strings.Contains(mailed, "test run") {
+			t.Fatalf("labelled as a test run (%s): inbox %q, mail %q", id, inbox, mailed)
 		}
 	}
 }

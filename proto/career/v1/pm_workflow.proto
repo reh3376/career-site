@@ -57,8 +57,9 @@ service PmWorkflowService {
     option (career.v1.audit) = AUDIT_LEVEL_RECORDED;
   }
   // Exports one dataset (CSV) or every dataset (JSON), keyed by
-  // user_id (the respondent id), limited to a curation scope and
-  // optionally to a list of respondents. Contacts and curator notes are never exported.
+  // user_id (the respondent id), limited to a curation scope, or to
+  // test runs alone, and optionally to a list of respondents. Contacts
+  // and curator notes are never exported.
   rpc ExportPmWorkflowDataset(ExportPmWorkflowDatasetRequest) returns (ExportPmWorkflowDatasetResponse) {
     option (career.v1.auth) = AUTH_LEVEL_ADMIN;
     option (career.v1.audit) = AUDIT_LEVEL_RECORDED;
@@ -75,6 +76,13 @@ service PmWorkflowService {
   // asked, keeping only a tombstone (respondent id, when, who, why) so the
   // deletion itself is on record.
   rpc WithdrawPmWorkflowResponse(WithdrawPmWorkflowResponseRequest) returns (WithdrawPmWorkflowResponseResponse) {
+    option (career.v1.auth) = AUTH_LEVEL_ADMIN;
+    option (career.v1.audit) = AUDIT_LEVEL_RECORDED;
+  }
+  // Marks a response as a test run, or back as a real response. A test
+  // run leaves every real dataset and scope and can be exported only
+  // under the test scope; the change is kept in the response's history.
+  rpc SetPmWorkflowTest(SetPmWorkflowTestRequest) returns (SetPmWorkflowTestResponse) {
     option (career.v1.auth) = AUTH_LEVEL_ADMIN;
     option (career.v1.audit) = AUDIT_LEVEL_RECORDED;
   }
@@ -342,8 +350,11 @@ message SubmitPmWorkflowRequest {
   // Honeypot. A hidden field no person sees; anything in it marks the
   // submission as automated.
   string website = 16 [(buf.validate.field).string.max_len = 200];
-  // True when the owner's own agent is driving the form; the row is
-  // stored but kept out of every dataset.
+  // A test run (the survey's ?test=1 link, or an agent's run): stored
+  // as a test, kept out of every real dataset, and exported only under
+  // the test scope. A test run carrying a bot-check token is verified
+  // like any response; one without a token is not challenged and is
+  // capped per address instead.
   bool synthetic = 17;
 }
 
@@ -379,7 +390,8 @@ message PmwResponseSummary {
   int32 seconds_to_complete = 9;
   // Whether a follow-up email was left.
   bool has_contact = 10;
-  // Whether the owner's agent produced this row.
+  // Whether this is a test run (submitted through the test link or an
+  // agent, or marked as a test by the owner).
   bool synthetic = 11;
 }
 
@@ -405,8 +417,12 @@ message ListPmWorkflowResponsesRequest {
       "excluded"
     ]
   }];
-  // Include agent-driven rows.
+  // Real responses and test runs together, test runs flagged. The
+  // console lists one or the other instead (test_runs).
   bool include_synthetic = 2;
+  // Test runs only, instead of real responses. The counts stay those of
+  // the real responses.
+  bool test_runs = 3;
 }
 
 // The response list.
@@ -456,6 +472,10 @@ message PmwReviewEvent {
   google.protobuf.Timestamp created_at = 4;
   // Who set it.
   string reviewer_email = 5;
+  // review for a curation judgement; test or real when the response was
+  // marked as a test run or as a real response, with status and reason
+  // the verdict it already had.
+  string kind = 6;
 }
 
 // One response in full.
@@ -543,14 +563,15 @@ message ExportPmWorkflowDatasetRequest {
     ]
   }];
   // curated (accepted only, the default), usable (everything not
-  // excluded), or everything (excluded included). Synthetic rows are
-  // never exported.
+  // excluded), or everything (excluded included): real responses only.
+  // test is test runs only, and the one scope that holds them.
   string scope = 2 [(buf.validate.field).string = {
     in: [
       "",
       "curated",
       "usable",
-      "everything"
+      "everything",
+      "test"
     ]
   }];
   // Limit to these respondents; empty for all of them.
@@ -591,14 +612,15 @@ message GetPmWorkflowDatasetRequest {
     ]
   }];
   // curated (accepted only, the default), usable (everything not
-  // excluded), or everything (excluded included). Synthetic rows are
-  // never returned.
+  // excluded), or everything (excluded included): real responses only.
+  // test is test runs only, and the one scope that holds them.
   string scope = 2 [(buf.validate.field).string = {
     in: [
       "",
       "curated",
       "usable",
-      "everything"
+      "everything",
+      "test"
     ]
   }];
   // Limit to these respondents; empty for all of them.
@@ -641,4 +663,23 @@ message WithdrawPmWorkflowResponseRequest {
 message WithdrawPmWorkflowResponseResponse {
   // Whether a response was found and deleted.
   bool deleted = 1;
+}
+
+// Marks a response as a test run or as a real response.
+message SetPmWorkflowTestRequest {
+  // Anonymous respondent id.
+  string respondent_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 40
+  }];
+  // true for a test run, false for a real response.
+  bool test = 2;
+  // Why, kept in the response's history. Never exported.
+  string note = 3 [(buf.validate.field).string.max_len = 2000];
+}
+
+// The response as it now stands.
+message SetPmWorkflowTestResponse {
+  // The updated list row.
+  PmwResponseSummary summary = 1;
 }

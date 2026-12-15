@@ -1165,8 +1165,11 @@ type SubmitPmWorkflowRequest struct {
 	// Honeypot. A hidden field no person sees; anything in it marks the
 	// submission as automated.
 	Website string `protobuf:"bytes,16,opt,name=website,proto3" json:"website,omitempty"`
-	// True when the owner's own agent is driving the form; the row is
-	// stored but kept out of every dataset.
+	// A test run (the survey's ?test=1 link, or an agent's run): stored
+	// as a test, kept out of every real dataset, and exported only under
+	// the test scope. A test run carrying a bot-check token is verified
+	// like any response; one without a token is not challenged and is
+	// capped per address instead.
 	Synthetic     bool `protobuf:"varint,17,opt,name=synthetic,proto3" json:"synthetic,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1392,7 +1395,8 @@ type PmwResponseSummary struct {
 	SecondsToComplete int32 `protobuf:"varint,9,opt,name=seconds_to_complete,json=secondsToComplete,proto3" json:"seconds_to_complete,omitempty"`
 	// Whether a follow-up email was left.
 	HasContact bool `protobuf:"varint,10,opt,name=has_contact,json=hasContact,proto3" json:"has_contact,omitempty"`
-	// Whether the owner's agent produced this row.
+	// Whether this is a test run (submitted through the test link or an
+	// agent, or marked as a test by the owner).
 	Synthetic     bool `protobuf:"varint,11,opt,name=synthetic,proto3" json:"synthetic,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1566,10 +1570,14 @@ type ListPmWorkflowResponsesRequest struct {
 	// Only responses with this status; "all" or empty for every status,
 	// "unreviewed" for those not yet reviewed.
 	ReviewStatus string `protobuf:"bytes,1,opt,name=review_status,json=reviewStatus,proto3" json:"review_status,omitempty"`
-	// Include agent-driven rows.
+	// Real responses and test runs together, test runs flagged. The
+	// console lists one or the other instead (test_runs).
 	IncludeSynthetic bool `protobuf:"varint,2,opt,name=include_synthetic,json=includeSynthetic,proto3" json:"include_synthetic,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Test runs only, instead of real responses. The counts stay those of
+	// the real responses.
+	TestRuns      bool `protobuf:"varint,3,opt,name=test_runs,json=testRuns,proto3" json:"test_runs,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListPmWorkflowResponsesRequest) Reset() {
@@ -1612,6 +1620,13 @@ func (x *ListPmWorkflowResponsesRequest) GetReviewStatus() string {
 func (x *ListPmWorkflowResponsesRequest) GetIncludeSynthetic() bool {
 	if x != nil {
 		return x.IncludeSynthetic
+	}
+	return false
+}
+
+func (x *ListPmWorkflowResponsesRequest) GetTestRuns() bool {
+	if x != nil {
+		return x.TestRuns
 	}
 	return false
 }
@@ -1830,6 +1845,10 @@ type PmwReviewEvent struct {
 	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	// Who set it.
 	ReviewerEmail string `protobuf:"bytes,5,opt,name=reviewer_email,json=reviewerEmail,proto3" json:"reviewer_email,omitempty"`
+	// review for a curation judgement; test or real when the response was
+	// marked as a test run or as a real response, with status and reason
+	// the verdict it already had.
+	Kind          string `protobuf:"bytes,6,opt,name=kind,proto3" json:"kind,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1895,6 +1914,13 @@ func (x *PmwReviewEvent) GetCreatedAt() *timestamppb.Timestamp {
 func (x *PmwReviewEvent) GetReviewerEmail() string {
 	if x != nil {
 		return x.ReviewerEmail
+	}
+	return ""
+}
+
+func (x *PmwReviewEvent) GetKind() string {
+	if x != nil {
+		return x.Kind
 	}
 	return ""
 }
@@ -2181,8 +2207,8 @@ type ExportPmWorkflowDatasetRequest struct {
 	// all (one JSON document, one object per user_id).
 	Dataset string `protobuf:"bytes,1,opt,name=dataset,proto3" json:"dataset,omitempty"`
 	// curated (accepted only, the default), usable (everything not
-	// excluded), or everything (excluded included). Synthetic rows are
-	// never exported.
+	// excluded), or everything (excluded included): real responses only.
+	// test is test runs only, and the one scope that holds them.
 	Scope string `protobuf:"bytes,2,opt,name=scope,proto3" json:"scope,omitempty"`
 	// Limit to these respondents; empty for all of them.
 	RespondentIds []string `protobuf:"bytes,3,rep,name=respondent_ids,json=respondentIds,proto3" json:"respondent_ids,omitempty"`
@@ -2330,8 +2356,8 @@ type GetPmWorkflowDatasetRequest struct {
 	// (every part of a response, one row per answer).
 	Dataset string `protobuf:"bytes,1,opt,name=dataset,proto3" json:"dataset,omitempty"`
 	// curated (accepted only, the default), usable (everything not
-	// excluded), or everything (excluded included). Synthetic rows are
-	// never returned.
+	// excluded), or everything (excluded included): real responses only.
+	// test is test runs only, and the one scope that holds them.
 	Scope string `protobuf:"bytes,2,opt,name=scope,proto3" json:"scope,omitempty"`
 	// Limit to these respondents; empty for all of them.
 	RespondentIds []string `protobuf:"bytes,3,rep,name=respondent_ids,json=respondentIds,proto3" json:"respondent_ids,omitempty"`
@@ -2601,6 +2627,116 @@ func (x *WithdrawPmWorkflowResponseResponse) GetDeleted() bool {
 	return false
 }
 
+// Marks a response as a test run or as a real response.
+type SetPmWorkflowTestRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Anonymous respondent id.
+	RespondentId string `protobuf:"bytes,1,opt,name=respondent_id,json=respondentId,proto3" json:"respondent_id,omitempty"`
+	// true for a test run, false for a real response.
+	Test bool `protobuf:"varint,2,opt,name=test,proto3" json:"test,omitempty"`
+	// Why, kept in the response's history. Never exported.
+	Note          string `protobuf:"bytes,3,opt,name=note,proto3" json:"note,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetPmWorkflowTestRequest) Reset() {
+	*x = SetPmWorkflowTestRequest{}
+	mi := &file_career_v1_pm_workflow_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetPmWorkflowTestRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetPmWorkflowTestRequest) ProtoMessage() {}
+
+func (x *SetPmWorkflowTestRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_career_v1_pm_workflow_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetPmWorkflowTestRequest.ProtoReflect.Descriptor instead.
+func (*SetPmWorkflowTestRequest) Descriptor() ([]byte, []int) {
+	return file_career_v1_pm_workflow_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *SetPmWorkflowTestRequest) GetRespondentId() string {
+	if x != nil {
+		return x.RespondentId
+	}
+	return ""
+}
+
+func (x *SetPmWorkflowTestRequest) GetTest() bool {
+	if x != nil {
+		return x.Test
+	}
+	return false
+}
+
+func (x *SetPmWorkflowTestRequest) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
+}
+
+// The response as it now stands.
+type SetPmWorkflowTestResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The updated list row.
+	Summary       *PmwResponseSummary `protobuf:"bytes,1,opt,name=summary,proto3" json:"summary,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetPmWorkflowTestResponse) Reset() {
+	*x = SetPmWorkflowTestResponse{}
+	mi := &file_career_v1_pm_workflow_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetPmWorkflowTestResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetPmWorkflowTestResponse) ProtoMessage() {}
+
+func (x *SetPmWorkflowTestResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_career_v1_pm_workflow_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetPmWorkflowTestResponse.ProtoReflect.Descriptor instead.
+func (*SetPmWorkflowTestResponse) Descriptor() ([]byte, []int) {
+	return file_career_v1_pm_workflow_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *SetPmWorkflowTestResponse) GetSummary() *PmwResponseSummary {
+	if x != nil {
+		return x.Summary
+	}
+	return nil
+}
+
 var File_career_v1_pm_workflow_proto protoreflect.FileDescriptor
 
 const file_career_v1_pm_workflow_proto_rawDesc = "" +
@@ -2733,11 +2869,12 @@ const file_career_v1_pm_workflow_proto_rawDesc = "" +
 	"\tsynthetic\x18\v \x01(\bR\tsynthetic\">\n" +
 	"\x0ePmwStatusCount\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12\x14\n" +
-	"\x05count\x18\x02 \x01(\x05R\x05count\"\xa6\x01\n" +
+	"\x05count\x18\x02 \x01(\x05R\x05count\"\xc3\x01\n" +
 	"\x1eListPmWorkflowResponsesRequest\x12W\n" +
 	"\rreview_status\x18\x01 \x01(\tB2\xbaH/r-R\x00R\x03allR\n" +
 	"unreviewedR\bacceptedR\x04holdR\bexcludedR\freviewStatus\x12+\n" +
-	"\x11include_synthetic\x18\x02 \x01(\bR\x10includeSynthetic\"\xc7\x01\n" +
+	"\x11include_synthetic\x18\x02 \x01(\bR\x10includeSynthetic\x12\x1b\n" +
+	"\ttest_runs\x18\x03 \x01(\bR\btestRuns\"\xc7\x01\n" +
 	"\x1fListPmWorkflowResponsesResponse\x12;\n" +
 	"\tresponses\x18\x01 \x03(\v2\x1d.career.v1.PmwResponseSummaryR\tresponses\x121\n" +
 	"\x06counts\x18\x02 \x03(\v2\x19.career.v1.PmwStatusCountR\x06counts\x12\x1a\n" +
@@ -2751,14 +2888,15 @@ const file_career_v1_pm_workflow_proto_rawDesc = "" +
 	"section_id\x18\x02 \x01(\tR\tsectionId\x12\x1b\n" +
 	"\ttask_text\x18\x03 \x01(\tR\btaskText\x12\x14\n" +
 	"\x05added\x18\x04 \x01(\bR\x05added\x120\n" +
-	"\x06answer\x18\x05 \x01(\v2\x18.career.v1.PmwTaskAnswerR\x06answer\"\xb6\x01\n" +
+	"\x06answer\x18\x05 \x01(\v2\x18.career.v1.PmwTaskAnswerR\x06answer\"\xca\x01\n" +
 	"\x0ePmwReviewEvent\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x12\n" +
 	"\x04note\x18\x03 \x01(\tR\x04note\x129\n" +
 	"\n" +
 	"created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12%\n" +
-	"\x0ereviewer_email\x18\x05 \x01(\tR\rreviewerEmail\"\xf7\x04\n" +
+	"\x0ereviewer_email\x18\x05 \x01(\tR\rreviewerEmail\x12\x12\n" +
+	"\x04kind\x18\x06 \x01(\tR\x04kind\"\xf7\x04\n" +
 	"\x1dGetPmWorkflowResponseResponse\x127\n" +
 	"\asummary\x18\x01 \x01(\v2\x1d.career.v1.PmwResponseSummaryR\asummary\x12/\n" +
 	"\aprofile\x18\x02 \x01(\v2\x15.career.v1.PmwProfileR\aprofile\x124\n" +
@@ -2782,24 +2920,24 @@ const file_career_v1_pm_workflow_proto_rawDesc = "" +
 	"\x06reason\x18\x03 \x01(\tB?\xbaH<r:R\x00R\tduplicateR\x04spamR\toff_topicR\x13identifying_contentR\x05otherR\x06reason\x12\x1c\n" +
 	"\x04note\x18\x04 \x01(\tB\b\xbaH\x05r\x03\x18\xd0\x0fR\x04note\"V\n" +
 	"\x1bSetPmWorkflowReviewResponse\x127\n" +
-	"\asummary\x18\x01 \x01(\v2\x1d.career.v1.PmwResponseSummaryR\asummary\"\xf8\x01\n" +
+	"\asummary\x18\x01 \x01(\v2\x1d.career.v1.PmwResponseSummaryR\asummary\"\xfe\x01\n" +
 	"\x1eExportPmWorkflowDatasetRequest\x12b\n" +
 	"\adataset\x18\x01 \x01(\tBH\xbaHErCR\vrespondentsR\x05tasksR\x05toolsR\n" +
-	"time_splitR\fopen_answersR\aanswersR\x03allR\adataset\x12:\n" +
-	"\x05scope\x18\x02 \x01(\tB$\xbaH!r\x1fR\x00R\acuratedR\x06usableR\n" +
-	"everythingR\x05scope\x126\n" +
+	"time_splitR\fopen_answersR\aanswersR\x03allR\adataset\x12@\n" +
+	"\x05scope\x18\x02 \x01(\tB*\xbaH'r%R\x00R\acuratedR\x06usableR\n" +
+	"everythingR\x04testR\x05scope\x126\n" +
 	"\x0erespondent_ids\x18\x03 \x03(\tB\x0f\xbaH\f\x92\x01\t\x10\xf4\x03\"\x04r\x02\x18(R\rrespondentIds\"\xb0\x01\n" +
 	"\x1fExportPmWorkflowDatasetResponse\x12\x1a\n" +
 	"\bfilename\x18\x01 \x01(\tR\bfilename\x12!\n" +
 	"\fcontent_type\x18\x02 \x01(\tR\vcontentType\x12\x18\n" +
 	"\acontent\x18\x03 \x01(\tR\acontent\x12\x12\n" +
 	"\x04rows\x18\x04 \x01(\x05R\x04rows\x12 \n" +
-	"\vrespondents\x18\x05 \x01(\x05R\vrespondents\"\xf0\x01\n" +
+	"\vrespondents\x18\x05 \x01(\x05R\vrespondents\"\xf6\x01\n" +
 	"\x1bGetPmWorkflowDatasetRequest\x12]\n" +
 	"\adataset\x18\x01 \x01(\tBC\xbaH@r>R\vrespondentsR\x05tasksR\x05toolsR\n" +
-	"time_splitR\fopen_answersR\aanswersR\adataset\x12:\n" +
-	"\x05scope\x18\x02 \x01(\tB$\xbaH!r\x1fR\x00R\acuratedR\x06usableR\n" +
-	"everythingR\x05scope\x126\n" +
+	"time_splitR\fopen_answersR\aanswersR\adataset\x12@\n" +
+	"\x05scope\x18\x02 \x01(\tB*\xbaH'r%R\x00R\acuratedR\x06usableR\n" +
+	"everythingR\x04testR\x05scope\x126\n" +
 	"\x0erespondent_ids\x18\x03 \x03(\tB\x0f\xbaH\f\x92\x01\t\x10\xf4\x03\"\x04r\x02\x18(R\rrespondentIds\"\x88\x01\n" +
 	"\x1cGetPmWorkflowDatasetResponse\x12\x18\n" +
 	"\acolumns\x18\x01 \x03(\tR\acolumns\x12,\n" +
@@ -2811,7 +2949,13 @@ const file_career_v1_pm_workflow_proto_rawDesc = "" +
 	"\rrespondent_id\x18\x01 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18(R\frespondentId\x12\x1c\n" +
 	"\x04note\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\xf4\x03R\x04note\">\n" +
 	"\"WithdrawPmWorkflowResponseResponse\x12\x18\n" +
-	"\adeleted\x18\x01 \x01(\bR\adeleted2\xb3\a\n" +
+	"\adeleted\x18\x01 \x01(\bR\adeleted\"|\n" +
+	"\x18SetPmWorkflowTestRequest\x12.\n" +
+	"\rrespondent_id\x18\x01 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18(R\frespondentId\x12\x12\n" +
+	"\x04test\x18\x02 \x01(\bR\x04test\x12\x1c\n" +
+	"\x04note\x18\x03 \x01(\tB\b\xbaH\x05r\x03\x18\xd0\x0fR\x04note\"T\n" +
+	"\x19SetPmWorkflowTestResponse\x127\n" +
+	"\asummary\x18\x01 \x01(\v2\x1d.career.v1.PmwResponseSummaryR\asummary2\x9d\b\n" +
 	"\x11PmWorkflowService\x12d\n" +
 	"\x11GetPmWorkflowForm\x12#.career.v1.GetPmWorkflowFormRequest\x1a$.career.v1.GetPmWorkflowFormResponse\"\x04\x80\xb5\x18\x01\x12a\n" +
 	"\x10SubmitPmWorkflow\x12\".career.v1.SubmitPmWorkflowRequest\x1a#.career.v1.SubmitPmWorkflowResponse\"\x04\x80\xb5\x18\x01\x12z\n" +
@@ -2820,7 +2964,8 @@ const file_career_v1_pm_workflow_proto_rawDesc = "" +
 	"\x13SetPmWorkflowReview\x12%.career.v1.SetPmWorkflowReviewRequest\x1a&.career.v1.SetPmWorkflowReviewResponse\"\b\x80\xb5\x18\x03\xa0\xb5\x18\x02\x12z\n" +
 	"\x17ExportPmWorkflowDataset\x12).career.v1.ExportPmWorkflowDatasetRequest\x1a*.career.v1.ExportPmWorkflowDatasetResponse\"\b\x80\xb5\x18\x03\xa0\xb5\x18\x02\x12q\n" +
 	"\x14GetPmWorkflowDataset\x12&.career.v1.GetPmWorkflowDatasetRequest\x1a'.career.v1.GetPmWorkflowDatasetResponse\"\b\x80\xb5\x18\x03\xa0\xb5\x18\x02\x12\x83\x01\n" +
-	"\x1aWithdrawPmWorkflowResponse\x12,.career.v1.WithdrawPmWorkflowResponseRequest\x1a-.career.v1.WithdrawPmWorkflowResponseResponse\"\b\x80\xb5\x18\x03\xa0\xb5\x18\x02B\xa9\x01\n" +
+	"\x1aWithdrawPmWorkflowResponse\x12,.career.v1.WithdrawPmWorkflowResponseRequest\x1a-.career.v1.WithdrawPmWorkflowResponseResponse\"\b\x80\xb5\x18\x03\xa0\xb5\x18\x02\x12h\n" +
+	"\x11SetPmWorkflowTest\x12#.career.v1.SetPmWorkflowTestRequest\x1a$.career.v1.SetPmWorkflowTestResponse\"\b\x80\xb5\x18\x03\xa0\xb5\x18\x02B\xa9\x01\n" +
 	"\rcom.career.v1B\x0fPmWorkflowProtoP\x01ZBgithub.com/reh3376/career-site/services/api/gen/career/v1;careerv1\xa2\x02\x03CXX\xaa\x02\tCareer.V1\xca\x02\tCareer\\V1\xe2\x02\x15Career\\V1\\GPBMetadata\xea\x02\n" +
 	"Career::V1b\x06proto3"
 
@@ -2836,7 +2981,7 @@ func file_career_v1_pm_workflow_proto_rawDescGZIP() []byte {
 	return file_career_v1_pm_workflow_proto_rawDescData
 }
 
-var file_career_v1_pm_workflow_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
+var file_career_v1_pm_workflow_proto_msgTypes = make([]protoimpl.MessageInfo, 36)
 var file_career_v1_pm_workflow_proto_goTypes = []any{
 	(*GetPmWorkflowFormRequest)(nil),           // 0: career.v1.GetPmWorkflowFormRequest
 	(*GetPmWorkflowFormResponse)(nil),          // 1: career.v1.GetPmWorkflowFormResponse
@@ -2872,7 +3017,9 @@ var file_career_v1_pm_workflow_proto_goTypes = []any{
 	(*PmwDatasetRow)(nil),                      // 31: career.v1.PmwDatasetRow
 	(*WithdrawPmWorkflowResponseRequest)(nil),  // 32: career.v1.WithdrawPmWorkflowResponseRequest
 	(*WithdrawPmWorkflowResponseResponse)(nil), // 33: career.v1.WithdrawPmWorkflowResponseResponse
-	(*timestamppb.Timestamp)(nil),              // 34: google.protobuf.Timestamp
+	(*SetPmWorkflowTestRequest)(nil),           // 34: career.v1.SetPmWorkflowTestRequest
+	(*SetPmWorkflowTestResponse)(nil),          // 35: career.v1.SetPmWorkflowTestResponse
+	(*timestamppb.Timestamp)(nil),              // 36: google.protobuf.Timestamp
 }
 var file_career_v1_pm_workflow_proto_depIdxs = []int32{
 	2,  // 0: career.v1.GetPmWorkflowFormResponse.sections:type_name -> career.v1.PmwSection
@@ -2889,11 +3036,11 @@ var file_career_v1_pm_workflow_proto_depIdxs = []int32{
 	12, // 11: career.v1.SubmitPmWorkflowRequest.tool_answers:type_name -> career.v1.PmwToolAnswer
 	13, // 12: career.v1.SubmitPmWorkflowRequest.time_splits:type_name -> career.v1.PmwTimeSplitAnswer
 	14, // 13: career.v1.SubmitPmWorkflowRequest.open_answers:type_name -> career.v1.PmwOpenAnswer
-	34, // 14: career.v1.PmwResponseSummary.submitted_at:type_name -> google.protobuf.Timestamp
+	36, // 14: career.v1.PmwResponseSummary.submitted_at:type_name -> google.protobuf.Timestamp
 	17, // 15: career.v1.ListPmWorkflowResponsesResponse.responses:type_name -> career.v1.PmwResponseSummary
 	18, // 16: career.v1.ListPmWorkflowResponsesResponse.counts:type_name -> career.v1.PmwStatusCount
 	10, // 17: career.v1.PmwStoredTaskAnswer.answer:type_name -> career.v1.PmwTaskAnswer
-	34, // 18: career.v1.PmwReviewEvent.created_at:type_name -> google.protobuf.Timestamp
+	36, // 18: career.v1.PmwReviewEvent.created_at:type_name -> google.protobuf.Timestamp
 	17, // 19: career.v1.GetPmWorkflowResponseResponse.summary:type_name -> career.v1.PmwResponseSummary
 	9,  // 20: career.v1.GetPmWorkflowResponseResponse.profile:type_name -> career.v1.PmwProfile
 	22, // 21: career.v1.GetPmWorkflowResponseResponse.tasks:type_name -> career.v1.PmwStoredTaskAnswer
@@ -2903,27 +3050,30 @@ var file_career_v1_pm_workflow_proto_depIdxs = []int32{
 	23, // 25: career.v1.GetPmWorkflowResponseResponse.history:type_name -> career.v1.PmwReviewEvent
 	17, // 26: career.v1.SetPmWorkflowReviewResponse.summary:type_name -> career.v1.PmwResponseSummary
 	31, // 27: career.v1.GetPmWorkflowDatasetResponse.rows:type_name -> career.v1.PmwDatasetRow
-	0,  // 28: career.v1.PmWorkflowService.GetPmWorkflowForm:input_type -> career.v1.GetPmWorkflowFormRequest
-	15, // 29: career.v1.PmWorkflowService.SubmitPmWorkflow:input_type -> career.v1.SubmitPmWorkflowRequest
-	19, // 30: career.v1.PmWorkflowService.ListPmWorkflowResponses:input_type -> career.v1.ListPmWorkflowResponsesRequest
-	21, // 31: career.v1.PmWorkflowService.GetPmWorkflowResponse:input_type -> career.v1.GetPmWorkflowResponseRequest
-	25, // 32: career.v1.PmWorkflowService.SetPmWorkflowReview:input_type -> career.v1.SetPmWorkflowReviewRequest
-	27, // 33: career.v1.PmWorkflowService.ExportPmWorkflowDataset:input_type -> career.v1.ExportPmWorkflowDatasetRequest
-	29, // 34: career.v1.PmWorkflowService.GetPmWorkflowDataset:input_type -> career.v1.GetPmWorkflowDatasetRequest
-	32, // 35: career.v1.PmWorkflowService.WithdrawPmWorkflowResponse:input_type -> career.v1.WithdrawPmWorkflowResponseRequest
-	1,  // 36: career.v1.PmWorkflowService.GetPmWorkflowForm:output_type -> career.v1.GetPmWorkflowFormResponse
-	16, // 37: career.v1.PmWorkflowService.SubmitPmWorkflow:output_type -> career.v1.SubmitPmWorkflowResponse
-	20, // 38: career.v1.PmWorkflowService.ListPmWorkflowResponses:output_type -> career.v1.ListPmWorkflowResponsesResponse
-	24, // 39: career.v1.PmWorkflowService.GetPmWorkflowResponse:output_type -> career.v1.GetPmWorkflowResponseResponse
-	26, // 40: career.v1.PmWorkflowService.SetPmWorkflowReview:output_type -> career.v1.SetPmWorkflowReviewResponse
-	28, // 41: career.v1.PmWorkflowService.ExportPmWorkflowDataset:output_type -> career.v1.ExportPmWorkflowDatasetResponse
-	30, // 42: career.v1.PmWorkflowService.GetPmWorkflowDataset:output_type -> career.v1.GetPmWorkflowDatasetResponse
-	33, // 43: career.v1.PmWorkflowService.WithdrawPmWorkflowResponse:output_type -> career.v1.WithdrawPmWorkflowResponseResponse
-	36, // [36:44] is the sub-list for method output_type
-	28, // [28:36] is the sub-list for method input_type
-	28, // [28:28] is the sub-list for extension type_name
-	28, // [28:28] is the sub-list for extension extendee
-	0,  // [0:28] is the sub-list for field type_name
+	17, // 28: career.v1.SetPmWorkflowTestResponse.summary:type_name -> career.v1.PmwResponseSummary
+	0,  // 29: career.v1.PmWorkflowService.GetPmWorkflowForm:input_type -> career.v1.GetPmWorkflowFormRequest
+	15, // 30: career.v1.PmWorkflowService.SubmitPmWorkflow:input_type -> career.v1.SubmitPmWorkflowRequest
+	19, // 31: career.v1.PmWorkflowService.ListPmWorkflowResponses:input_type -> career.v1.ListPmWorkflowResponsesRequest
+	21, // 32: career.v1.PmWorkflowService.GetPmWorkflowResponse:input_type -> career.v1.GetPmWorkflowResponseRequest
+	25, // 33: career.v1.PmWorkflowService.SetPmWorkflowReview:input_type -> career.v1.SetPmWorkflowReviewRequest
+	27, // 34: career.v1.PmWorkflowService.ExportPmWorkflowDataset:input_type -> career.v1.ExportPmWorkflowDatasetRequest
+	29, // 35: career.v1.PmWorkflowService.GetPmWorkflowDataset:input_type -> career.v1.GetPmWorkflowDatasetRequest
+	32, // 36: career.v1.PmWorkflowService.WithdrawPmWorkflowResponse:input_type -> career.v1.WithdrawPmWorkflowResponseRequest
+	34, // 37: career.v1.PmWorkflowService.SetPmWorkflowTest:input_type -> career.v1.SetPmWorkflowTestRequest
+	1,  // 38: career.v1.PmWorkflowService.GetPmWorkflowForm:output_type -> career.v1.GetPmWorkflowFormResponse
+	16, // 39: career.v1.PmWorkflowService.SubmitPmWorkflow:output_type -> career.v1.SubmitPmWorkflowResponse
+	20, // 40: career.v1.PmWorkflowService.ListPmWorkflowResponses:output_type -> career.v1.ListPmWorkflowResponsesResponse
+	24, // 41: career.v1.PmWorkflowService.GetPmWorkflowResponse:output_type -> career.v1.GetPmWorkflowResponseResponse
+	26, // 42: career.v1.PmWorkflowService.SetPmWorkflowReview:output_type -> career.v1.SetPmWorkflowReviewResponse
+	28, // 43: career.v1.PmWorkflowService.ExportPmWorkflowDataset:output_type -> career.v1.ExportPmWorkflowDatasetResponse
+	30, // 44: career.v1.PmWorkflowService.GetPmWorkflowDataset:output_type -> career.v1.GetPmWorkflowDatasetResponse
+	33, // 45: career.v1.PmWorkflowService.WithdrawPmWorkflowResponse:output_type -> career.v1.WithdrawPmWorkflowResponseResponse
+	35, // 46: career.v1.PmWorkflowService.SetPmWorkflowTest:output_type -> career.v1.SetPmWorkflowTestResponse
+	38, // [38:47] is the sub-list for method output_type
+	29, // [29:38] is the sub-list for method input_type
+	29, // [29:29] is the sub-list for extension type_name
+	29, // [29:29] is the sub-list for extension extendee
+	0,  // [0:29] is the sub-list for field type_name
 }
 
 func init() { file_career_v1_pm_workflow_proto_init() }
@@ -2941,7 +3091,7 @@ func file_career_v1_pm_workflow_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_career_v1_pm_workflow_proto_rawDesc), len(file_career_v1_pm_workflow_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   34,
+			NumMessages:   36,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

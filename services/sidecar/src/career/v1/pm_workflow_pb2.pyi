@@ -268,12 +268,14 @@ class PmwStatusCount(_message.Message):
     def __init__(self, status: _Optional[str] = ..., count: _Optional[int] = ...) -> None: ...
 
 class ListPmWorkflowResponsesRequest(_message.Message):
-    __slots__ = ("review_status", "include_synthetic")
+    __slots__ = ("review_status", "include_synthetic", "test_runs")
     REVIEW_STATUS_FIELD_NUMBER: _ClassVar[int]
     INCLUDE_SYNTHETIC_FIELD_NUMBER: _ClassVar[int]
+    TEST_RUNS_FIELD_NUMBER: _ClassVar[int]
     review_status: str
     include_synthetic: bool
-    def __init__(self, review_status: _Optional[str] = ..., include_synthetic: _Optional[bool] = ...) -> None: ...
+    test_runs: bool
+    def __init__(self, review_status: _Optional[str] = ..., include_synthetic: _Optional[bool] = ..., test_runs: _Optional[bool] = ...) -> None: ...
 
 class ListPmWorkflowResponsesResponse(_message.Message):
     __slots__ = ("responses", "counts", "statuses", "reasons")
@@ -308,18 +310,20 @@ class PmwStoredTaskAnswer(_message.Message):
     def __init__(self, task_id: _Optional[str] = ..., section_id: _Optional[str] = ..., task_text: _Optional[str] = ..., added: _Optional[bool] = ..., answer: _Optional[_Union[PmwTaskAnswer, _Mapping]] = ...) -> None: ...
 
 class PmwReviewEvent(_message.Message):
-    __slots__ = ("status", "reason", "note", "created_at", "reviewer_email")
+    __slots__ = ("status", "reason", "note", "created_at", "reviewer_email", "kind")
     STATUS_FIELD_NUMBER: _ClassVar[int]
     REASON_FIELD_NUMBER: _ClassVar[int]
     NOTE_FIELD_NUMBER: _ClassVar[int]
     CREATED_AT_FIELD_NUMBER: _ClassVar[int]
     REVIEWER_EMAIL_FIELD_NUMBER: _ClassVar[int]
+    KIND_FIELD_NUMBER: _ClassVar[int]
     status: str
     reason: str
     note: str
     created_at: _timestamp_pb2.Timestamp
     reviewer_email: str
-    def __init__(self, status: _Optional[str] = ..., reason: _Optional[str] = ..., note: _Optional[str] = ..., created_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., reviewer_email: _Optional[str] = ...) -> None: ...
+    kind: str
+    def __init__(self, status: _Optional[str] = ..., reason: _Optional[str] = ..., note: _Optional[str] = ..., created_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., reviewer_email: _Optional[str] = ..., kind: _Optional[str] = ...) -> None: ...
 
 class GetPmWorkflowResponseResponse(_message.Message):
     __slots__ = ("summary", "profile", "tasks", "tools", "time_splits", "time_split_other", "open_answers", "notes", "review_note", "history", "contact_email", "wants_followup", "consent_version")
@@ -432,3 +436,19 @@ class WithdrawPmWorkflowResponseResponse(_message.Message):
     DELETED_FIELD_NUMBER: _ClassVar[int]
     deleted: bool
     def __init__(self, deleted: _Optional[bool] = ...) -> None: ...
+
+class SetPmWorkflowTestRequest(_message.Message):
+    __slots__ = ("respondent_id", "test", "note")
+    RESPONDENT_ID_FIELD_NUMBER: _ClassVar[int]
+    TEST_FIELD_NUMBER: _ClassVar[int]
+    NOTE_FIELD_NUMBER: _ClassVar[int]
+    respondent_id: str
+    test: bool
+    note: str
+    def __init__(self, respondent_id: _Optional[str] = ..., test: _Optional[bool] = ..., note: _Optional[str] = ...) -> None: ...
+
+class SetPmWorkflowTestResponse(_message.Message):
+    __slots__ = ("summary",)
+    SUMMARY_FIELD_NUMBER: _ClassVar[int]
+    summary: PmwResponseSummary
+    def __init__(self, summary: _Optional[_Union[PmwResponseSummary, _Mapping]] = ...) -> None: ...

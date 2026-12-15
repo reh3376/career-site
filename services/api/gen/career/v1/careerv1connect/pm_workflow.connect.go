@@ -74,6 +74,9 @@ const (
 	// PmWorkflowServiceWithdrawPmWorkflowResponseProcedure is the fully-qualified name of the
 	// PmWorkflowService's WithdrawPmWorkflowResponse RPC.
 	PmWorkflowServiceWithdrawPmWorkflowResponseProcedure = "/career.v1.PmWorkflowService/WithdrawPmWorkflowResponse"
+	// PmWorkflowServiceSetPmWorkflowTestProcedure is the fully-qualified name of the
+	// PmWorkflowService's SetPmWorkflowTest RPC.
+	PmWorkflowServiceSetPmWorkflowTestProcedure = "/career.v1.PmWorkflowService/SetPmWorkflowTest"
 )
 
 // PmWorkflowServiceClient is a client for the career.v1.PmWorkflowService service.
@@ -96,8 +99,9 @@ type PmWorkflowServiceClient interface {
 	// response's current status.
 	SetPmWorkflowReview(context.Context, *connect.Request[v1.SetPmWorkflowReviewRequest]) (*connect.Response[v1.SetPmWorkflowReviewResponse], error)
 	// Exports one dataset (CSV) or every dataset (JSON), keyed by
-	// user_id (the respondent id), limited to a curation scope and
-	// optionally to a list of respondents. Contacts and curator notes are never exported.
+	// user_id (the respondent id), limited to a curation scope, or to
+	// test runs alone, and optionally to a list of respondents. Contacts
+	// and curator notes are never exported.
 	ExportPmWorkflowDataset(context.Context, *connect.Request[v1.ExportPmWorkflowDatasetRequest]) (*connect.Response[v1.ExportPmWorkflowDatasetResponse], error)
 	// Returns one dataset as rows of cells for the admin export builder,
 	// which picks the rows and columns a CSV carries. Reads the same views
@@ -108,6 +112,10 @@ type PmWorkflowServiceClient interface {
 	// asked, keeping only a tombstone (respondent id, when, who, why) so the
 	// deletion itself is on record.
 	WithdrawPmWorkflowResponse(context.Context, *connect.Request[v1.WithdrawPmWorkflowResponseRequest]) (*connect.Response[v1.WithdrawPmWorkflowResponseResponse], error)
+	// Marks a response as a test run, or back as a real response. A test
+	// run leaves every real dataset and scope and can be exported only
+	// under the test scope; the change is kept in the response's history.
+	SetPmWorkflowTest(context.Context, *connect.Request[v1.SetPmWorkflowTestRequest]) (*connect.Response[v1.SetPmWorkflowTestResponse], error)
 }
 
 // NewPmWorkflowServiceClient constructs a client for the career.v1.PmWorkflowService service. By
@@ -169,6 +177,12 @@ func NewPmWorkflowServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(pmWorkflowServiceMethods.ByName("WithdrawPmWorkflowResponse")),
 			connect.WithClientOptions(opts...),
 		),
+		setPmWorkflowTest: connect.NewClient[v1.SetPmWorkflowTestRequest, v1.SetPmWorkflowTestResponse](
+			httpClient,
+			baseURL+PmWorkflowServiceSetPmWorkflowTestProcedure,
+			connect.WithSchema(pmWorkflowServiceMethods.ByName("SetPmWorkflowTest")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -182,6 +196,7 @@ type pmWorkflowServiceClient struct {
 	exportPmWorkflowDataset    *connect.Client[v1.ExportPmWorkflowDatasetRequest, v1.ExportPmWorkflowDatasetResponse]
 	getPmWorkflowDataset       *connect.Client[v1.GetPmWorkflowDatasetRequest, v1.GetPmWorkflowDatasetResponse]
 	withdrawPmWorkflowResponse *connect.Client[v1.WithdrawPmWorkflowResponseRequest, v1.WithdrawPmWorkflowResponseResponse]
+	setPmWorkflowTest          *connect.Client[v1.SetPmWorkflowTestRequest, v1.SetPmWorkflowTestResponse]
 }
 
 // GetPmWorkflowForm calls career.v1.PmWorkflowService.GetPmWorkflowForm.
@@ -224,6 +239,11 @@ func (c *pmWorkflowServiceClient) WithdrawPmWorkflowResponse(ctx context.Context
 	return c.withdrawPmWorkflowResponse.CallUnary(ctx, req)
 }
 
+// SetPmWorkflowTest calls career.v1.PmWorkflowService.SetPmWorkflowTest.
+func (c *pmWorkflowServiceClient) SetPmWorkflowTest(ctx context.Context, req *connect.Request[v1.SetPmWorkflowTestRequest]) (*connect.Response[v1.SetPmWorkflowTestResponse], error) {
+	return c.setPmWorkflowTest.CallUnary(ctx, req)
+}
+
 // PmWorkflowServiceHandler is an implementation of the career.v1.PmWorkflowService service.
 type PmWorkflowServiceHandler interface {
 	// Returns the current instrument: every section, task, tool, time
@@ -244,8 +264,9 @@ type PmWorkflowServiceHandler interface {
 	// response's current status.
 	SetPmWorkflowReview(context.Context, *connect.Request[v1.SetPmWorkflowReviewRequest]) (*connect.Response[v1.SetPmWorkflowReviewResponse], error)
 	// Exports one dataset (CSV) or every dataset (JSON), keyed by
-	// user_id (the respondent id), limited to a curation scope and
-	// optionally to a list of respondents. Contacts and curator notes are never exported.
+	// user_id (the respondent id), limited to a curation scope, or to
+	// test runs alone, and optionally to a list of respondents. Contacts
+	// and curator notes are never exported.
 	ExportPmWorkflowDataset(context.Context, *connect.Request[v1.ExportPmWorkflowDatasetRequest]) (*connect.Response[v1.ExportPmWorkflowDatasetResponse], error)
 	// Returns one dataset as rows of cells for the admin export builder,
 	// which picks the rows and columns a CSV carries. Reads the same views
@@ -256,6 +277,10 @@ type PmWorkflowServiceHandler interface {
 	// asked, keeping only a tombstone (respondent id, when, who, why) so the
 	// deletion itself is on record.
 	WithdrawPmWorkflowResponse(context.Context, *connect.Request[v1.WithdrawPmWorkflowResponseRequest]) (*connect.Response[v1.WithdrawPmWorkflowResponseResponse], error)
+	// Marks a response as a test run, or back as a real response. A test
+	// run leaves every real dataset and scope and can be exported only
+	// under the test scope; the change is kept in the response's history.
+	SetPmWorkflowTest(context.Context, *connect.Request[v1.SetPmWorkflowTestRequest]) (*connect.Response[v1.SetPmWorkflowTestResponse], error)
 }
 
 // NewPmWorkflowServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -313,6 +338,12 @@ func NewPmWorkflowServiceHandler(svc PmWorkflowServiceHandler, opts ...connect.H
 		connect.WithSchema(pmWorkflowServiceMethods.ByName("WithdrawPmWorkflowResponse")),
 		connect.WithHandlerOptions(opts...),
 	)
+	pmWorkflowServiceSetPmWorkflowTestHandler := connect.NewUnaryHandler(
+		PmWorkflowServiceSetPmWorkflowTestProcedure,
+		svc.SetPmWorkflowTest,
+		connect.WithSchema(pmWorkflowServiceMethods.ByName("SetPmWorkflowTest")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/career.v1.PmWorkflowService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case PmWorkflowServiceGetPmWorkflowFormProcedure:
@@ -331,6 +362,8 @@ func NewPmWorkflowServiceHandler(svc PmWorkflowServiceHandler, opts ...connect.H
 			pmWorkflowServiceGetPmWorkflowDatasetHandler.ServeHTTP(w, r)
 		case PmWorkflowServiceWithdrawPmWorkflowResponseProcedure:
 			pmWorkflowServiceWithdrawPmWorkflowResponseHandler.ServeHTTP(w, r)
+		case PmWorkflowServiceSetPmWorkflowTestProcedure:
+			pmWorkflowServiceSetPmWorkflowTestHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -370,4 +403,8 @@ func (UnimplementedPmWorkflowServiceHandler) GetPmWorkflowDataset(context.Contex
 
 func (UnimplementedPmWorkflowServiceHandler) WithdrawPmWorkflowResponse(context.Context, *connect.Request[v1.WithdrawPmWorkflowResponseRequest]) (*connect.Response[v1.WithdrawPmWorkflowResponseResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("career.v1.PmWorkflowService.WithdrawPmWorkflowResponse is not implemented"))
+}
+
+func (UnimplementedPmWorkflowServiceHandler) SetPmWorkflowTest(context.Context, *connect.Request[v1.SetPmWorkflowTestRequest]) (*connect.Response[v1.SetPmWorkflowTestResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("career.v1.PmWorkflowService.SetPmWorkflowTest is not implemented"))
 }

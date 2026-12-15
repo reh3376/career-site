@@ -225,6 +225,21 @@ func (h *Contact) SubmitContact(
 		}
 	}
 
+	// A message about a test run (FR-PMW-14) says so in its subject, in
+	// the inbox and the owner's mail, so a test removal request is never
+	// taken for a real one. The label comes from the stored flag, not from
+	// anything the page sends. A response that is gone or cannot be read
+	// is not labelled; the message goes through either way.
+	if pmwRespondent != "" {
+		test, err := h.users.PMWIsTest(ctx, pmwRespondent)
+		if err != nil {
+			h.log.Warn("survey message names a response that could not be read", slog.String("error", err.Error()))
+		}
+		if test {
+			subject += " (test run)"
+		}
+	}
+
 	ipHash, userAgent := hashIPBytes(ClientIP(req)), req.Header().Get("User-Agent")
 	if pmw {
 		// Neither for the survey's page. The consent text says the IP

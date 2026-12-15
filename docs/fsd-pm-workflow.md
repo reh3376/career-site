@@ -24,6 +24,7 @@ The content comes from the owner's PM Workflow Review worksheet, with every comp
 | 2026-12-15 | A link to the survey previews with its own icon and card, not the site's. |
 | 2026-12-15 | Not complete until data collection, data access, storage and backup are tested end to end and the owner has reviewed it live. |
 | 2026-12-15 | The consent text is approved for launch (`pmw-consent-2026-12-15.3`, served with `pmw-2026-12-15.3`). It says raw responses may be read by the people analysing them and the software tools they use, including AI assistants, because the read-only data API planned next lets an AI assistant in the owner's own project read them. |
+| 2026-12-15 | Tests never mix with real data. A test link, `/pm_workflow?test=1`, stores a response as a test run, and the console can mark any response as a test run, or back. Test runs are listed apart and exported only under a scope of their own. |
 
 ## Respondent flow
 
@@ -62,7 +63,7 @@ The bigserial primary key never leaves the database. No IP address, user agent o
 | `pmw_time_split` | One row per non-zero time split. |
 | `pmw_open_answers` | One row per answered open question, with the question text. |
 | `pmw_contacts` | Optional follow-up email. No view reads this table. |
-| `pmw_review_events` | Append-only history of every curation judgement. |
+| `pmw_review_events` | Append-only history of every curation judgement, and of every time a response was marked as a test run or back (`kind`: `review`, `test`, `real`; migration 00082). |
 | `pmw_withdrawals` | Tombstones for responses deleted at the respondent's request. No answer data. |
 
 CHECK constraints enforce the vocabularies (keep/change/remove, yes/no, pain 1 to 5, hours 0 to 200, review status and reason, "a reason goes with an exclusion and only with one") whoever writes to the table.
@@ -78,8 +79,8 @@ CHECK constraints enforce the vocabularies (keep/change/remove, yes/no, pain 1 t
 
 The two definitions live once, in `v_pmw_respondents`, and every other view inherits them through the join:
 
-- `usable` = not synthetic and not excluded
-- `curated` = not synthetic and accepted
+- `usable` = not a test run and not excluded
+- `curated` = not a test run and accepted
 
 Every judgement writes the current verdict to `pmw_respondents` and appends a row to `pmw_review_events` in one transaction. The admin detail page shows the history, newest first, with who made each judgement.
 
@@ -97,7 +98,7 @@ Six views, each keyed on `user_id`, are the datasets. `ExportPmWorkflowDataset` 
 | `answers` | `v_pmw_answers` | one row per respondent per answer: the profile, tasks, tools, time split and open questions in the form's order. NULL where a column does not apply to the row, '' where the respondent left it blank |
 | `all` | the five per-part views | JSON, one object per `user_id` with the four child datasets nested |
 
-Scopes: `curated` (default, accepted only), `usable` (not excluded), `everything` (excluded too). Synthetic rows never leave. An optional list of respondent ids narrows any export to those respondents.
+Scopes: `curated` (default, accepted only), `usable` (not excluded), `everything` (excluded too), all three real responses only; and `test`, test runs only. No file is part real and part test. An optional list of respondent ids narrows any export to those respondents.
 
 The export builder at `/admin/pm-workflow/export` (FR-PMW-17) reads the same views through `GetPmWorkflowDataset`, which returns the rows as cells already in the form the CSV export writes them. The admin picks a dataset, a scope and either everyone or a list of ids (the list page's ticked rows, or one respondent's page), then ticks columns and rows, filtering by contains, exact, leave out, blank and not blank. The file is written in the browser with the quoting of Go's `encoding/csv`, so an unfiltered file is the server's file byte for byte. A respondent's page downloads their whole response, the `answers` dataset for their id. A list of ids with any malformed one loads nothing: skipping it could leave no ids, which means everyone.
 
@@ -109,7 +110,16 @@ Never exported: `pmw_contacts`, `review_note`, the internal id. CSV cells that s
 - Honeypot field `website`; a filled honeypot or a submission under 30 seconds gets a fake success and stores nothing.
 - Bounds checked in Go (`pmworkflow.checkBounds`), because `buf.validate` is declared but not enforced at runtime (FSD D-17).
 - A submission whose `form_version` or `consent_version` is not current is refused, so answers never pool across wordings. The draft survives the reload.
-- `?synthetic=1` marks an agent's run: stored, flagged, excluded from every dataset, not challenged. Because it is not challenged, it is capped at 20 an hour per address, in the api's memory, so the unchallenged path cannot fill the database; real respondents are never counted.
+- A test run (below) that carries a bot-check token is verified like any response. One without a token, an agent's, is not challenged, so it is capped at 20 an hour per address, in the api's memory, so the unchallenged path cannot fill the database; real respondents and verified test runs are never counted.
+
+## Test runs (migration 00082)
+
+Testing the survey never mixes with the real responses (owner's decision, 2026-12-15). A test run is a response with `is_synthetic` set.
+
+- **The test link.** `/pm_workflow?test=1` stores the response as a test run (`?synthetic=1`, the name agents were given first, works too). The form and the thanks page say "Test run". The bot check is shown as usual, so a person testing meets the check a respondent meets and the api verifies the token.
+- **Marking afterwards.** A response's page in the console marks it as a test run, or back as a real response (`SetPmWorkflowTest`, admin, audited): for a test sent without the test link, or a real respondent who was given it. The change is appended to the response's history with a note and moves its `updated_at`, so anything that syncs changes by time sees it leave or join the real data. The review verdict stays as it was.
+- **Kept apart.** The console lists test runs in a lane of their own, and the real counts leave them out. The `curated`, `usable` and `everything` scopes never hold a test run, and the `test` scope holds nothing else. A test run's own CSV comes from the test scope and is named `pm-workflow-test-<user_id>.csv`.
+- **Contact.** A message from the survey's contact page about a test run gets " (test run)" added to its subject, in the inbox and the owner's mail. The label comes from the stored flag, not from the page.
 
 ## Changing the instrument
 

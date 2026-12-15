@@ -131,7 +131,7 @@ curl -sS -X POST https://<host>/api/career.v1.SystemService/GetVersion \
 | [`DecisionTestService`](#decisiontestservice) | Runs one sitting of the decision test. | 5 |
 | [`HiringService`](#hiringservice) | Requirements as editable, versioned rows, the match record a run produced, the override of a judgment, the follow-up questions to the candidate, and the settings the framework reads. | 14 |
 | [`PilotService`](#pilotservice) | The pilot: one sitting per participant per instrument version. | 15 |
-| [`PmWorkflowService`](#pmworkflowservice) | Collects, curates and exports PM workflow review responses. | 8 |
+| [`PmWorkflowService`](#pmworkflowservice) | Collects, curates and exports PM workflow review responses. | 9 |
 | [`SidecarService`](#sidecarservice) | Embedding, reranking, classification, and batch jobs. _(internal)_ | 9 |
 
 ## AuthService
@@ -6600,9 +6600,10 @@ Collects, curates and exports PM workflow review responses.
 | [`ListPmWorkflowResponses`](#pmworkflowservice-listpmworkflowresponses) | `/api/career.v1.PmWorkflowService/ListPmWorkflowResponses` | Admin | default | `ListPmWorkflowResponsesRequest` → `ListPmWorkflowResponsesResponse` | Lists responses with their review status, newest first, for /admin/pm-workflow. |
 | [`GetPmWorkflowResponse`](#pmworkflowservice-getpmworkflowresponse) | `/api/career.v1.PmWorkflowService/GetPmWorkflowResponse` | Admin | default | `GetPmWorkflowResponseRequest` → `GetPmWorkflowResponseResponse` | One response in full, with its review history and the follow-up contact if one was given. |
 | [`SetPmWorkflowReview`](#pmworkflowservice-setpmworkflowreview) | `/api/career.v1.PmWorkflowService/SetPmWorkflowReview` | Admin | default | `SetPmWorkflowReviewRequest` → `SetPmWorkflowReviewResponse` | Records the owner's curation judgement on one response. |
-| [`ExportPmWorkflowDataset`](#pmworkflowservice-exportpmworkflowdataset) | `/api/career.v1.PmWorkflowService/ExportPmWorkflowDataset` | Admin | default | `ExportPmWorkflowDatasetRequest` → `ExportPmWorkflowDatasetResponse` | Exports one dataset (CSV) or every dataset (JSON), keyed by user_id (the respondent id), limited to a curation scope and optionally to a list of respondents. |
+| [`ExportPmWorkflowDataset`](#pmworkflowservice-exportpmworkflowdataset) | `/api/career.v1.PmWorkflowService/ExportPmWorkflowDataset` | Admin | default | `ExportPmWorkflowDatasetRequest` → `ExportPmWorkflowDatasetResponse` | Exports one dataset (CSV) or every dataset (JSON), keyed by user_id (the respondent id), limited to a curation scope, or to test runs alone, and optionally to a list of respondents. |
 | [`GetPmWorkflowDataset`](#pmworkflowservice-getpmworkflowdataset) | `/api/career.v1.PmWorkflowService/GetPmWorkflowDataset` | Admin | default | `GetPmWorkflowDatasetRequest` → `GetPmWorkflowDatasetResponse` | Returns one dataset as rows of cells for the admin export builder, which picks the rows and columns a CSV carries. |
 | [`WithdrawPmWorkflowResponse`](#pmworkflowservice-withdrawpmworkflowresponse) | `/api/career.v1.PmWorkflowService/WithdrawPmWorkflowResponse` | Admin | default | `WithdrawPmWorkflowResponseRequest` → `WithdrawPmWorkflowResponseResponse` | Deletes a response and everything it holds because the respondent asked, keeping only a tombstone (respondent id, when, who, why) so the deletion itself is on record. |
+| [`SetPmWorkflowTest`](#pmworkflowservice-setpmworkflowtest) | `/api/career.v1.PmWorkflowService/SetPmWorkflowTest` | Admin | default | `SetPmWorkflowTestRequest` → `SetPmWorkflowTestResponse` | Marks a response as a test run, or back as a real response. |
 
 ### PmWorkflowService.GetPmWorkflowForm
 
@@ -6665,7 +6666,7 @@ the consent text and leaves has given nothing.
 | `turnstileToken` | `string` | string | `string: max_len: 2048` | Cloudflare Turnstile response token. |
 | `startedAtMs` | `int64` | string (decimal) | `int64: gte: 0` | When the page was opened, in Unix milliseconds, so the time taken can be recorded and an instant submission treated as a bot. |
 | `website` | `string` | string | `string: max_len: 200` | Honeypot. A hidden field no person sees; anything in it marks the submission as automated. |
-| `synthetic` | `bool` | boolean |  | True when the owner's own agent is driving the form; the row is stored but kept out of every dataset. |
+| `synthetic` | `bool` | boolean |  | A test run (the survey's ?test=1 link, or an agent's run): stored as a test, kept out of every real dataset, and exported only under the test scope. A test run carrying a bot-check token is verified like any response; one without a token is not challenged and is capped per address instead. |
 
 **Response** — [`SubmitPmWorkflowResponse`](#submitpmworkflowresponse)
 
@@ -6764,7 +6765,8 @@ Lists responses with their review status, newest first, for
 | Field (JSON) | Type | JSON encoding | Rules | Description |
 |---|---|---|---|---|
 | `reviewStatus` | `string` | string | `string: in: "" in: "all" in: "unreviewed" in: "accepted" in: "hold" in: "excluded"` | Only responses with this status; "all" or empty for every status, "unreviewed" for those not yet reviewed. |
-| `includeSynthetic` | `bool` | boolean |  | Include agent-driven rows. |
+| `includeSynthetic` | `bool` | boolean |  | Real responses and test runs together, test runs flagged. The console lists one or the other instead (test_runs). |
+| `testRuns` | `bool` | boolean |  | Test runs only, instead of real responses. The counts stay those of the real responses. |
 
 **Response** — [`ListPmWorkflowResponsesResponse`](#listpmworkflowresponsesresponse)
 
@@ -6780,7 +6782,8 @@ Lists responses with their review status, newest first, for
 ```json
 {
   "reviewStatus": "string",
-  "includeSynthetic": true
+  "includeSynthetic": true,
+  "testRuns": true
 }
 ```
 
@@ -6868,15 +6871,16 @@ response's current status.
 `POST /api/career.v1.PmWorkflowService/ExportPmWorkflowDataset` · **Auth:** Admin · **Rate limit:** default/min
 
 Exports one dataset (CSV) or every dataset (JSON), keyed by
-user_id (the respondent id), limited to a curation scope and
-optionally to a list of respondents. Contacts and curator notes are never exported.
+user_id (the respondent id), limited to a curation scope, or to
+test runs alone, and optionally to a list of respondents. Contacts
+and curator notes are never exported.
 
 **Request** — [`ExportPmWorkflowDatasetRequest`](#exportpmworkflowdatasetrequest)
 
 | Field (JSON) | Type | JSON encoding | Rules | Description |
 |---|---|---|---|---|
 | `dataset` | `string` | string | `string: in: "respondents" in: "tasks" in: "tools" in: "time_split" in: "open_answers" in: "answers" in: "all"` | respondents, tasks, tools, time_split, open_answers, answers (each CSV; answers is every part of a response, one row per answer), or all (one JSON document, one object per user_id). |
-| `scope` | `string` | string | `string: in: "" in: "curated" in: "usable" in: "everything"` | curated (accepted only, the default), usable (everything not excluded), or everything (excluded included). Synthetic rows are never exported. |
+| `scope` | `string` | string | `string: in: "" in: "curated" in: "usable" in: "everything" in: "test"` | curated (accepted only, the default), usable (everything not excluded), or everything (excluded included): real responses only. test is test runs only, and the one scope that holds them. |
 | `respondentIds` | `string`[] | array of string | `repeated: max_items: 500 items: string: max_len: 40` | Limit to these respondents; empty for all of them. |
 
 **Response** — [`ExportPmWorkflowDatasetResponse`](#exportpmworkflowdatasetresponse)
@@ -6917,7 +6921,7 @@ formatted as the CSV would carry it.
 | Field (JSON) | Type | JSON encoding | Rules | Description |
 |---|---|---|---|---|
 | `dataset` | `string` | string | `string: in: "respondents" in: "tasks" in: "tools" in: "time_split" in: "open_answers" in: "answers"` | respondents, tasks, tools, time_split, open_answers, or answers (every part of a response, one row per answer). |
-| `scope` | `string` | string | `string: in: "" in: "curated" in: "usable" in: "everything"` | curated (accepted only, the default), usable (everything not excluded), or everything (excluded included). Synthetic rows are never returned. |
+| `scope` | `string` | string | `string: in: "" in: "curated" in: "usable" in: "everything" in: "test"` | curated (accepted only, the default), usable (everything not excluded), or everything (excluded included): real responses only. test is test runs only, and the one scope that holds them. |
 | `respondentIds` | `string`[] | array of string | `repeated: max_items: 500 items: string: max_len: 40` | Limit to these respondents; empty for all of them. |
 
 **Response** — [`GetPmWorkflowDatasetResponse`](#getpmworkflowdatasetresponse)
@@ -6968,6 +6972,40 @@ deletion itself is on record.
 ```json
 {
   "respondentId": "string",
+  "note": "string"
+}
+```
+
+</details>
+
+### PmWorkflowService.SetPmWorkflowTest
+
+`POST /api/career.v1.PmWorkflowService/SetPmWorkflowTest` · **Auth:** Admin · **Rate limit:** default/min
+
+Marks a response as a test run, or back as a real response. A test
+run leaves every real dataset and scope and can be exported only
+under the test scope; the change is kept in the response's history.
+
+**Request** — [`SetPmWorkflowTestRequest`](#setpmworkflowtestrequest)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `respondentId` | `string` | string | `string: min_len: 1 max_len: 40` | Anonymous respondent id. |
+| `test` | `bool` | boolean |  | true for a test run, false for a real response. |
+| `note` | `string` | string | `string: max_len: 2000` | Why, kept in the response's history. Never exported. |
+
+**Response** — [`SetPmWorkflowTestResponse`](#setpmworkflowtestresponse)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `summary` | [`PmwResponseSummary`](#pmwresponsesummary) | object |  | The updated list row. |
+
+<details><summary>Example request body</summary>
+
+```json
+{
+  "respondentId": "string",
+  "test": true,
   "note": "string"
 }
 ```
@@ -13194,7 +13232,7 @@ One complete response.
 | `turnstileToken` | `string` | string | `string: max_len: 2048` | Cloudflare Turnstile response token. |
 | `startedAtMs` | `int64` | string (decimal) | `int64: gte: 0` | When the page was opened, in Unix milliseconds, so the time taken can be recorded and an instant submission treated as a bot. |
 | `website` | `string` | string | `string: max_len: 200` | Honeypot. A hidden field no person sees; anything in it marks the submission as automated. |
-| `synthetic` | `bool` | boolean |  | True when the owner's own agent is driving the form; the row is stored but kept out of every dataset. |
+| `synthetic` | `bool` | boolean |  | A test run (the survey's ?test=1 link, or an agent's run): stored as a test, kept out of every real dataset, and exported only under the test scope. A test run carrying a bot-check token is verified like any response; one without a token is not challenged and is capped per address instead. |
 
 ### SubmitPmWorkflowResponse
 
@@ -13220,7 +13258,7 @@ One row of the admin list.
 | `answeredTasks` | `int32` | number |  | How many draft and added tasks carry any answer. |
 | `secondsToComplete` | `int32` | number |  | Seconds from opening the page to submitting. |
 | `hasContact` | `bool` | boolean |  | Whether a follow-up email was left. |
-| `synthetic` | `bool` | boolean |  | Whether the owner's agent produced this row. |
+| `synthetic` | `bool` | boolean |  | Whether this is a test run (submitted through the test link or an agent, or marked as a test by the owner). |
 
 ### PmwStatusCount
 
@@ -13238,7 +13276,8 @@ Asks for the response list.
 | Field (JSON) | Type | JSON encoding | Rules | Description |
 |---|---|---|---|---|
 | `reviewStatus` | `string` | string | `string: in: "" in: "all" in: "unreviewed" in: "accepted" in: "hold" in: "excluded"` | Only responses with this status; "all" or empty for every status, "unreviewed" for those not yet reviewed. |
-| `includeSynthetic` | `bool` | boolean |  | Include agent-driven rows. |
+| `includeSynthetic` | `bool` | boolean |  | Real responses and test runs together, test runs flagged. The console lists one or the other instead (test_runs). |
+| `testRuns` | `bool` | boolean |  | Test runs only, instead of real responses. The counts stay those of the real responses. |
 
 ### ListPmWorkflowResponsesResponse
 
@@ -13282,6 +13321,7 @@ One judgement in a response's review history.
 | `note` | `string` | string |  | Curator's note. |
 | `createdAt` | `Timestamp` | string (RFC 3339, UTC) |  | When it was set. |
 | `reviewerEmail` | `string` | string |  | Who set it. |
+| `kind` | `string` | string |  | review for a curation judgement; test or real when the response was marked as a test run or as a real response, with status and reason the verdict it already had. |
 
 ### GetPmWorkflowResponseResponse
 
@@ -13329,7 +13369,7 @@ Asks for a dataset.
 | Field (JSON) | Type | JSON encoding | Rules | Description |
 |---|---|---|---|---|
 | `dataset` | `string` | string | `string: in: "respondents" in: "tasks" in: "tools" in: "time_split" in: "open_answers" in: "answers" in: "all"` | respondents, tasks, tools, time_split, open_answers, answers (each CSV; answers is every part of a response, one row per answer), or all (one JSON document, one object per user_id). |
-| `scope` | `string` | string | `string: in: "" in: "curated" in: "usable" in: "everything"` | curated (accepted only, the default), usable (everything not excluded), or everything (excluded included). Synthetic rows are never exported. |
+| `scope` | `string` | string | `string: in: "" in: "curated" in: "usable" in: "everything" in: "test"` | curated (accepted only, the default), usable (everything not excluded), or everything (excluded included): real responses only. test is test runs only, and the one scope that holds them. |
 | `respondentIds` | `string`[] | array of string | `repeated: max_items: 500 items: string: max_len: 40` | Limit to these respondents; empty for all of them. |
 
 ### ExportPmWorkflowDatasetResponse
@@ -13351,7 +13391,7 @@ Asks for one dataset as rows, for the admin export builder.
 | Field (JSON) | Type | JSON encoding | Rules | Description |
 |---|---|---|---|---|
 | `dataset` | `string` | string | `string: in: "respondents" in: "tasks" in: "tools" in: "time_split" in: "open_answers" in: "answers"` | respondents, tasks, tools, time_split, open_answers, or answers (every part of a response, one row per answer). |
-| `scope` | `string` | string | `string: in: "" in: "curated" in: "usable" in: "everything"` | curated (accepted only, the default), usable (everything not excluded), or everything (excluded included). Synthetic rows are never returned. |
+| `scope` | `string` | string | `string: in: "" in: "curated" in: "usable" in: "everything" in: "test"` | curated (accepted only, the default), usable (everything not excluded), or everything (excluded included): real responses only. test is test runs only, and the one scope that holds them. |
 | `respondentIds` | `string`[] | array of string | `repeated: max_items: 500 items: string: max_len: 40` | Limit to these respondents; empty for all of them. |
 
 ### GetPmWorkflowDatasetResponse
@@ -13388,6 +13428,24 @@ Confirms the deletion.
 | Field (JSON) | Type | JSON encoding | Rules | Description |
 |---|---|---|---|---|
 | `deleted` | `bool` | boolean |  | Whether a response was found and deleted. |
+
+### SetPmWorkflowTestRequest
+
+Marks a response as a test run or as a real response.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `respondentId` | `string` | string | `string: min_len: 1 max_len: 40` | Anonymous respondent id. |
+| `test` | `bool` | boolean |  | true for a test run, false for a real response. |
+| `note` | `string` | string | `string: max_len: 2000` | Why, kept in the response's history. Never exported. |
+
+### SetPmWorkflowTestResponse
+
+The response as it now stands.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `summary` | [`PmwResponseSummary`](#pmwresponsesummary) | object |  | The updated list row. |
 
 ### GetVersionRequest
 

@@ -13,6 +13,9 @@ export const metadata: Metadata = { title: "Admin · PM workflow" };
 // Every response is judged accepted, hold or excluded; only accepted
 // responses are curated, and only curated ones go into the default
 // export. Ticked responses open in the export builder (FR-PMW-17).
+// Test runs are listed apart, in a lane of their own (FR-PMW-14), and
+// open in the builder at the test scope, so they never mix with the
+// real responses.
 
 const FILTERS = ["unreviewed", "accepted", "hold", "excluded", "all"];
 const PICK = "pmw-pick";
@@ -20,17 +23,19 @@ const PICK = "pmw-pick";
 export default async function PmWorkflowAdmin({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; synthetic?: string }>;
+  searchParams: Promise<{ status?: string; lane?: string }>;
 }) {
-  const { status = "unreviewed", synthetic } = await searchParams;
-  const withSynthetic = synthetic === "1";
+  const sp = await searchParams;
+  const testLane = sp.lane === "test";
+  // Test runs are not a review queue: their lane lists them all.
+  const status = testLane ? "all" : (sp.status ?? "unreviewed");
   const cookie = await getSessionCookie();
   let rows: PmwSummary[] = [];
   let counts: { status?: string; count?: number }[] = [];
   if (cookie) {
     const r = await callApi({
       path: "/api/career.v1.PmWorkflowService/ListPmWorkflowResponses",
-      body: { reviewStatus: FILTERS.includes(status) ? status : "unreviewed", includeSynthetic: withSynthetic },
+      body: { reviewStatus: FILTERS.includes(status) ? status : "unreviewed", testRuns: testLane },
       cookie,
     });
     if (r.ok) {
@@ -41,7 +46,8 @@ export default async function PmWorkflowAdmin({
   }
   const count = (s: string) => counts.find((c) => (c.status ?? "") === s)?.count ?? 0;
   const total = counts.reduce((n, c) => n + (c.count ?? 0), 0);
-  const listHref = (s: string, syn: boolean) => `/admin/pm-workflow?status=${s}${syn ? "&synthetic=1" : ""}`;
+  const LANE = (on: boolean) =>
+    `rounded-md border px-3 py-1 no-underline ${on ? "border-accent text-accent" : "border-line text-ink-2"}`;
 
   return (
     <>
@@ -56,26 +62,38 @@ export default async function PmWorkflowAdmin({
             own that nothing on the site links to (FR-PMW-15). */}
         Responses to the public survey at <span className="font-mono text-ink">/pm_workflow</span>. {total} so far:{" "}
         {count("")} not reviewed, {count("accepted")} accepted, {count("hold")} on hold, {count("excluded")} excluded.
+        Test runs are not counted.
       </p>
 
-      <nav className="mt-8 flex flex-wrap items-center gap-2 text-sm">
-        {FILTERS.map((f) => (
-          <Link
-            key={f}
-            href={listHref(f, withSynthetic)}
-            className={`rounded-md border px-3 py-1 no-underline ${f === status ? "border-accent text-accent" : "border-line text-ink-2"}`}
-          >
-            {f === "unreviewed" ? "Not reviewed" : f === "all" ? "All" : STATUS_LABEL[f]}
-          </Link>
-        ))}
-        <Link href={listHref(status, !withSynthetic)} className="ml-auto text-sm text-ink-3">
-          {withSynthetic ? "Hide synthetic" : "Show synthetic"}
+      <nav className="mt-8 flex flex-wrap items-center gap-2 text-sm" aria-label="Lane">
+        <Link href="/admin/pm-workflow" aria-current={testLane ? undefined : "page"} className={LANE(!testLane)}>
+          Real responses
+        </Link>
+        <Link href="/admin/pm-workflow?lane=test" aria-current={testLane ? "page" : undefined} className={LANE(testLane)}>
+          Test runs
         </Link>
       </nav>
+
+      {testLane ? (
+        <p className="mt-4 max-w-xl text-sm leading-relaxed text-ink-2">
+          Runs through the survey&apos;s test link (<span className="font-mono text-ink">/pm_workflow?test=1</span>), and
+          responses marked as tests. They stay out of every real list, scope and dataset, and export only under the
+          Test runs scope.
+        </p>
+      ) : (
+        <nav className="mt-4 flex flex-wrap items-center gap-2 text-sm" aria-label="Review status">
+          {FILTERS.map((f) => (
+            <Link key={f} href={`/admin/pm-workflow?status=${f}`} className={LANE(f === status)}>
+              {f === "unreviewed" ? "Not reviewed" : f === "all" ? "All" : STATUS_LABEL[f]}
+            </Link>
+          ))}
+        </nav>
+      )}
 
       {/* A plain GET form: the ticked boxes become ?ids=... on the export
           builder, so choosing respondents needs no client state. */}
       <form id={PICK} method="get" action="/admin/pm-workflow/export">
+        {testLane ? <input type="hidden" name="scope" value="test" /> : null}
         <table className="mt-6 w-full text-left text-sm">
           <thead className="font-mono text-[11px] tracking-[0.14em] text-ink-3 uppercase">
             <tr>
@@ -99,8 +117,6 @@ export default async function PmWorkflowAdmin({
                     type="checkbox"
                     name="ids"
                     value={r.respondentId}
-                    disabled={r.synthetic}
-                    title={r.synthetic ? "Synthetic responses are never exported" : undefined}
                     aria-label={`Select ${r.respondentId}`}
                   />
                 </td>
@@ -109,7 +125,7 @@ export default async function PmWorkflowAdmin({
                     {r.respondentId}
                   </Link>
                   {r.hasContact ? <span className="ml-2 text-ink-3">✉</span> : null}
-                  {r.synthetic ? <span className="ml-2 text-xs text-ink-3">synthetic</span> : null}
+                  {r.synthetic ? <span className="ml-2 text-xs text-accent">test run</span> : null}
                 </td>
                 <td>{r.submittedAt?.slice(0, 10)}</td>
                 <td>{r.role}</td>
@@ -139,13 +155,13 @@ export default async function PmWorkflowAdmin({
           >
             Export selected
           </button>
-          <Link href="/admin/pm-workflow/export" className="text-sm text-accent">
-            Export everyone (export builder)
+          <Link href={testLane ? "/admin/pm-workflow/export?scope=test" : "/admin/pm-workflow/export"} className="text-sm text-accent">
+            {testLane ? "Export every test run (export builder)" : "Export everyone (export builder)"}
           </Link>
         </div>
         <p className="mt-2 text-sm text-ink-3">
           Opens the export builder with the ticked responses, where you choose the dataset, columns and rows. Nothing
-          ticked means everyone in the curated scope.
+          ticked means {testLane ? "every test run" : "everyone in the curated scope"}.
         </p>
       </form>
     </>

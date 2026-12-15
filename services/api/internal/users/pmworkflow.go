@@ -35,10 +35,13 @@ type PMWSummary struct {
 	Synthetic         bool
 }
 
-// PMWReviewEvent is one judgement in a response's history.
+// PMWReviewEvent is one entry in a response's history: a judgement
+// (Kind "review"), or the response marked as a test run ("test") or as
+// a real response ("real"), when Status and Reason are the verdict it
+// already had.
 type PMWReviewEvent struct {
-	Status, Reason, Note, ReviewerEmail string
-	CreatedAt                           time.Time
+	Kind, Status, Reason, Note, ReviewerEmail string
+	CreatedAt                                 time.Time
 }
 
 // PMWDetail is one response in full, for the admin detail page.
@@ -161,8 +164,9 @@ func scanPMWSummary(row pgx.Row) (PMWSummary, error) {
 
 // PMWList returns responses newest first, at most 500, filtered by
 // review status ("", "all", "unreviewed" or a status), with counts per
-// status across every real response.
-func (r *Repo) PMWList(ctx context.Context, status string, includeSynthetic bool) ([]PMWSummary, map[string]int, error) {
+// status across every real response. Real responses only, unless
+// includeSynthetic adds the test runs or testRuns lists them alone.
+func (r *Repo) PMWList(ctx context.Context, status string, includeSynthetic, testRuns bool) ([]PMWSummary, map[string]int, error) {
 	var where []string
 	var args []any
 	switch status {
@@ -173,7 +177,10 @@ func (r *Repo) PMWList(ctx context.Context, status string, includeSynthetic bool
 		args = append(args, status)
 		where = append(where, fmt.Sprintf("r.review_status = $%d", len(args)))
 	}
-	if !includeSynthetic {
+	switch {
+	case testRuns:
+		where = append(where, "r.is_synthetic")
+	case !includeSynthetic:
 		where = append(where, "NOT r.is_synthetic")
 	}
 	q := pmwSummarySelect
@@ -309,11 +316,11 @@ func (r *Repo) PMWGet(ctx context.Context, publicID string) (*PMWDetail, error) 
 	}); err != nil {
 		return nil, err
 	}
-	if err := collect(ctx, r, `SELECT e.status, e.reason, e.note, coalesce(u.email::text, ''), e.created_at
+	if err := collect(ctx, r, `SELECT e.kind, e.status, e.reason, e.note, coalesce(u.email::text, ''), e.created_at
 		FROM pmw_review_events e LEFT JOIN users u ON u.id = e.reviewed_by
 		WHERE e.respondent_id = $1 ORDER BY e.created_at DESC, e.id DESC`, id, func(row pgx.Rows) error {
 		var e PMWReviewEvent
-		if err := row.Scan(&e.Status, &e.Reason, &e.Note, &e.ReviewerEmail, &e.CreatedAt); err != nil {
+		if err := row.Scan(&e.Kind, &e.Status, &e.Reason, &e.Note, &e.ReviewerEmail, &e.CreatedAt); err != nil {
 			return err
 		}
 		d.History = append(d.History, e)
@@ -371,6 +378,56 @@ func (r *Repo) PMWSetReview(ctx context.Context, publicID, status, reason, note 
 	return tx.Commit(ctx)
 }
 
+// PMWSetTest marks a response as a test run (test true) or as a real
+// response, and appends the change to its history, in one transaction.
+// A test run leaves every real scope and is exported only under the
+// test scope. Its verdict is untouched: marking is not reviewing. The
+// row's updated_at moves (trigger), so a sync that reads changes by
+// time sees it leave or join the real data.
+func (r *Repo) PMWSetTest(ctx context.Context, publicID string, test bool, note string, by int64) error {
+	note = strings.TrimSpace(note)
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("pm workflow: mark begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var id int64
+	var status, reason string
+	err = tx.QueryRow(ctx, `
+		UPDATE pmw_respondents SET is_synthetic = $2
+		WHERE public_id = $1 RETURNING id, review_status, review_reason`, publicID, test).Scan(&id, &status, &reason)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("pm workflow: mark: %w", err)
+	}
+	kind := "real"
+	if test {
+		kind = "test"
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO pmw_review_events (respondent_id, kind, status, reason, note, reviewed_by)
+		VALUES ($1, $2, $3, $4, $5, $6)`, id, kind, status, reason, note, by); err != nil {
+		return fmt.Errorf("pm workflow: mark event: %w", err)
+	}
+	return tx.Commit(ctx)
+}
+
+// PMWIsTest reports whether a response is a test run. A response that
+// does not exist (never did, or was withdrawn) is not one.
+func (r *Repo) PMWIsTest(ctx context.Context, publicID string) (bool, error) {
+	var test bool
+	err := r.pool.QueryRow(ctx, `SELECT is_synthetic FROM pmw_respondents WHERE public_id = $1`, publicID).Scan(&test)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("pm workflow: is test: %w", err)
+	}
+	return test, nil
+}
+
 // PMWWithdraw deletes a response at the respondent's request and
 // leaves a tombstone. Returns false when no such response exists.
 func (r *Repo) PMWWithdraw(ctx context.Context, publicID, note string, by int64) (bool, error) {
@@ -398,7 +455,7 @@ func (r *Repo) PMWWithdraw(ctx context.Context, publicID, note string, by int64)
 //
 // Like the decision test's export, the columns come from the view, not
 // from a list here, so the file always matches the view's definition.
-// Synthetic rows never leave, whatever the scope.
+// Test runs leave only under the test scope, which holds nothing else.
 func (r *Repo) PMWExport(ctx context.Context, dataset, scope string, userIDs []string) (PMWDataset, error) {
 	var out PMWDataset
 	filter, err := pmworkflow.ScopeFilter(scope)
@@ -450,7 +507,7 @@ type PMWTable struct {
 }
 
 // PMWTable reads one dataset view at a scope, optionally limited to
-// some respondents. Synthetic rows never leave, whatever the scope.
+// some respondents. Test runs appear only under the test scope.
 func (r *Repo) PMWTable(ctx context.Context, dataset, scope string, userIDs []string) (PMWTable, error) {
 	var out PMWTable
 	filter, err := pmworkflow.ScopeFilter(scope)

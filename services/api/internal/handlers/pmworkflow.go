@@ -45,7 +45,7 @@ type PmWorkflow struct {
 	// collectContact turns the optional follow-up email box on
 	// (production default since the owner's decision of 2026-12-15).
 	collectContact bool
-	// synthetic caps unchallenged synthetic runs per address; see
+	// synthetic caps unchallenged test runs per address; see
 	// SubmitPmWorkflow.
 	synthetic *ratelimit.Limiter
 }
@@ -128,17 +128,21 @@ func (h *PmWorkflow) SubmitPmWorkflow(
 ) (*connect.Response[v1.SubmitPmWorkflowResponse], error) {
 	m := req.Msg
 
-	// A synthetic run is not challenged (an agent cannot solve the bot
-	// check), so without this nothing stops a script from storing
-	// synthetic rows as fast as it can post. They never reach a dataset,
-	// but they fill the database and every backup. Real respondents are
-	// challenged instead and never counted here, so an office answering
-	// from one shared address is never refused. The address is a key in
-	// this process's memory only; it is stored with nothing.
-	if m.GetSynthetic() {
+	// A test run (FR-PMW-14) that carries a bot-check token comes from a
+	// person testing the page through the test link, and is verified
+	// like any response, so the test goes through the check a respondent
+	// meets. One without a token is an agent's, which cannot solve the
+	// check, so it is not challenged; without this cap nothing would stop
+	// a script from storing test rows as fast as it can post. They never
+	// reach a real dataset, but they fill the database and every backup.
+	// Real respondents are challenged instead and never counted here, so
+	// an office answering from one shared address is never refused. The
+	// address is a key in this process's memory only; it is stored with
+	// nothing.
+	if m.GetSynthetic() && m.GetTurnstileToken() == "" {
 		if ok, retry := h.synthetic.Allow("pmw-synthetic:" + ClientIP(req)); !ok {
 			return nil, connect.NewError(connect.CodeResourceExhausted,
-				fmt.Errorf("too many synthetic runs from this address; try again in %s", retry.Round(time.Second)))
+				fmt.Errorf("too many test runs from this address; try again in %s", retry.Round(time.Second)))
 		}
 	} else {
 		if verdict, err := (turnstile.FailOpen{Inner: h.turnstile}).
@@ -289,7 +293,7 @@ func pmwSummaryProto(s users.PMWSummary) *v1.PmwResponseSummary {
 func (h *PmWorkflow) ListPmWorkflowResponses(
 	ctx context.Context, req *connect.Request[v1.ListPmWorkflowResponsesRequest],
 ) (*connect.Response[v1.ListPmWorkflowResponsesResponse], error) {
-	list, counts, err := h.users.PMWList(ctx, req.Msg.GetReviewStatus(), req.Msg.GetIncludeSynthetic())
+	list, counts, err := h.users.PMWList(ctx, req.Msg.GetReviewStatus(), req.Msg.GetIncludeSynthetic(), req.Msg.GetTestRuns())
 	if err != nil {
 		h.log.Error("pm workflow: list", slog.String("error", err.Error()))
 		return nil, connect.NewError(connect.CodeInternal, errors.New("lookup failed"))
@@ -346,8 +350,8 @@ func (h *PmWorkflow) GetPmWorkflowResponse(
 		out.OpenAnswers = append(out.OpenAnswers, &v1.PmwOpenAnswer{QuestionId: o.QuestionID, Text: o.Answer})
 	}
 	for _, e := range d.History {
-		out.History = append(out.History, &v1.PmwReviewEvent{Status: e.Status, Reason: e.Reason, Note: e.Note,
-			CreatedAt: timestamppb.New(e.CreatedAt), ReviewerEmail: e.ReviewerEmail})
+		out.History = append(out.History, &v1.PmwReviewEvent{Kind: e.Kind, Status: e.Status, Reason: e.Reason,
+			Note: e.Note, CreatedAt: timestamppb.New(e.CreatedAt), ReviewerEmail: e.ReviewerEmail})
 	}
 	return connect.NewResponse(out), nil
 }
@@ -445,4 +449,33 @@ func (h *PmWorkflow) WithdrawPmWorkflowResponse(
 		return nil, connect.NewError(connect.CodeInternal, errors.New("could not withdraw the response"))
 	}
 	return connect.NewResponse(&v1.WithdrawPmWorkflowResponseResponse{Deleted: ok}), nil
+}
+
+// SetPmWorkflowTest marks a response as a test run or back as a real
+// response (FR-PMW-14): for a run someone submitted without the test
+// link, or a real respondent who was given it.
+func (h *PmWorkflow) SetPmWorkflowTest(
+	ctx context.Context, req *connect.Request[v1.SetPmWorkflowTestRequest],
+) (*connect.Response[v1.SetPmWorkflowTestResponse], error) {
+	admin, err := RequireCaller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(req.Msg.GetNote()) > 2000 {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("the note is longer than 2000 characters"))
+	}
+	id := strings.TrimSpace(req.Msg.GetRespondentId())
+	err = h.users.PMWSetTest(ctx, id, req.Msg.GetTest(), req.Msg.GetNote(), admin.ID)
+	switch {
+	case errors.Is(err, users.ErrNotFound):
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("no such response"))
+	case err != nil:
+		h.log.Error("pm workflow: mark test", slog.String("error", err.Error()))
+		return nil, connect.NewError(connect.CodeInternal, errors.New("could not mark the response"))
+	}
+	s, err := h.users.PMWSummaryByID(ctx, id)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, errors.New("lookup failed"))
+	}
+	return connect.NewResponse(&v1.SetPmWorkflowTestResponse{Summary: pmwSummaryProto(s)}), nil
 }
