@@ -10,6 +10,7 @@ import { pmWorkflowClient } from "@/lib/pm-workflow-client";
 
 import { answeredCount, buildRequest, splitTotal } from "./build-request";
 import { Choice } from "./choice";
+import { FIELD } from "./field-style";
 import {
   emptyDraft,
   emptyTask,
@@ -28,8 +29,6 @@ import {
 // phone that locks or a tab that closes does not cost them 30 minutes.
 // Nothing reaches the server until they press submit.
 
-const INPUT =
-  "w-full rounded-md border border-line bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-4 focus:border-accent focus:outline-none";
 const LABEL = "font-mono text-[11px] tracking-[0.14em] text-ink-3 uppercase";
 
 const KCR: { v: TaskState["kcr"]; label: string }[] = [
@@ -85,7 +84,7 @@ function TaskFields({
         <label className="block">
           <span className={LABEL}>How often / which day</span>
           <input
-            className={`${INPUT} mt-1`}
+            className={`${FIELD} mt-1`}
             value={value.frequency}
             maxLength={120}
             placeholder="daily, Mondays, monthly..."
@@ -95,7 +94,7 @@ function TaskFields({
         <label className="block">
           <span className={LABEL}>{hoursUnit || "Hours"}</span>
           <input
-            className={`${INPUT} mt-1`}
+            className={`${FIELD} mt-1`}
             inputMode="decimal"
             value={value.hours}
             placeholder="rough guess"
@@ -105,7 +104,7 @@ function TaskFields({
         <label className="block">
           <span className={LABEL}>Tools used</span>
           <input
-            className={`${INPUT} mt-1`}
+            className={`${FIELD} mt-1`}
             value={value.tools}
             maxLength={300}
             placeholder="email, Excel, phone..."
@@ -131,7 +130,7 @@ function TaskFields({
       <details open={value.note !== ""}>
         <summary className="cursor-pointer text-sm text-accent">Add a note</summary>
         <textarea
-          className={`${INPUT} mt-2 min-h-20`}
+          className={`${FIELD} mt-2 min-h-20`}
           value={value.note}
           maxLength={2000}
           placeholder="What really happens, who does it, what goes wrong..."
@@ -183,7 +182,7 @@ function SectionBlock({
           {added.map((row, i) => (
             <li key={i} className="rounded-md border border-dashed border-line-strong px-4 py-4">
               <input
-                className={INPUT}
+                className={FIELD}
                 value={row.text}
                 maxLength={500}
                 placeholder="Describe the task"
@@ -266,7 +265,7 @@ function ToolRow({
             <label className="block">
               <span className={LABEL}>Which product</span>
               <input
-                className={`${INPUT} mt-1`}
+                className={`${FIELD} mt-1`}
                 value={value.product}
                 maxLength={120}
                 onChange={(e) => set("product", e.target.value)}
@@ -276,7 +275,7 @@ function ToolRow({
           <label className="block">
             <span className={LABEL}>What you use it for</span>
             <input
-              className={`${INPUT} mt-1`}
+              className={`${FIELD} mt-1`}
               value={value.usedFor}
               maxLength={300}
               onChange={(e) => set("usedFor", e.target.value)}
@@ -285,7 +284,7 @@ function ToolRow({
           <label className="block">
             <span className={LABEL}>Hours per week</span>
             <input
-              className={`${INPUT} mt-1`}
+              className={`${FIELD} mt-1`}
               inputMode="decimal"
               value={value.hours}
               onChange={(e) => set("hours", e.target.value.replace(/[^0-9.]/g, ""))}
@@ -294,7 +293,7 @@ function ToolRow({
           <label className="block sm:col-span-2">
             <span className={LABEL}>What frustrates you about it</span>
             <textarea
-              className={`${INPUT} mt-1 min-h-16`}
+              className={`${FIELD} mt-1 min-h-16`}
               value={value.frustration}
               maxLength={1000}
               onChange={(e) => set("frustration", e.target.value)}
@@ -320,7 +319,7 @@ function Select({
   return (
     <label className="block">
       <span className={LABEL}>{label}</span>
-      <select className={`${INPUT} mt-1`} value={value} onChange={(e) => onChange(e.target.value)}>
+      <select className={`${FIELD} mt-1`} value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">Prefer not to say</option>
         {options.map((o) => (
           <option key={o} value={o}>
@@ -460,7 +459,7 @@ export function SurveyForm({ form, turnstileSiteKey }: { form: PmwForm; turnstil
             <label className="block">
               <span className={LABEL}>Your role</span>
               <input
-                className={`${INPUT} mt-1`}
+                className={`${FIELD} mt-1`}
                 value={draft.profile.roleOther}
                 maxLength={80}
                 onChange={(e) => update((d) => ({ ...d, profile: { ...d.profile, roleOther: e.target.value } }))}
@@ -488,7 +487,7 @@ export function SurveyForm({ form, turnstileSiteKey }: { form: PmwForm; turnstil
           <label className="block">
             <span className={LABEL}>Active jobs right now</span>
             <input
-              className={`${INPUT} mt-1`}
+              className={`${FIELD} mt-1`}
               inputMode="numeric"
               value={draft.profile.activeJobs}
               onChange={(e) =>
@@ -499,7 +498,7 @@ export function SurveyForm({ form, turnstileSiteKey }: { form: PmwForm; turnstil
           <label className="block">
             <span className={LABEL}>Typical job types</span>
             <input
-              className={`${INPUT} mt-1`}
+              className={`${FIELD} mt-1`}
               value={draft.profile.jobTypes}
               maxLength={200}
               placeholder="industrial, healthcare, tenant fit-out..."
@@ -509,7 +508,7 @@ export function SurveyForm({ form, turnstileSiteKey }: { form: PmwForm; turnstil
           <label className="block sm:col-span-2">
             <span className={LABEL}>Who supports you</span>
             <input
-              className={`${INPUT} mt-1`}
+              className={`${FIELD} mt-1`}
               value={draft.profile.support}
               maxLength={200}
               placeholder="super, project engineer, APM, admin..."
@@ -557,7 +556,7 @@ export function SurveyForm({ form, turnstileSiteKey }: { form: PmwForm; turnstil
               asksProduct={false}
               name={
                 <input
-                  className={INPUT}
+                  className={FIELD}
                   value={t.name}
                   maxLength={120}
                   placeholder="Tool name"
@@ -602,7 +601,7 @@ export function SurveyForm({ form, turnstileSiteKey }: { form: PmwForm; turnstil
                 {s.name}
                 {s.name === "Other" ? (
                   <input
-                    className={`${INPUT} mt-2`}
+                    className={`${FIELD} mt-2`}
                     value={draft.splitOther}
                     maxLength={120}
                     placeholder="What is it?"
@@ -612,7 +611,7 @@ export function SurveyForm({ form, turnstileSiteKey }: { form: PmwForm; turnstil
               </span>
               <span className="flex items-center gap-2">
                 <input
-                  className={`${INPUT.replace("w-full", "w-20")} text-right`}
+                  className={`${FIELD.replace("w-full", "w-20")} text-right`}
                   inputMode="numeric"
                   value={draft.split[s.id] ?? ""}
                   onChange={(e) =>
@@ -638,7 +637,7 @@ export function SurveyForm({ form, turnstileSiteKey }: { form: PmwForm; turnstil
                 {i + 1}. {q.text}
               </span>
               <textarea
-                className={`${INPUT} mt-2 min-h-24`}
+                className={`${FIELD} mt-2 min-h-24`}
                 value={draft.open[q.id] ?? ""}
                 maxLength={5000}
                 onChange={(e) => update((d) => ({ ...d, open: { ...d.open, [q.id]: e.target.value } }))}
@@ -648,7 +647,7 @@ export function SurveyForm({ form, turnstileSiteKey }: { form: PmwForm; turnstil
           <label className="block">
             <span className="text-base text-ink">Anything else?</span>
             <textarea
-              className={`${INPUT} mt-2 min-h-24`}
+              className={`${FIELD} mt-2 min-h-24`}
               value={draft.notes}
               maxLength={10000}
               onChange={(e) => update((d) => ({ ...d, notes: e.target.value }))}
@@ -666,7 +665,7 @@ export function SurveyForm({ form, turnstileSiteKey }: { form: PmwForm; turnstil
           </p>
           <input
             type="email"
-            className={`${INPUT} mt-3`}
+            className={`${FIELD} mt-3`}
             value={draft.email}
             maxLength={200}
             placeholder="you@example.com"

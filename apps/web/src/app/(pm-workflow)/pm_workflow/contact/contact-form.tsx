@@ -10,6 +10,7 @@ import { SupportCategory } from "@/gen/career/v1/contact_pb";
 import { pmwContactClient } from "@/lib/pm-workflow-client";
 
 import { Choice } from "../choice";
+import { FIELD } from "../field-style";
 
 // The survey's own contact form (FSD FR-PMW-15). It writes through the
 // contact service under the survey's category, which the api stores
@@ -17,8 +18,6 @@ import { Choice } from "../choice";
 // to the owner. A removal request carries the respondent's user_id; a
 // question carries none unless the sender writes it in.
 
-const INPUT =
-  "w-full rounded-md border border-line bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-4 focus:border-accent focus:outline-none";
 const LABEL = "font-mono text-[11px] tracking-[0.14em] text-ink-3 uppercase";
 
 export type About = "question" | "removal";
@@ -127,7 +126,7 @@ export function ContactForm({
         <label className="block">
           <span className={LABEL}>Your user_id</span>
           <input
-            className={`${INPUT} mt-2 font-mono`}
+            className={`${FIELD} mt-2 font-mono`}
             value={id}
             onChange={(e) => setId(e.target.value)}
             placeholder="pmw_..."
@@ -148,7 +147,7 @@ export function ContactForm({
       <label className="block">
         <span className={LABEL}>{about === "removal" ? "Anything to add? (optional)" : "Your message"}</span>
         <textarea
-          className={`${INPUT} mt-2 min-h-32`}
+          className={`${FIELD} mt-2 min-h-32`}
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           maxLength={4000}
@@ -159,7 +158,7 @@ export function ContactForm({
         <span className={LABEL}>Reply address (optional)</span>
         <input
           type="email"
-          className={`${INPUT} mt-2`}
+          className={`${FIELD} mt-2`}
           value={reply}
           onChange={(e) => setReply(e.target.value)}
           maxLength={200}
