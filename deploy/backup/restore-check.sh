@@ -53,7 +53,8 @@ tables=$(psql_scratch "select count(*) from information_schema.tables where tabl
 # is from last night, so it may trail the live database; it must never
 # exceed it, and it must not be empty where live has rows.
 fail=0
-for t in users jd_submissions corpus_chunks decision_log events approval_decisions; do
+for t in users jd_submissions corpus_chunks decision_log events approval_decisions \
+  pmw_respondents pmw_task_answers pmw_contacts pmw_withdrawals; do
   live=$(psql_live "select count(*) from $t" 2>/dev/null || echo skip)
   [ "$live" = skip ] && continue
   got=$(psql_scratch "select count(*) from $t" 2>/dev/null || echo 0)
@@ -65,6 +66,21 @@ for t in users jd_submissions corpus_chunks decision_log events approval_decisio
     fail=1
   else
     log "ok   $t: restored $got, live $live"
+  fi
+done
+
+# The PM workflow review's datasets are views (docs/fsd-pm-workflow.md).
+# A restore whose tables came back but whose views did not would export
+# nothing, so each view has to answer a query in the scratch database.
+# Skipped, like a table above, where the live database has no such view.
+for v in v_pmw_respondents v_pmw_tasks v_pmw_tools v_pmw_time_split v_pmw_open_answers v_pmw_answers; do
+  live=$(psql_live "select count(*) from $v" 2>/dev/null || echo skip)
+  [ "$live" = skip ] && continue
+  if got=$(psql_scratch "select count(*) from $v" 2>/dev/null); then
+    log "ok   $v: restored $got, live $live"
+  else
+    log "FAIL $v: does not answer in the restore"
+    fail=1
   fi
 done
 
