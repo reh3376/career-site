@@ -180,6 +180,7 @@ var targetFields = []struct {
 	{"review_item_id", "review_item"},
 	{"escalation_id", "escalation"},
 	{"session_key", "decision_test_session"},
+	{"respondent_id", "pmw_respondent"},
 	// Before item_id, which names a different thing: a follow-up
 	// question to the candidate and the questionnaire it belongs to.
 	{"clarification_item_id", "clarification_item"},
@@ -227,6 +228,9 @@ var extras = map[string][]string{
 	"/career.v1.AdminService/CreateQaEntry":         {"question"},
 	"/career.v1.AdminService/ReviewDecisionTestRun": {"status", "block_no"},
 	"/career.v1.AdminService/ResolveReviewItem":     {"resolution"},
+	// The PM workflow curation verdict is the action (docs/fsd-pm-workflow.md).
+	"/career.v1.PmWorkflowService/SetPmWorkflowReview":     {"status", "reason"},
+	"/career.v1.PmWorkflowService/ExportPmWorkflowDataset": {"dataset", "scope"},
 	// The reason for an edit is the point of recording one (FR-HF-03).
 	"/career.v1.HiringService/UpdateRequirement": {"edit_reason"},
 }

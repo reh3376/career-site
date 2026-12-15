@@ -140,6 +140,9 @@ var Registry = map[string]struct {
 	"dtest.block_finished": {Props: []string{
 		"block_no", "load", "correct", "expired", "recall_outcome", "digits_held",
 	}},
+	// PM workflow review (docs/fsd-pm-workflow.md). Counts only: the
+	// answers themselves live in pmw_* and never in the event stream.
+	"pmw.submitted":  {Props: []string{"form_version", "tasks", "open_answers", "gave_contact", "synthetic", "profile_given"}},
 	"dtest.finished": {Props: []string{"correct", "answered", "expired", "duration_s", "wants_results"}},
 	// Admin
 	//

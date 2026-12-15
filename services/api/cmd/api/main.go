@@ -590,6 +590,12 @@ func main() {
 		os.Exit(1)
 	}
 	pilotHandler.SetEvents(eventWriter)
+	// The PM workflow review (docs/fsd-pm-workflow.md). Public survey,
+	// admin curation; the instrument is Go data in internal/pmworkflow.
+	pmWorkflowHandler := handlers.NewPmWorkflow(log, userRepo)
+	pmWorkflowHandler.SetTurnstile(bots)
+	pmWorkflowHandler.SetEvents(eventWriter)
+	pmWorkflowHandler.SetCollectContact(cfg.PMWCollectContact)
 	// The requirement editor (FSD §5.15, Phase 0 step 5). The scorer is
 	// nil without a model, and a release then releases without a run.
 	hiringHandler := handlers.NewHiring(log, userRepo, hiringRepo, hiringSettings, jdScorer)
@@ -653,6 +659,7 @@ func main() {
 		Events:           eventsHandler,
 		DecisionTest:     decisionTestHandler,
 		Pilot:            pilotHandler,
+		PmWorkflow:       pmWorkflowHandler,
 		Hiring:           hiringHandler,
 		// The public "how it works" page reads the same views the gate does.
 		Users: userRepo,

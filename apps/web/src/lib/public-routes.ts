@@ -59,6 +59,13 @@ export const PUBLIC_PATHS = [
   "/decision-test/run",
   "/decision-test/thanks",
   "/decision-test/about",
+  // The PM workflow review (docs/fsd-pm-workflow.md). Public because
+  // its respondents are recruited by link from a LinkedIn post and are
+  // not members. Both pages are noindex while collection is open, and
+  // neither is in INDEXABLE_PATHS: a respondent who arrives from search
+  // has not seen the post that explains what the survey is for.
+  "/pm_workflow",
+  "/pm_workflow/thanks",
   "/admin/decision",
 ] as const;
 

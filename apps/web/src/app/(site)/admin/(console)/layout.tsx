@@ -26,6 +26,7 @@ const NAV = [
   { href: "/admin/qa", label: "Q&A bank" },
   { href: "/admin/decision-test", label: "Decision test" },
   { href: "/admin/pilot", label: "Pilot" },
+  { href: "/admin/pm-workflow", label: "PM workflow" },
   { href: "/admin/decisions", label: "Decision review" },
   { href: "/admin/evals", label: "Evaluations" },
   { href: "/admin/ops", label: "Ops" },

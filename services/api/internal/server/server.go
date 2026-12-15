@@ -40,6 +40,7 @@ type Server struct {
 	events    *handlers.Events
 	dtest     *handlers.DecisionTest
 	pilot     *handlers.Pilot
+	pmw       *handlers.PmWorkflow
 	hiring    *handlers.Hiring
 	sidecar   *sidecar.Client
 	db        *db.Pool
@@ -75,6 +76,9 @@ type Deps struct {
 	// (FSD §5.16). Members only; the handler gates on the pilot flag.
 	// Nil leaves it unmounted.
 	Pilot *handlers.Pilot
+	// PmWorkflow runs the PM workflow review (docs/fsd-pm-workflow.md):
+	// a public survey and its admin curation. Nil leaves it unmounted.
+	PmWorkflow *handlers.PmWorkflow
 	// Hiring serves the requirement editor of the hiring framework
 	// (FSD §5.15, Phase 0 step 5). Admin only. Nil leaves it unmounted.
 	Hiring *handlers.Hiring
@@ -118,6 +122,7 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) *Server {
 		events:    deps.Events,
 		dtest:     deps.DecisionTest,
 		pilot:     deps.Pilot,
+		pmw:       deps.PmWorkflow,
 		hiring:    deps.Hiring,
 		sidecar:   deps.Sidecar,
 		db:        deps.DB,
@@ -263,6 +268,11 @@ func (s *Server) routes() http.Handler {
 	if s.pilot != nil {
 		pilotPath, pilotHandler := careerv1connect.NewPilotServiceHandler(s.pilot, opts...)
 		mount(pilotPath, pilotHandler)
+	}
+
+	if s.pmw != nil {
+		pmwPath, pmwHandler := careerv1connect.NewPmWorkflowServiceHandler(s.pmw, opts...)
+		mount(pmwPath, pmwHandler)
 	}
 
 	if s.hiring != nil {

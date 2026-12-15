@@ -69,6 +69,7 @@ func TestTheInterceptorIsAttachedToEveryMountedService(t *testing.T) {
 		Events:          &handlers.Events{},
 		DecisionTest:    &handlers.DecisionTest{},
 		Pilot:           &handlers.Pilot{},
+		PmWorkflow:      &handlers.PmWorkflow{},
 		Hiring:          &handlers.Hiring{},
 	}).routes()
 
@@ -323,6 +324,7 @@ func TestConnectProtocolHeaderIsRequiredExceptOnBeaconServices(t *testing.T) {
 		AuthInterceptor: intc,
 		DecisionTest:    &handlers.DecisionTest{},
 		Pilot:           &handlers.Pilot{},
+		PmWorkflow:      &handlers.PmWorkflow{},
 		Hiring:          &handlers.Hiring{},
 		Events:          &handlers.Events{},
 	}).routes()
