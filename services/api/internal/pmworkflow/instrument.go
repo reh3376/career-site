@@ -21,6 +21,12 @@ import (
 const (
 	FormVersion    = "pmw-2026-12-15"
 	ConsentVersion = "pmw-consent-2026-12-15"
+	// ContactEmail is where a respondent writes with a question or to
+	// have their response removed (owner's decision, 2026-12-15). The
+	// survey is its own section with no link into the rest of the site,
+	// so removal cannot go through the site's contact page. The consent
+	// text names it, so changing it means bumping ConsentVersion.
+	ContactEmail = "rogerhenley345@gmail.com"
 )
 
 // Section is one workflow section.
@@ -64,6 +70,7 @@ type Instrument struct {
 	FormVersion       string
 	ConsentVersion    string
 	ConsentParagraphs []string
+	ContactEmail      string
 	Sections          []Section
 	Tools             []Tool
 	TimeSplits        []Row
@@ -100,8 +107,9 @@ var Current = Instrument{
 		"Your answers are saved under a random id (your user_id) and used, on their own and combined with other responses, to understand how construction project managers spend their time and to guide the design of project management software.",
 		"Summaries and short anonymous quotes may be published. Raw responses are not sold or shared outside the people analysing them.",
 		"Please leave names of people, clients and companies out of your answers. Answers that identify someone may be excluded.",
-		"Taking part is voluntary and you can skip any question. To have your response removed later, send your user_id, shown after you submit, through the contact page.",
+		"Taking part is voluntary and you can skip any question. To have your response removed later, email your user_id, shown after you submit, to " + ContactEmail + ".",
 	},
+	ContactEmail: ContactEmail,
 	Sections: []Section{
 		{
 			ID: "daily", Title: "Every day", HoursUnit: "hours per week", AddedSlots: 2,

@@ -63,7 +63,9 @@ export const PUBLIC_PATHS = [
   // its respondents are recruited by link from a LinkedIn post and are
   // not members. Both pages are noindex while collection is open, and
   // neither is in INDEXABLE_PATHS: a respondent who arrives from search
-  // has not seen the post that explains what the survey is for.
+  // has not seen the post that explains what the survey is for. It is
+  // also a section of its own (FR-PMW-15): nothing on the site links to
+  // it and it links to nothing on the site. See isUntrackedPath.
   "/pm_workflow",
   "/pm_workflow/thanks",
   "/admin/decision",
@@ -78,6 +80,19 @@ const PUBLIC_PREFIXES = [
   "/reset-password/",
   "/admin/decision/",
 ] as const;
+
+// Paths that record nothing about the visitor (FR-PMW-16): the proxy
+// sets no first-party id there and the page-view beacon stays silent.
+//
+// The PM workflow review tells its respondents they are anonymous. A
+// page view carries the visitor's first-party id, and on the thanks
+// page its address carries the response id, so one event would join a
+// stored response to everything else that visitor did on the site and,
+// for a signed-in member, to their account. Counting submissions needs
+// none of that, and the admin page counts them from the responses.
+export function isUntrackedPath(pathname: string): boolean {
+  return pathname === "/pm_workflow" || pathname.startsWith("/pm_workflow/");
+}
 
 export function isPublicPath(pathname: string): boolean {
   if ((PUBLIC_PATHS as readonly string[]).includes(pathname)) return true;

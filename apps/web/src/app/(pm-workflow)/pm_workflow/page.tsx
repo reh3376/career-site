@@ -1,11 +1,9 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 
-import { callApi } from "@/lib/api-fetch";
-import { OG_IMAGE } from "@/lib/site";
 import { getTurnstileSiteKey } from "@/lib/turnstile";
 
-import type { PmwForm } from "./form-types";
+import { loadPmwForm } from "./form-data";
 import { SurveyLoader } from "./survey-loader";
 
 // The PM workflow review (docs/fsd-pm-workflow.md). Public, recruited by
@@ -16,32 +14,22 @@ const TITLE = "How do project managers really spend their week?";
 const DESCRIPTION =
   "A draft of a construction PM's day, week, month and year. Mark it up to match how you really work. About 20 to 40 minutes, anonymous.";
 
+// noindex comes from the section's layout. The card image is the
+// survey's own (opengraph-image.tsx beside this file), not the site's:
+// the LinkedIn card is most respondents' first sight of the survey, and
+// it should show what they are being asked to do.
 export const metadata: Metadata = {
-  title: "PM workflow review",
+  title: { absolute: "PM workflow review" },
   description: DESCRIPTION,
-  // Recruited by link, not by search, while collection is open.
-  robots: { index: false, follow: false },
   alternates: { canonical: "/pm_workflow" },
-  // The LinkedIn card is most respondents' first sight of the page.
-  openGraph: { type: "website", title: TITLE, description: DESCRIPTION, url: "/pm_workflow", images: [OG_IMAGE] },
-  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: [OG_IMAGE.url] },
+  openGraph: { type: "website", siteName: "PM workflow review", title: TITLE, description: DESCRIPTION, url: "/pm_workflow" },
+  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION },
 };
 
 export const dynamic = "force-dynamic";
 
-async function loadForm(): Promise<PmwForm | null> {
-  try {
-    const r = await callApi({ path: "/api/career.v1.PmWorkflowService/GetPmWorkflowForm", body: {} });
-    if (!r.ok) return null;
-    const body = (await r.json()) as Partial<PmwForm>;
-    return body.formVersion && body.consentVersion ? (body as PmwForm) : null;
-  } catch {
-    return null;
-  }
-}
-
 export default async function PmWorkflowPage() {
-  const form = await loadForm();
+  const form = await loadPmwForm();
   return (
     <div className="mx-auto max-w-3xl px-6 py-20 sm:px-10 sm:py-28">
       <p className="font-mono text-[11px] tracking-[0.14em] text-ink-3 uppercase">PM workflow review</p>

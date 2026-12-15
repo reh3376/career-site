@@ -84,6 +84,7 @@ func (h *PmWorkflow) formProto() *v1.GetPmWorkflowFormResponse {
 		ConsentVersion:    in.ConsentVersion,
 		ConsentParagraphs: in.ConsentParagraphs,
 		CollectContact:    h.collectContact,
+		ContactEmail:      in.ContactEmail,
 		ProfileOptions: &v1.PmwProfileOptions{
 			Roles: in.Roles, FirmSizes: in.FirmSizes, YearsPm: in.YearsPM, JobSizes: in.JobSizes,
 		},
@@ -164,14 +165,20 @@ func (h *PmWorkflow) SubmitPmWorkflow(
 	}
 
 	h.log.Info("pm workflow response stored", slog.String("user_id", id), slog.Bool("synthetic", resp.Synthetic))
-	h.events.Emit(ctx, requestEvent(req, "pmw.submitted", 0, map[string]any{
+	// Built by hand rather than with requestEvent, which would attach the
+	// visitor's first-party id and a hash of their address. The survey
+	// promises anonymity, and an event carrying either, at the moment a
+	// response is stored, would join that response to the visitor's
+	// other events and, for a member, to their account. A count needs
+	// neither; the device class says nothing about who answered.
+	h.events.Emit(ctx, events.Event{Name: "pmw.submitted", Device: events.DeviceClass(req.Header().Get("User-Agent")), Props: map[string]any{
 		"form_version":  resp.FormVersion,
 		"tasks":         len(resp.Tasks),
 		"open_answers":  len(resp.Open),
 		"gave_contact":  resp.ContactEmail != "",
 		"synthetic":     resp.Synthetic,
 		"profile_given": resp.Profile.Role != "" || resp.Profile.FirmSize != "",
-	}))
+	}})
 	return connect.NewResponse(&v1.SubmitPmWorkflowResponse{RespondentId: id}), nil
 }
 

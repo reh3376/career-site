@@ -5,6 +5,7 @@ import {
   INDEXABLE_PATHS,
   isMemberPath,
   isPublicPath,
+  isUntrackedPath,
   PUBLIC_PATHS,
 } from "./public-routes";
 
@@ -118,6 +119,37 @@ describe("the three lists that have to agree", () => {
   it("never calls the same path public and gated", () => {
     for (const p of PUBLIC_PATHS) {
       expect(isMemberPath(p), `${p} is both public and gated`).toBe(false);
+    }
+  });
+});
+
+// The PM workflow review promises anonymity (FR-PMW-16), so its pages
+// mint no first-party id and send no page events. The prefix test has
+// to be exact: a near miss either tracks a respondent or silences a
+// page of the site that should be counted.
+describe("isUntrackedPath", () => {
+  it("covers the survey, its thanks page and any address under it", () => {
+    for (const p of ["/pm_workflow", "/pm_workflow/thanks", "/pm_workflow/typo", "/pm_workflow/opengraph-image-x"]) {
+      expect(isUntrackedPath(p), p).toBe(true);
+    }
+  });
+
+  it("covers nothing else, the survey's admin pages included", () => {
+    for (const p of ["/", "/pm_workflowx", "/pm-workflow", "/contact", "/admin/pm-workflow", "/decision-test"]) {
+      expect(isUntrackedPath(p), p).toBe(false);
+    }
+  });
+
+  // Public so a respondent from LinkedIn is never sent to sign in; not
+  // indexable, because the post explains what the survey is for; and not
+  // disallowed in robots.txt, because LinkedIn's crawler obeys it and
+  // the card would then unfurl blank.
+  it("keeps the survey public, unindexed, and readable by a link preview", () => {
+    for (const p of ["/pm_workflow", "/pm_workflow/thanks"]) {
+      expect(isPublicPath(p), p).toBe(true);
+      expect(isMemberPath(p), p).toBe(false);
+      expect((INDEXABLE_PATHS as readonly string[]).includes(p), p).toBe(false);
+      expect(CRAWLER_DISALLOW.some((d) => p.startsWith(d)), p).toBe(false);
     }
   });
 });

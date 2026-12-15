@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-import { isMemberPath, isPublicPath } from "@/lib/public-routes";
+import { isMemberPath, isPublicPath, isUntrackedPath } from "@/lib/public-routes";
 import { SESSION_COOKIE } from "@/lib/session";
 
 // The access policy itself lives in lib/public-routes.ts, shared with
@@ -36,6 +36,9 @@ function withAnonId(request: NextRequest, res: NextResponse): NextResponse {
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  // Before anything else, so no branch below can mint an id there. Every
+  // untracked path is public or a 404; none is a member page.
+  if (isUntrackedPath(pathname)) return NextResponse.next();
   if (isPublicPath(pathname)) return withAnonId(request, NextResponse.next());
   // A path that is neither public nor a member page does not exist, so
   // it gets a 404 rather than a sign-in wall followed by a 404. See

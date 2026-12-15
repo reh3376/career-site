@@ -97,7 +97,9 @@ func TestTaskIDsAreUniqueAndStable(t *testing.T) {
 	}
 }
 
-// The survey goes to the public. No company or person names, ever.
+// The survey goes to the public. No company or person names, ever. The
+// one exception is the owner's contact address in the consent text,
+// which is how a respondent asks for removal.
 func TestInstrumentNamesNoCompany(t *testing.T) {
 	in := Current
 	var all []string
@@ -116,12 +118,23 @@ func TestInstrumentNamesNoCompany(t *testing.T) {
 	}
 	banned := regexp.MustCompile(`(?i)henley|this company`)
 	for _, s := range all {
-		if banned.MatchString(s) {
+		if banned.MatchString(strings.ReplaceAll(s, ContactEmail, "")) {
 			t.Errorf("instrument text names a company or person: %q", s)
 		}
 		if strings.Contains(s, "\u2014") {
 			t.Errorf("em dash in user-visible copy: %q", s)
 		}
+	}
+}
+
+// The survey links nowhere else on the site, so the consent text is the
+// respondent's standing record of how to leave. It must name the
+// address, and the instrument must carry the same one for the page.
+func TestConsentSaysHowToBeRemoved(t *testing.T) {
+	in := Current
+	if in.ContactEmail != ContactEmail || !strings.Contains(in.ConsentText(), "email your user_id") ||
+		!strings.Contains(in.ConsentText(), ContactEmail) {
+		t.Fatalf("consent must tell a respondent to email their user_id to %s; got %q", ContactEmail, in.ConsentText())
 	}
 }
 

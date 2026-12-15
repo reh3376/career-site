@@ -45,11 +45,9 @@ export default async function PmWorkflowAdmin({ searchParams }: { searchParams: 
         PM workflow.
       </h1>
       <p className="mt-6 max-w-xl text-base leading-relaxed text-ink-2">
-        Responses to the public survey at{" "}
-        <Link href="/pm_workflow" className="text-accent">
-          /pm_workflow
-        </Link>
-        . {total} so far: {count("")} not reviewed, {count("accepted")} accepted, {count("hold")} on hold,{" "}
+        {/* The address as text, not a link: the survey is a section of its
+            own that nothing on the site links to (FR-PMW-15). */}
+        Responses to the public survey at <span className="font-mono text-ink">/pm_workflow</span>. {total} so far: {count("")} not reviewed, {count("accepted")} accepted, {count("hold")} on hold,{" "}
         {count("excluded")} excluded.
       </p>
 

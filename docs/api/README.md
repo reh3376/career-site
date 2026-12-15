@@ -6625,6 +6625,7 @@ _No fields; send `{}`._
 | `questions` | [`PmwQuestion`](#pmwquestion)[] | array of object |  | The open questions in display order. |
 | `profileOptions` | [`PmwProfileOptions`](#pmwprofileoptions) | object |  | Choices for the optional profile fields. |
 | `collectContact` | `bool` | boolean |  | Whether the form shows the optional follow-up email box. |
+| `contactEmail` | `string` | string |  | Where a respondent writes with a question or to have their response removed. The page header and the thanks page show it, and the consent text names the same address. |
 
 <details><summary>Example request body</summary>
 
@@ -12986,6 +12987,7 @@ The current instrument.
 | `questions` | [`PmwQuestion`](#pmwquestion)[] | array of object |  | The open questions in display order. |
 | `profileOptions` | [`PmwProfileOptions`](#pmwprofileoptions) | object |  | Choices for the optional profile fields. |
 | `collectContact` | `bool` | boolean |  | Whether the form shows the optional follow-up email box. |
+| `contactEmail` | `string` | string |  | Where a respondent writes with a question or to have their response removed. The page header and the thanks page show it, and the consent text names the same address. |
 
 ### PmwSection
 
