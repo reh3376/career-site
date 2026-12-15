@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 
 import { flush, track } from "@/lib/events-client";
+import { isUntrackedPath } from "@/lib/public-routes";
 
 // Mounted once in the root layout. Emits page.view on every route,
 // page.leave with dwell when the route changes or the page hides, and
@@ -17,6 +18,13 @@ export function EventBeacon() {
   const lastPath = useRef<string>("");
 
   useEffect(() => {
+    // Silent on an untracked path, the leave event for the page before
+    // included: track() stamps the current address, which by now is the
+    // untracked one. lastPath is cleared so pagehide sends nothing.
+    if (isUntrackedPath(pathname)) {
+      lastPath.current = "";
+      return;
+    }
     const now = Date.now();
     if (lastPath.current && lastPath.current !== pathname) {
       track("page.leave", { dwell_ms: now - enteredAt.current });
@@ -44,6 +52,7 @@ export function EventBeacon() {
       if (document.visibilityState === "hidden") leave();
     };
     const onClick = (ev: MouseEvent) => {
+      if (isUntrackedPath(window.location.pathname)) return;
       const target = ev.target as Element | null;
       const a = target?.closest?.("a[href]") as HTMLAnchorElement | null;
       if (!a) return;

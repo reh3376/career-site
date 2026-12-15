@@ -90,7 +90,7 @@ and this table mirrors it. Add a name in both places in the same PR.
 | `meeting.booked` | | `booking_id`, `minutes`, `mode`, `provider`, `lead_days` | a booking is written. `lead_days` is how far ahead they planned |
 | `meeting.cancelled` | | `booking_id`, `by`, `lead_days` | a booking is cancelled. `lead_days` here is how much notice was given, which is the half that says whether the slot was recoverable |
 | `meeting.abandoned` | yes | `step`, `elapsed_ms` | the booking page is left without booking |
-| `contact.submitted` | | `category`, `has_jd` | a contact message stored |
+| `contact.submitted` | | `category`, `has_jd` | a contact message stored. For `pm_workflow` (the PM workflow review's own contact page) it is built without the anonymous id, IP hash or UI mode, as `pmw.submitted` is |
 | `admin.decision_reviewed` | | `decision_id`, `kind`, `verdict`, `corrected`, `dimensions` | a decision-log row graded. `corrected` matters: a graded row that gained a corrected answer is worth something a graded row without one is not |
 | `admin.rescore` | | `submission_id` | a rescore queued |
 | `admin.fit_bands_changed` | | | the fit bands saved |
@@ -124,6 +124,7 @@ and this table mirrors it. Add a name in both places in the same PR.
 | `dtest.started` | | `device_class`, `audio_mode`, `tap_check_passed`, `is_repeat`, `synthetic` | a decision test run opened. The conditions are here as well as on the session row because they split the sample, and a funnel that cannot be split by them cannot say whether phones drop out more |
 | `dtest.block_finished` | | `block_no`, `load`, `correct`, `expired`, `recall_outcome`, `digits_held` | one block closed, emitted when its number is handed back. The only trace an abandoned run leaves of how far it got: `dt_sessions.status` stays `running` and says nothing more |
 | `dtest.finished` | | `correct`, `answered`, `expired`, `duration_s`, `wants_results` | a run completed. `duration_s` against the fifteen-minute design target is the burden measurement |
+| `pmw.submitted` | | `form_version`, `tasks`, `open_answers`, `gave_contact`, `synthetic`, `profile_given` | a PM workflow review response was stored (docs/fsd-pm-workflow.md). Counts only; the answers stay in `pmw_*`. It carries no visitor identity, no anonymous id, IP hash or UI mode (FR-PMW-16), and the survey's pages send no page or click events at all |
 | `activity.*` | | | backfill only, from the old `activity_events.kind` |
 
 ## Privacy rules

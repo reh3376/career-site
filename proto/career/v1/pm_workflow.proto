@@ -1,0 +1,644 @@
+// The PM workflow review (docs/fsd-pm-workflow.md). A public survey at
+// /pm_workflow that asks construction project managers to mark up a
+// draft of a typical PM's day, week, month, job lifecycle and year, and
+// to say which tools they use and where their time goes.
+//
+// Public, because the respondents are recruited by link (a LinkedIn
+// post) rather than members. Anonymous by default: a respondent is known
+// only by the random respondent id issued when they submit (pmw_ and
+// twelve characters), which every dataset carries as its user_id column. An email is asked
+// for only as an optional follow-up contact, is stored apart from the
+// answers, and never appears in a dataset export.
+//
+// The instrument itself (sections, tasks, tools, questions and the
+// consent text) is served by the api rather than written into the page,
+// so the api can refuse an answer to a task that does not exist and so
+// every stored response names the exact instrument version it answered.
+syntax = "proto3";
+
+package career.v1;
+
+import "buf/validate/validate.proto";
+import "career/v1/options.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/reh3376/career-site/services/api/gen/career/v1;careerv1";
+
+// Collects, curates and exports PM workflow review responses.
+service PmWorkflowService {
+  // Returns the current instrument: every section, task, tool, time
+  // split and question, the profile options, and the consent text.
+  rpc GetPmWorkflowForm(GetPmWorkflowFormRequest) returns (GetPmWorkflowFormResponse) {
+    option (career.v1.auth) = AUTH_LEVEL_PUBLIC;
+  }
+  // Stores one complete response and returns the respondent's id.
+  // The whole form is posted once, at the end, so a visitor who reads
+  // the consent text and leaves has given nothing.
+  rpc SubmitPmWorkflow(SubmitPmWorkflowRequest) returns (SubmitPmWorkflowResponse) {
+    option (career.v1.auth) = AUTH_LEVEL_PUBLIC;
+  }
+  // Lists responses with their review status, newest first, for
+  // /admin/pm-workflow.
+  rpc ListPmWorkflowResponses(ListPmWorkflowResponsesRequest) returns (ListPmWorkflowResponsesResponse) {
+    option (career.v1.auth) = AUTH_LEVEL_ADMIN;
+    option (career.v1.audit) = AUDIT_LEVEL_NONE;
+  }
+  // One response in full, with its review history and the follow-up
+  // contact if one was given.
+  rpc GetPmWorkflowResponse(GetPmWorkflowResponseRequest) returns (GetPmWorkflowResponseResponse) {
+    option (career.v1.auth) = AUTH_LEVEL_ADMIN;
+    option (career.v1.audit) = AUDIT_LEVEL_RECORDED;
+  }
+  // Records the owner's curation judgement on one response. Every
+  // judgement is appended to the review history; the latest one is the
+  // response's current status.
+  rpc SetPmWorkflowReview(SetPmWorkflowReviewRequest) returns (SetPmWorkflowReviewResponse) {
+    option (career.v1.auth) = AUTH_LEVEL_ADMIN;
+    option (career.v1.audit) = AUDIT_LEVEL_RECORDED;
+  }
+  // Exports one dataset (CSV) or every dataset (JSON), keyed by
+  // user_id (the respondent id), limited to a curation scope and
+  // optionally to a list of respondents. Contacts and curator notes are never exported.
+  rpc ExportPmWorkflowDataset(ExportPmWorkflowDatasetRequest) returns (ExportPmWorkflowDatasetResponse) {
+    option (career.v1.auth) = AUTH_LEVEL_ADMIN;
+    option (career.v1.audit) = AUDIT_LEVEL_RECORDED;
+  }
+  // Returns one dataset as rows of cells for the admin export builder,
+  // which picks the rows and columns a CSV carries. Reads the same views
+  // at the same scopes as ExportPmWorkflowDataset, with every cell
+  // formatted as the CSV would carry it.
+  rpc GetPmWorkflowDataset(GetPmWorkflowDatasetRequest) returns (GetPmWorkflowDatasetResponse) {
+    option (career.v1.auth) = AUTH_LEVEL_ADMIN;
+    option (career.v1.audit) = AUDIT_LEVEL_RECORDED;
+  }
+  // Deletes a response and everything it holds because the respondent
+  // asked, keeping only a tombstone (respondent id, when, who, why) so the
+  // deletion itself is on record.
+  rpc WithdrawPmWorkflowResponse(WithdrawPmWorkflowResponseRequest) returns (WithdrawPmWorkflowResponseResponse) {
+    option (career.v1.auth) = AUTH_LEVEL_ADMIN;
+    option (career.v1.audit) = AUDIT_LEVEL_RECORDED;
+  }
+}
+
+// ------------------------------------------------------------- instrument
+
+// Asks for the current instrument.
+message GetPmWorkflowFormRequest {}
+
+// The current instrument.
+message GetPmWorkflowFormResponse {
+  // Instrument version. Posted back with the answers; a response to an
+  // older version is refused so answers never pool across wordings.
+  string form_version = 1;
+  // Consent text version, posted back the same way.
+  string consent_version = 2;
+  // Consent text, one paragraph per entry, shown before the form.
+  repeated string consent_paragraphs = 3;
+  // The workflow sections in display order.
+  repeated PmwSection sections = 4;
+  // The tools table rows.
+  repeated PmwTool tools = 5;
+  // The time split rows.
+  repeated PmwTimeSplitRow time_splits = 6;
+  // The open questions in display order.
+  repeated PmwQuestion questions = 7;
+  // Choices for the optional profile fields.
+  PmwProfileOptions profile_options = 8;
+  // Whether the form shows the optional follow-up email box.
+  bool collect_contact = 9;
+  // Was the owner's email address, shown by the survey's pages. The
+  // owner decided on 2026-12-15 that no page of the survey shows an
+  // address; respondents write through the survey's own contact page
+  // (ContactService.SubmitContact, SUPPORT_CATEGORY_PM_WORKFLOW).
+  reserved 10;
+  reserved "contact_email";
+}
+
+// One workflow section, such as "Every week".
+message PmwSection {
+  // Stable id: daily, weekly, monthly, lifecycle or annual.
+  string id = 1;
+  // Heading shown on the page.
+  string title = 2;
+  // One paragraph of guidance under the heading.
+  string intro = 3;
+  // What the hours box means in this section, such as "hours per week".
+  string hours_unit = 4;
+  // Task groups in display order. A group with an empty label is shown
+  // without a sub-heading.
+  repeated PmwTaskGroup groups = 5;
+  // How many "add a task" rows the form offers in this section.
+  int32 added_task_slots = 6;
+}
+
+// A labelled group of tasks inside a section, such as "Monday: plan the week".
+message PmwTaskGroup {
+  // Sub-heading; empty for an unlabelled group.
+  string label = 1;
+  // Tasks in display order.
+  repeated PmwTask tasks = 2;
+}
+
+// One draft task the respondent marks up.
+message PmwTask {
+  // Stable id, such as W03. Never reused for a different wording.
+  string id = 1;
+  // The draft task as written.
+  string text = 2;
+}
+
+// One row of the tools table.
+message PmwTool {
+  // Stable id, such as T04.
+  string id = 1;
+  // Category shown to the respondent.
+  string name = 2;
+  // Whether the row asks which product the respondent uses.
+  bool asks_product = 3;
+}
+
+// One row of the time split table.
+message PmwTimeSplitRow {
+  // Stable id, such as S3.
+  string id = 1;
+  // Activity shown to the respondent.
+  string name = 2;
+}
+
+// One open question.
+message PmwQuestion {
+  // Stable id, such as Q1.
+  string id = 1;
+  // The question as shown.
+  string text = 2;
+}
+
+// Choices for the profile fields. Every profile field is optional.
+message PmwProfileOptions {
+  // Role choices.
+  repeated string roles = 1;
+  // Firm size bands, in people.
+  repeated string firm_sizes = 2;
+  // Years-as-a-PM bands.
+  repeated string years_pm = 3;
+  // Typical job size bands, in dollars.
+  repeated string job_sizes = 4;
+}
+
+// --------------------------------------------------------------- answers
+
+// The optional profile.
+message PmwProfile {
+  // One of PmwProfileOptions.roles, or empty.
+  string role = 1 [(buf.validate.field).string.max_len = 80];
+  // Free text when role is "Other".
+  string role_other = 2 [(buf.validate.field).string.max_len = 80];
+  // One of PmwProfileOptions.firm_sizes, or empty.
+  string firm_size = 3 [(buf.validate.field).string.max_len = 40];
+  // One of PmwProfileOptions.years_pm, or empty.
+  string years_pm = 4 [(buf.validate.field).string.max_len = 40];
+  // Active jobs right now; unset when not given.
+  optional int32 active_jobs = 5 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 100
+  }];
+  // One of PmwProfileOptions.job_sizes, or empty.
+  string job_size = 6 [(buf.validate.field).string.max_len = 40];
+  // Typical job types, free text.
+  string job_types = 7 [(buf.validate.field).string.max_len = 200];
+  // Who supports the respondent, free text.
+  string support = 8 [(buf.validate.field).string.max_len = 200];
+}
+
+// The respondent's mark-up of one draft task, or of a task they added.
+message PmwTaskAnswer {
+  // A PmwTask id. Empty on an added task.
+  string task_id = 1 [(buf.validate.field).string.max_len = 8];
+  // keep, change, remove, or empty when not marked.
+  string kcr = 2 [(buf.validate.field).string = {
+    in: [
+      "",
+      "keep",
+      "change",
+      "remove"
+    ]
+  }];
+  // How often or which day, free text.
+  string frequency = 3 [(buf.validate.field).string.max_len = 120];
+  // Hours in the section's hours_unit; unset when not given.
+  optional double hours = 4 [(buf.validate.field).double = {
+    gte: 0
+    lte: 200
+  }];
+  // Tools used, free text.
+  string tools = 5 [(buf.validate.field).string.max_len = 300];
+  // Pain level 1 (easy) to 5 (painful); 0 when not given.
+  int32 pain = 6 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 5
+  }];
+  // The respondent's note on this task.
+  string note = 7 [(buf.validate.field).string.max_len = 2000];
+}
+
+// A task the respondent added because the draft missed it.
+message PmwAddedTask {
+  // The PmwSection id it was added to.
+  string section_id = 1 [(buf.validate.field).string.max_len = 20];
+  // The task as the respondent wrote it.
+  string text = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 500
+  }];
+  // The same mark-up a draft task gets; its task_id is ignored.
+  PmwTaskAnswer answer = 3;
+}
+
+// One row of the tools table, or a tool the respondent added.
+message PmwToolAnswer {
+  // A PmwTool id; empty for an added tool.
+  string tool_id = 1 [(buf.validate.field).string.max_len = 8];
+  // Name of an added tool; ignored for a listed one.
+  string name = 2 [(buf.validate.field).string.max_len = 120];
+  // yes, no, or empty when not answered.
+  string uses = 3 [(buf.validate.field).string = {
+    in: [
+      "",
+      "yes",
+      "no"
+    ]
+  }];
+  // Which product, when the row asks.
+  string product = 4 [(buf.validate.field).string.max_len = 120];
+  // What the respondent uses it for.
+  string used_for = 5 [(buf.validate.field).string.max_len = 300];
+  // Hours per week; unset when not given.
+  optional double hours = 6 [(buf.validate.field).double = {
+    gte: 0
+    lte: 200
+  }];
+  // What frustrates the respondent about it.
+  string frustration = 7 [(buf.validate.field).string.max_len = 1000];
+}
+
+// One row of the time split.
+message PmwTimeSplitAnswer {
+  // A PmwTimeSplitRow id.
+  string split_id = 1 [(buf.validate.field).string.max_len = 8];
+  // Percent of a typical week.
+  int32 percent = 2 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 100
+  }];
+}
+
+// The answer to one open question.
+message PmwOpenAnswer {
+  // A PmwQuestion id.
+  string question_id = 1 [(buf.validate.field).string.max_len = 8];
+  // The answer.
+  string text = 2 [(buf.validate.field).string.max_len = 5000];
+}
+
+// One complete response.
+message SubmitPmWorkflowRequest {
+  // Must be true: the respondent ticked the consent box.
+  bool consent = 1 [(buf.validate.field).bool.const = true];
+  // The form_version the page was rendered from.
+  string form_version = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 40
+  }];
+  // The consent_version the respondent agreed to.
+  string consent_version = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 40
+  }];
+  // The optional profile.
+  PmwProfile profile = 4;
+  // Mark-up of the draft tasks; tasks left untouched may be omitted.
+  repeated PmwTaskAnswer task_answers = 5 [(buf.validate.field).repeated.max_items = 200];
+  // Tasks the respondent added.
+  repeated PmwAddedTask added_tasks = 6 [(buf.validate.field).repeated.max_items = 30];
+  // Tools table rows, listed and added.
+  repeated PmwToolAnswer tool_answers = 7 [(buf.validate.field).repeated.max_items = 30];
+  // The time split.
+  repeated PmwTimeSplitAnswer time_splits = 8 [(buf.validate.field).repeated.max_items = 20];
+  // Label the respondent gave the "Other" time split row.
+  string time_split_other = 9 [(buf.validate.field).string.max_len = 120];
+  // Answers to the open questions.
+  repeated PmwOpenAnswer open_answers = 10 [(buf.validate.field).repeated.max_items = 20];
+  // Anything else the respondent wants to say.
+  string notes = 11 [(buf.validate.field).string.max_len = 10000];
+  // Optional follow-up address. Stored apart from the answers.
+  string contact_email = 12 [(buf.validate.field).string.max_len = 200];
+  // Whether the respondent is open to a follow-up conversation.
+  bool wants_followup = 13;
+  // Cloudflare Turnstile response token.
+  string turnstile_token = 14 [(buf.validate.field).string.max_len = 2048];
+  // When the page was opened, in Unix milliseconds, so the time taken
+  // can be recorded and an instant submission treated as a bot.
+  int64 started_at_ms = 15 [(buf.validate.field).int64.gte = 0];
+  // Honeypot. A hidden field no person sees; anything in it marks the
+  // submission as automated.
+  string website = 16 [(buf.validate.field).string.max_len = 200];
+  // True when the owner's own agent is driving the form; the row is
+  // stored but kept out of every dataset.
+  bool synthetic = 17;
+}
+
+// The stored response's id.
+message SubmitPmWorkflowResponse {
+  // The respondent's anonymous id, such as pmw_7f3k9q2m4x8c. Shown
+  // to the respondent so they can ask for their response to be removed.
+  string respondent_id = 1;
+}
+
+// ------------------------------------------------------------------ admin
+
+// One row of the admin list.
+message PmwResponseSummary {
+  // Anonymous respondent id.
+  string respondent_id = 1;
+  // When the response was submitted.
+  google.protobuf.Timestamp submitted_at = 2;
+  // Instrument version answered.
+  string form_version = 3;
+  // Role as given, or empty.
+  string role = 4;
+  // Firm size as given, or empty.
+  string firm_size = 5;
+  // Current review status: empty (not reviewed), accepted, hold or
+  // excluded.
+  string review_status = 6;
+  // Why it was excluded, when it was.
+  string review_reason = 7;
+  // How many draft and added tasks carry any answer.
+  int32 answered_tasks = 8;
+  // Seconds from opening the page to submitting.
+  int32 seconds_to_complete = 9;
+  // Whether a follow-up email was left.
+  bool has_contact = 10;
+  // Whether the owner's agent produced this row.
+  bool synthetic = 11;
+}
+
+// One count per review status.
+message PmwStatusCount {
+  // Review status; empty means not reviewed.
+  string status = 1;
+  // Responses with that status.
+  int32 count = 2;
+}
+
+// Asks for the response list.
+message ListPmWorkflowResponsesRequest {
+  // Only responses with this status; "all" or empty for every status,
+  // "unreviewed" for those not yet reviewed.
+  string review_status = 1 [(buf.validate.field).string = {
+    in: [
+      "",
+      "all",
+      "unreviewed",
+      "accepted",
+      "hold",
+      "excluded"
+    ]
+  }];
+  // Include agent-driven rows.
+  bool include_synthetic = 2;
+}
+
+// The response list.
+message ListPmWorkflowResponsesResponse {
+  // Responses, newest first, at most 500.
+  repeated PmwResponseSummary responses = 1;
+  // Counts per status across every non-synthetic response.
+  repeated PmwStatusCount counts = 2;
+  // The status vocabulary, in the order a form should offer it.
+  repeated string statuses = 3;
+  // The exclusion reasons, in the order a form should offer them.
+  repeated string reasons = 4;
+}
+
+// Asks for one response.
+message GetPmWorkflowResponseRequest {
+  // Anonymous respondent id.
+  string respondent_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 40
+  }];
+}
+
+// One stored task answer with the task text it answered.
+message PmwStoredTaskAnswer {
+  // Task id; X01, X02 and so on for added tasks.
+  string task_id = 1;
+  // Section id.
+  string section_id = 2;
+  // The task text as the respondent saw or wrote it.
+  string task_text = 3;
+  // Whether the respondent added this task.
+  bool added = 4;
+  // The answer.
+  PmwTaskAnswer answer = 5;
+}
+
+// One judgement in a response's review history.
+message PmwReviewEvent {
+  // Status set.
+  string status = 1;
+  // Exclusion reason, when there is one.
+  string reason = 2;
+  // Curator's note.
+  string note = 3;
+  // When it was set.
+  google.protobuf.Timestamp created_at = 4;
+  // Who set it.
+  string reviewer_email = 5;
+}
+
+// One response in full.
+message GetPmWorkflowResponseResponse {
+  // The list row.
+  PmwResponseSummary summary = 1;
+  // The profile.
+  PmwProfile profile = 2;
+  // Task answers, draft and added, in instrument order.
+  repeated PmwStoredTaskAnswer tasks = 3;
+  // Tools table rows, listed and added; added tools carry their name.
+  repeated PmwToolAnswer tools = 4;
+  // The time split.
+  repeated PmwTimeSplitAnswer time_splits = 5;
+  // Label of the "Other" time split row.
+  string time_split_other = 6;
+  // Open answers.
+  repeated PmwOpenAnswer open_answers = 7;
+  // Free notes.
+  string notes = 8;
+  // Current curator's note.
+  string review_note = 9;
+  // Every judgement, newest first.
+  repeated PmwReviewEvent history = 10;
+  // Follow-up email, when one was left. Shown here and nowhere else.
+  string contact_email = 11;
+  // Whether the respondent is open to a follow-up conversation.
+  bool wants_followup = 12;
+  // Consent version agreed to.
+  string consent_version = 13;
+}
+
+// Records a judgement.
+message SetPmWorkflowReviewRequest {
+  // Anonymous respondent id.
+  string respondent_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 40
+  }];
+  // accepted, hold, excluded, or empty to return it to not reviewed.
+  string status = 2 [(buf.validate.field).string = {
+    in: [
+      "",
+      "accepted",
+      "hold",
+      "excluded"
+    ]
+  }];
+  // Required with excluded: duplicate, spam, off_topic,
+  // identifying_content or other.
+  string reason = 3 [(buf.validate.field).string = {
+    in: [
+      "",
+      "duplicate",
+      "spam",
+      "off_topic",
+      "identifying_content",
+      "other"
+    ]
+  }];
+  // Curator's note. Never exported.
+  string note = 4 [(buf.validate.field).string.max_len = 2000];
+}
+
+// The response's row after the judgement.
+message SetPmWorkflowReviewResponse {
+  // The updated list row.
+  PmwResponseSummary summary = 1;
+}
+
+// Asks for a dataset.
+message ExportPmWorkflowDatasetRequest {
+  // respondents, tasks, tools, time_split, open_answers, answers (each
+  // CSV; answers is every part of a response, one row per answer), or
+  // all (one JSON document, one object per user_id).
+  string dataset = 1 [(buf.validate.field).string = {
+    in: [
+      "respondents",
+      "tasks",
+      "tools",
+      "time_split",
+      "open_answers",
+      "answers",
+      "all"
+    ]
+  }];
+  // curated (accepted only, the default), usable (everything not
+  // excluded), or everything (excluded included). Synthetic rows are
+  // never exported.
+  string scope = 2 [(buf.validate.field).string = {
+    in: [
+      "",
+      "curated",
+      "usable",
+      "everything"
+    ]
+  }];
+  // Limit to these respondents; empty for all of them.
+  repeated string respondent_ids = 3 [(buf.validate.field).repeated = {
+    max_items: 500
+    items: {
+      string: {max_len: 40}
+    }
+  }];
+}
+
+// A rendered dataset.
+message ExportPmWorkflowDatasetResponse {
+  // Suggested file name.
+  string filename = 1;
+  // text/csv or application/json.
+  string content_type = 2;
+  // The file's content.
+  string content = 3;
+  // Data rows written (CSV) or respondents (JSON).
+  int32 rows = 4;
+  // Distinct respondents in the file.
+  int32 respondents = 5;
+}
+
+// Asks for one dataset as rows, for the admin export builder.
+message GetPmWorkflowDatasetRequest {
+  // respondents, tasks, tools, time_split, open_answers, or answers
+  // (every part of a response, one row per answer).
+  string dataset = 1 [(buf.validate.field).string = {
+    in: [
+      "respondents",
+      "tasks",
+      "tools",
+      "time_split",
+      "open_answers",
+      "answers"
+    ]
+  }];
+  // curated (accepted only, the default), usable (everything not
+  // excluded), or everything (excluded included). Synthetic rows are
+  // never returned.
+  string scope = 2 [(buf.validate.field).string = {
+    in: [
+      "",
+      "curated",
+      "usable",
+      "everything"
+    ]
+  }];
+  // Limit to these respondents; empty for all of them.
+  repeated string respondent_ids = 3 [(buf.validate.field).repeated = {
+    max_items: 500
+    items: {
+      string: {max_len: 40}
+    }
+  }];
+}
+
+// One dataset as rows of cells.
+message GetPmWorkflowDatasetResponse {
+  // Column names, from the dataset's view, in order; user_id first.
+  repeated string columns = 1;
+  // The rows, each with one cell per column.
+  repeated PmwDatasetRow rows = 2;
+  // Distinct respondents in the rows.
+  int32 respondents = 3;
+}
+
+// One row of a dataset.
+message PmwDatasetRow {
+  // One cell per column, formatted as the CSV export writes it.
+  repeated string cells = 1;
+}
+
+// Asks to delete a response on the respondent's request.
+message WithdrawPmWorkflowResponseRequest {
+  // Anonymous respondent id, as the respondent quoted it.
+  string respondent_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 40
+  }];
+  // How the request arrived; kept on the tombstone.
+  string note = 2 [(buf.validate.field).string.max_len = 500];
+}
+
+// Confirms the deletion.
+message WithdrawPmWorkflowResponseResponse {
+  // Whether a response was found and deleted.
+  bool deleted = 1;
+}

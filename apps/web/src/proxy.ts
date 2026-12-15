@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-import { isMemberPath, isPublicPath } from "@/lib/public-routes";
+import { anonymousRequest } from "@/lib/anonymous-request";
+import { isMemberPath, isPublicPath, isUntrackedPath } from "@/lib/public-routes";
 import { SESSION_COOKIE } from "@/lib/session";
 
 // The access policy itself lives in lib/public-routes.ts, shared with
@@ -34,8 +35,16 @@ function withAnonId(request: NextRequest, res: NextResponse): NextResponse {
   return res;
 }
 
+// Cookies that say who the visitor is: the session, and the
+// first-party id the event stream joins visits with. The PM workflow
+// review's pages render without them (lib/anonymous-request.ts).
+const IDENTITY_COOKIES: ReadonlySet<string> = new Set([SESSION_COOKIE, ANON_COOKIE]);
+
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  // Before anything else, so no branch below can mint an id there. Every
+  // untracked path is public or a 404; none is a member page.
+  if (isUntrackedPath(pathname)) return anonymousRequest(request, pathname, IDENTITY_COOKIES);
   if (isPublicPath(pathname)) return withAnonId(request, NextResponse.next());
   // A path that is neither public nor a member page does not exist, so
   // it gets a 404 rather than a sign-in wall followed by a 404. See

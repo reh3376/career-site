@@ -30,9 +30,9 @@ func TestBuildCoversEveryDeclaredMethod(t *testing.T) {
 		level v1.AuthLevel
 		want  int
 	}{
-		{v1.AuthLevel_AUTH_LEVEL_ADMIN, 109},
+		{v1.AuthLevel_AUTH_LEVEL_ADMIN, 115},
 		{v1.AuthLevel_AUTH_LEVEL_MEMBER, 53},
-		{v1.AuthLevel_AUTH_LEVEL_PUBLIC, 17},
+		{v1.AuthLevel_AUTH_LEVEL_PUBLIC, 19},
 	}
 	total := 0
 	for _, c := range cases {
@@ -153,7 +153,7 @@ func TestSummaryNamesEveryLevel(t *testing.T) {
 		t.Fatalf("Build: %v", err)
 	}
 	got := m.Summary()
-	for _, want := range []string{"179 methods", "admin=109", "member=53", "public=17"} {
+	for _, want := range []string{"187 methods", "admin=115", "member=53", "public=19"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("Summary() = %q, missing %q", got, want)
 		}

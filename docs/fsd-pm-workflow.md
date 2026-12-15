@@ -1,0 +1,120 @@
+# PM workflow review: specification
+
+Status: built and tested in a branch, not deployed. FSD §5.17 (FR-PMW-01..19) is the requirement record; this file is the design behind it.
+
+## What it is
+
+A public survey at `https://rogerhenley.dev/pm_workflow`. It shows a draft of a construction project manager's typical day, week, month, job lifecycle and year (50 draft tasks), a tools table, a time split and eight open questions. Respondents mark the draft up to match how they really work. The owner recruits respondents through a LinkedIn post that links to the page.
+
+The answers inform the direction of a project management product. The dataset is the deliverable, so the design follows the decision test's governance (FSD §5.14): versioned instrument, one definition of "usable", curation with history, exports from views.
+
+The content comes from the owner's PM Workflow Review worksheet, with every company and person name removed and "this company" changed to "your company". `internal/pmworkflow/response_test.go` fails if a company name or an em dash appears in the instrument.
+
+## Owner decisions
+
+| Date | Decision |
+|---|---|
+| 2026-12-15 | Host the survey on the site at `/pm_workflow`, not in a LinkedIn post. |
+| 2026-12-15 | Store each respondent's answers as governed data, available as curated datasets keyed by `user_id`. |
+| 2026-12-15 | Ask for an optional follow-up email, stored apart from the answers and never exported (`PMW_COLLECT_CONTACT=1` in production). |
+| 2026-12-15 | A section of its own: nothing on the survey links to the rest of the site and nothing on the site links to it. Its header carries the title, its mark, a Contact link and a LinkedIn link. |
+| 2026-12-15 | No email address on any page of the survey. Questions and removal requests go through the survey's own contact page, quoting the `user_id` for removal; a LinkedIn message is offered beside it. (This replaced removal by email the same day.) |
+| 2026-12-15 | `/privacy` is unchanged; the consent box is the survey's notice. |
+| 2026-12-15 | The admin can see every respondent and their answers, and save a CSV of one respondent, a chosen set or everyone, including and excluding columns and rows. |
+| 2026-12-15 | A link to the survey previews with its own icon and card, not the site's. |
+| 2026-12-15 | Not complete until data collection, data access, storage and backup are tested end to end and the owner has reviewed it live. |
+| 2026-12-15 | The consent text is approved for launch (`pmw-consent-2026-12-15.3`, served with `pmw-2026-12-15.3`). It says raw responses may be read by the people analysing them and the software tools they use, including AI assistants, because the read-only data API planned next lets an AI assistant in the owner's own project read them. |
+
+## Respondent flow
+
+1. The page loads the instrument from `GetPmWorkflowForm`.
+2. The respondent reads how answers are used and ticks the consent box. Nothing is sent yet.
+3. They fill in as much as they like. The draft is saved to `localStorage` under `pmw-draft:<form_version>` on every change, so a locked phone or a closed tab loses nothing. The time they first opened the form is saved with it.
+4. Submit posts the whole response once to `SubmitPmWorkflow`, with a Turnstile token.
+5. The thanks page shows their respondent id (`pmw_` and 12 base32 characters). To have their response removed they send that id through the survey's Contact page, which the thanks page links with the id filled in; the consent text says the same.
+
+## A section of its own
+
+The survey shares the site's domain and nothing else a respondent can see (FR-PMW-15). It lives in the route group `(pm-workflow)`, outside `(site)`, so none of the site's header, footer, navigation or Ask panel renders; its layout has its own header (the title and the lookahead-card mark, which lead back to the survey, a Contact link and the owner's LinkedIn profile) and footer. No page of the survey links anywhere but within `/pm_workflow`, except that LinkedIn profile; no page shows an email address; and no page of the site links to the survey. `isolation.test.ts` scans the source in both directions, allows a link held in a variable only by name, and refuses any email address or mail link. Unknown paths under `/pm_workflow` get the survey's own not-found page, and a failed load its own error page.
+
+It also leaves no visitor identity (FR-PMW-16). The proxy sets no anonymous-visitor cookie on `/pm_workflow` paths and the event beacon sends no page or click events there, because the thanks page's address carries the respondent id and a page view beside a visitor id would join the two. The `pmw.submitted` event carries counts only: no anonymous id, IP hash or UI mode. The survey's browser client sends no cookies at all (`credentials: "omit"`), so a signed-in member's session never travels with an answer. Its pages also render without one: the proxy forwards survey requests without the session and anonymous-id cookies (`lib/anonymous-request.ts`). That covers parts of a page nobody sees: Next renders the root not-found into every page's payload, and it drew the site header, which resolved a signed-in member's session and wrote their email address into the survey's page source. On survey paths the root not-found now draws nothing of the site. The cost is that the survey has no page-view counts; submissions are counted from `pmw_respondents`.
+
+## Contact and removal
+
+The survey shows no email address. `/pm_workflow/contact` takes a question or comment, or a removal request with the respondent's `user_id` (the thanks page links it with the id filled in), and an optional reply address. It posts `SubmitContact` with `SUPPORT_CATEGORY_PM_WORKFLOW`, behind Turnstile like any anonymous message. For that category the api never reads the session, stores no IP hash and no user agent, and sends a `contact.submitted` event without visitor identity; the id is checked for shape only, so a request about a response already withdrawn still arrives (`support_messages.pmw_respondent_id`, migration 00081). The owner's notification and the admin inbox link the id to the response, where the withdraw button is. Removal stays a person's decision: nobody's response is deleted because somebody else typed its id. A LinkedIn message is offered beside the form, with a note that it shows who the sender is.
+
+A shared link previews as the survey's own (FR-PMW-19): `icon.svg`, a generated Apple touch icon and a generated 1200x630 card in the survey's mark and colours, where the rest of the site shows its photograph.
+
+## Identity: user_id
+
+The respondent id is the only identifier. It is random (60 bits from `crypto/rand`), issued at submit, stored as `pmw_respondents.public_id`, and appears as the `user_id` column in every dataset. In the proto it is `respondent_id`, because the audit interceptor already maps a `user_id` request field to a site member.
+
+The bigserial primary key never leaves the database. No IP address, user agent or site account is stored with a response.
+
+## Data model (migration 00080)
+
+| Table | Holds |
+|---|---|
+| `pmw_instruments` | Each instrument version as served (`definition` jsonb) with the consent text. Written on the first submit under that version. Never updated, so any change to the instrument takes a new `FormVersion`, and a change to the consent text a new `ConsentVersion` too; `instrument_version_test.go` pins each version to what it served. |
+| `pmw_respondents` | One row per submission: versions, consent time, timing, the optional profile, notes, the current review verdict. |
+| `pmw_task_answers` | One row per task answered. Draft tasks keep their id (D01, W03, ...); added tasks get X01, X02, ... Each row snapshots the task text, section, group and hours unit. |
+| `pmw_tool_answers` | One row per tools-table row answered; added tools are TX1, TX2, ... |
+| `pmw_time_split` | One row per non-zero time split. |
+| `pmw_open_answers` | One row per answered open question, with the question text. |
+| `pmw_contacts` | Optional follow-up email. No view reads this table. |
+| `pmw_review_events` | Append-only history of every curation judgement. |
+| `pmw_withdrawals` | Tombstones for responses deleted at the respondent's request. No answer data. |
+
+CHECK constraints enforce the vocabularies (keep/change/remove, yes/no, pain 1 to 5, hours 0 to 200, review status and reason, "a reason goes with an exclusion and only with one") whoever writes to the table.
+
+## Curation
+
+| Status | Meaning |
+|---|---|
+| (empty) | Not reviewed yet. |
+| `accepted` | The owner vouches for it. Accepted responses are the curated dataset. |
+| `hold` | Something is odd and no decision is made yet. |
+| `excluded` | Not fit to use. Needs a reason: `duplicate`, `spam`, `off_topic`, `identifying_content`, `other`. |
+
+The two definitions live once, in `v_pmw_respondents`, and every other view inherits them through the join:
+
+- `usable` = not synthetic and not excluded
+- `curated` = not synthetic and accepted
+
+Every judgement writes the current verdict to `pmw_respondents` and appends a row to `pmw_review_events` in one transaction. The admin detail page shows the history, newest first, with who made each judgement.
+
+## Datasets and export
+
+Six views, each keyed on `user_id`, are the datasets. `ExportPmWorkflowDataset` is `SELECT *` from one of them, so the file always matches the view.
+
+| Dataset | View | Grain |
+|---|---|---|
+| `respondents` | `v_pmw_respondents` | one row per respondent |
+| `tasks` | `v_pmw_tasks` | one row per respondent per task |
+| `tools` | `v_pmw_tools` | one row per respondent per tool |
+| `time_split` | `v_pmw_time_split` | one row per respondent per activity |
+| `open_answers` | `v_pmw_open_answers` | one row per respondent per question |
+| `answers` | `v_pmw_answers` | one row per respondent per answer: the profile, tasks, tools, time split and open questions in the form's order. NULL where a column does not apply to the row, '' where the respondent left it blank |
+| `all` | the five per-part views | JSON, one object per `user_id` with the four child datasets nested |
+
+Scopes: `curated` (default, accepted only), `usable` (not excluded), `everything` (excluded too). Synthetic rows never leave. An optional list of respondent ids narrows any export to those respondents.
+
+The export builder at `/admin/pm-workflow/export` (FR-PMW-17) reads the same views through `GetPmWorkflowDataset`, which returns the rows as cells already in the form the CSV export writes them. The admin picks a dataset, a scope and either everyone or a list of ids (the list page's ticked rows, or one respondent's page), then ticks columns and rows, filtering by contains, exact, leave out, blank and not blank. The file is written in the browser with the quoting of Go's `encoding/csv`, so an unfiltered file is the server's file byte for byte. A respondent's page downloads their whole response, the `answers` dataset for their id. A list of ids with any malformed one loads nothing: skipping it could leave no ids, which means everyone.
+
+Never exported: `pmw_contacts`, `review_note`, the internal id. CSV cells that start with `= + - @` are prefixed with `'` so a spreadsheet does not run them as formulas.
+
+## Abuse controls
+
+- Turnstile on `SubmitPmWorkflow` (fail-open if Cloudflare is unreachable, like the decision test).
+- Honeypot field `website`; a filled honeypot or a submission under 30 seconds gets a fake success and stores nothing.
+- Bounds checked in Go (`pmworkflow.checkBounds`), because `buf.validate` is declared but not enforced at runtime (FSD D-17).
+- A submission whose `form_version` or `consent_version` is not current is refused, so answers never pool across wordings. The draft survives the reload.
+- `?synthetic=1` marks an agent's run: stored, flagged, excluded from every dataset, not challenged. Because it is not challenged, it is capped at 20 an hour per address, in the api's memory, so the unchallenged path cannot fill the database; real respondents are never counted.
+
+## Changing the instrument
+
+Edit `services/api/internal/pmworkflow/instrument.go`. Any change a respondent can see means bumping `FormVersion`; any change to the consent paragraphs means bumping `ConsentVersion`. A task whose meaning changes gets a new id. Ids are never reused.
+
+## Withdrawal
+
+`WithdrawPmWorkflowResponse` (admin) deletes the respondent row, which cascades to every answer, the contact and the review history, and writes a tombstone with the id, form version, submit time, who withdrew it and how the request arrived.

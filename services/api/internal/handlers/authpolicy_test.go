@@ -416,6 +416,7 @@ func receiverType(fn *ast.FuncDecl) string {
 // is what stops that going unnoticed.
 var receiverService = map[string]string{
 	"Pilot":        "PilotService",
+	"PmWorkflow":   "PmWorkflowService",
 	"Hiring":       "HiringService",
 	"Activity":     "ActivityService",
 	"Admin":        "AdminService",

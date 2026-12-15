@@ -15,6 +15,7 @@ import (
 	"github.com/reh3376/career-site/services/api/gen/career/v1/careerv1connect"
 	"github.com/reh3376/career-site/services/api/internal/email"
 	"github.com/reh3376/career-site/services/api/internal/events"
+	"github.com/reh3376/career-site/services/api/internal/pmworkflow"
 	"github.com/reh3376/career-site/services/api/internal/turnstile"
 	"github.com/reh3376/career-site/services/api/internal/users"
 )
@@ -87,14 +88,42 @@ func (h *Contact) SubmitContact(
 			errors.New("category is required"))
 	}
 
+	// The PM workflow review's own contact page (FSD FR-PMW-15) is
+	// anonymous whatever the browser sends. The survey shares an origin
+	// with the site, so a respondent who is signed in to the site sends
+	// its session cookie with this request, and reading it would file a
+	// message that may name their response's user_id under their member
+	// account: the one join the survey promises not to make.
+	pmw := msg.Category == v1.SupportCategory_SUPPORT_CATEGORY_PM_WORKFLOW
+
+	// The response a survey message is about, which a removal request
+	// needs. Checked for shape before the bot check spends the token, and
+	// not against the responses: a request about a response already
+	// withdrawn must still reach the owner, who can say so. Ignored for
+	// every other category, as the decision-test run is.
+	var pmwRespondent string
+	if pmw {
+		pmwRespondent = strings.ToLower(strings.TrimSpace(msg.PmwRespondentId))
+		if pmwRespondent != "" && !pmworkflow.ValidPublicID(pmwRespondent) {
+			return nil, connect.NewError(connect.CodeInvalidArgument,
+				errors.New("that user_id does not look right: it is pmw_ and 12 letters and digits, as shown after you submitted"))
+		}
+	}
+
 	// Identity: prefer the session cookie; fall back to the form fields.
 	var (
 		userID      *int64
 		senderName  string
 		senderEmail string
 		authNote    string
+		member      *users.User
 	)
-	if u, err := h.auth.LookupSessionUser(ctx, req); err == nil && u != nil {
+	if !pmw {
+		if u, err := h.auth.LookupSessionUser(ctx, req); err == nil && u != nil {
+			member = u
+		}
+	}
+	if u := member; u != nil {
 		id := u.ID
 		userID = &id
 		senderName = u.Name
@@ -114,9 +143,12 @@ func (h *Contact) SubmitContact(
 		// test was hard, which is a worse outcome than an unsigned
 		// note in the inbox.
 		//
+		// The survey's contact page is the same case: the survey is
+		// anonymous, and a removal request needs only the user_id.
+		//
 		// Turnstile below still applies, so this relaxes who may
 		// write, never whether a bot may.
-		anon := msg.Category == v1.SupportCategory_SUPPORT_CATEGORY_DECISION_TEST_FEEDBACK
+		anon := msg.Category == v1.SupportCategory_SUPPORT_CATEGORY_DECISION_TEST_FEEDBACK || pmw
 		if !anon && (name == "" || addr == "") {
 			return nil, connect.NewError(connect.CodeInvalidArgument,
 				errors.New("name and email are required when not signed in"))
@@ -193,6 +225,14 @@ func (h *Contact) SubmitContact(
 		}
 	}
 
+	ipHash, userAgent := hashIPBytes(ClientIP(req)), req.Header().Get("User-Agent")
+	if pmw {
+		// Neither for the survey's page. The consent text says the IP
+		// address is not stored with the answers, and a message that
+		// names a user_id is stored with them in all but table.
+		ipHash, userAgent = nil, ""
+	}
+
 	stored, err := h.users.CreateSupport(ctx, users.CreateSupportInput{
 		Category:          categoryFromProto(msg.Category),
 		DTSessionPublicID: dtSession,
@@ -202,11 +242,12 @@ func (h *Contact) SubmitContact(
 		SenderName:        senderName,
 		SenderEmail:       senderEmail,
 		ReplyChannel:      replyChannel,
-		IPHash:            hashIPBytes(ClientIP(req)),
-		UserAgent:         req.Header().Get("User-Agent"),
+		IPHash:            ipHash,
+		UserAgent:         userAgent,
 		HiringRole:        hiringRole,
 		HiringJDURL:       hiringJDURL,
 		HiringTargetStart: hiringTargetStart,
+		PMWRespondentID:   pmwRespondent,
 	})
 	if err != nil {
 		h.log.Error("support insert failed", slog.String("error", err.Error()))
@@ -216,8 +257,16 @@ func (h *Contact) SubmitContact(
 	if userID != nil {
 		eventUser = *userID
 	}
-	h.events.Emit(ctx, requestEvent(req, "contact.submitted", eventUser,
-		map[string]any{"category": string(stored.Category), "has_jd": hiringJDURL != ""}))
+	props := map[string]any{"category": string(stored.Category), "has_jd": hiringJDURL != ""}
+	ev := requestEvent(req, "contact.submitted", eventUser, props)
+	if pmw {
+		// Built by hand, as pmw.submitted is: no first-party visitor id,
+		// no address and no ui mode, any of which would join the message
+		// to the sender's other visits. A count needs none of them.
+		ev = events.Event{Name: "contact.submitted",
+			Device: events.DeviceClass(req.Header().Get("User-Agent")), Props: props}
+	}
+	h.events.Emit(ctx, ev)
 
 	go func() {
 		emailCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -264,6 +313,8 @@ func (h *Contact) sendSupportNotification(ctx context.Context, m *users.SupportM
 		"SenderEmail": senderEmail,
 		"Auth":        authNote,
 		"Run":         m.DTSessionPublicID,
+		"Response":    m.PMWRespondentID,
+		"ResponseURL": h.webBase + "/admin/pm-workflow/" + m.PMWRespondentID,
 		"TicketID":    m.TicketID,
 		"SubmittedAt": m.CreatedAt.UTC().Format(time.RFC1123),
 		"ReviewURL":   h.webBase + "/admin/support",
@@ -297,6 +348,8 @@ func categoryFromProto(c v1.SupportCategory) users.SupportCategory {
 		return users.SupportCategoryHiringInquiry
 	case v1.SupportCategory_SUPPORT_CATEGORY_DECISION_TEST_FEEDBACK:
 		return users.SupportCategoryDecisionTestFeedback
+	case v1.SupportCategory_SUPPORT_CATEGORY_PM_WORKFLOW:
+		return users.SupportCategoryPMWorkflow
 	default:
 		return users.SupportCategoryOther
 	}
@@ -319,6 +372,8 @@ func categoryDisplay(c users.SupportCategory) string {
 		return "Press / interview inquiry"
 	case users.SupportCategoryDecisionTestFeedback:
 		return "Decision test feedback"
+	case users.SupportCategoryPMWorkflow:
+		return "PM workflow review"
 	default:
 		return "Other"
 	}
@@ -339,6 +394,8 @@ func categoryShort(c users.SupportCategory) string {
 		return "question"
 	case users.SupportCategoryDecisionTestFeedback:
 		return "decision test"
+	case users.SupportCategoryPMWorkflow:
+		return "pm workflow"
 	default:
 		return "support"
 	}

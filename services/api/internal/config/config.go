@@ -78,6 +78,11 @@ type Config struct {
 	// developer who forgets to set it gets a clear refusal rather than
 	// a confusing pass.
 	DTAllowFixtureBank bool
+	// PMWCollectContact shows the optional follow-up email box on the
+	// PM workflow review (/pm_workflow). Off unless set, so a dev stack
+	// never collects addresses; production sets it to 1 (owner's
+	// decision, 2026-12-15: optional follow-up email). PMW_COLLECT_CONTACT=1.
+	PMWCollectContact bool
 	// ResumePDFOwnerPassword locks editing on generated résumé PDFs
 	// (the user password is empty, so they open freely). Empty skips
 	// PDF rendering; never commit the value, the repo is public.
@@ -187,6 +192,7 @@ func Load() (Config, error) {
 		JDPipelineTimeout:      time.Duration(envIntOr("JD_PIPELINE_TIMEOUT_SECONDS", 900)) * time.Second,
 		LLMAllowStub:           os.Getenv("LLM_ALLOW_STUB") == "1",
 		DTAllowFixtureBank:     os.Getenv("DT_ALLOW_FIXTURE_BANK") == "1",
+		PMWCollectContact:      os.Getenv("PMW_COLLECT_CONTACT") == "1",
 		LLMNumCtx:              envIntOr("LLM_NUM_CTX", 16384),
 		ResumePDFOwnerPassword: os.Getenv("RESUME_PDF_OWNER_PASSWORD"),
 		DatabaseURL:            envOr("DATABASE_URL", "postgres://career:career_dev_only@localhost:5432/career?sslmode=disable"),

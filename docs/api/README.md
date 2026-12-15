@@ -131,6 +131,7 @@ curl -sS -X POST https://<host>/api/career.v1.SystemService/GetVersion \
 | [`DecisionTestService`](#decisiontestservice) | Runs one sitting of the decision test. | 5 |
 | [`HiringService`](#hiringservice) | Requirements as editable, versioned rows, the match record a run produced, the override of a judgment, the follow-up questions to the candidate, and the settings the framework reads. | 14 |
 | [`PilotService`](#pilotservice) | The pilot: one sitting per participant per instrument version. | 15 |
+| [`PmWorkflowService`](#pmworkflowservice) | Collects, curates and exports PM workflow review responses. | 8 |
 | [`SidecarService`](#sidecarservice) | Embedding, reranking, classification, and batch jobs. _(internal)_ | 9 |
 
 ## AuthService
@@ -1257,6 +1258,7 @@ message with the sender's context and replies from their mailbox.
 | `hiringJdUrl` | `string` | string | `string: max_len: 2000` | Absolute URL of the job posting. Populated by the form when category = HIRING_INQUIRY; ignored otherwise. Not validated beyond length so recruiters can drop URLs from ATS systems that include tokens / query strings. |
 | `hiringTargetStart` | `string` | string | `string: max_len: 100` | Free-text "target start" the sender's hiring cycle is aiming at, e.g. "ASAP", "Q1 2027", "flexible". Populated by the form when category = HIRING_INQUIRY; ignored otherwise. |
 | `dtSessionPublicId` | `string` | string | `string: max_len: 64` | The decision-test run this feedback came from, as the session's public id. Set only by the thanks page, with SUPPORT_CATEGORY_DECISION_TEST_FEEDBACK; ignored for every other category. It is what lets the admin console show that a note came from somebody who actually finished the test, rather than from somebody who says they did. |
+| `pmwRespondentId` | `string` | string | `string: max_len: 16 pattern: "^(pmw_[a-z2-7]{12)?$"` | The PM workflow review response a message is about, as the respondent's user_id (pmw_ and 12 base32 characters). Set only by the survey's contact page, with SUPPORT_CATEGORY_PM_WORKFLOW, and needed for a removal request; ignored for every other category. Checked for shape in the handler, not against the responses, so a request about a response already removed still reaches the owner. |
 
 **Response** — [`SubmitContactResponse`](#submitcontactresponse)
 
@@ -1279,7 +1281,8 @@ message with the sender's context and replies from their mailbox.
   "hiringRole": "string",
   "hiringJdUrl": "string",
   "hiringTargetStart": "string",
-  "dtSessionPublicId": "string"
+  "dtSessionPublicId": "string",
+  "pmwRespondentId": "string"
 }
 ```
 
@@ -6586,6 +6589,391 @@ vouched for.
 
 </details>
 
+## PmWorkflowService
+
+Collects, curates and exports PM workflow review responses.
+
+| Method | Path | Auth | Rate limit /min | Request → Response | Summary |
+|---|---|---|---|---|---|
+| [`GetPmWorkflowForm`](#pmworkflowservice-getpmworkflowform) | `/api/career.v1.PmWorkflowService/GetPmWorkflowForm` | Public | default | `GetPmWorkflowFormRequest` → `GetPmWorkflowFormResponse` | Returns the current instrument: every section, task, tool, time split and question, the profile options, and the consent text. |
+| [`SubmitPmWorkflow`](#pmworkflowservice-submitpmworkflow) | `/api/career.v1.PmWorkflowService/SubmitPmWorkflow` | Public | default | `SubmitPmWorkflowRequest` → `SubmitPmWorkflowResponse` | Stores one complete response and returns the respondent's id. |
+| [`ListPmWorkflowResponses`](#pmworkflowservice-listpmworkflowresponses) | `/api/career.v1.PmWorkflowService/ListPmWorkflowResponses` | Admin | default | `ListPmWorkflowResponsesRequest` → `ListPmWorkflowResponsesResponse` | Lists responses with their review status, newest first, for /admin/pm-workflow. |
+| [`GetPmWorkflowResponse`](#pmworkflowservice-getpmworkflowresponse) | `/api/career.v1.PmWorkflowService/GetPmWorkflowResponse` | Admin | default | `GetPmWorkflowResponseRequest` → `GetPmWorkflowResponseResponse` | One response in full, with its review history and the follow-up contact if one was given. |
+| [`SetPmWorkflowReview`](#pmworkflowservice-setpmworkflowreview) | `/api/career.v1.PmWorkflowService/SetPmWorkflowReview` | Admin | default | `SetPmWorkflowReviewRequest` → `SetPmWorkflowReviewResponse` | Records the owner's curation judgement on one response. |
+| [`ExportPmWorkflowDataset`](#pmworkflowservice-exportpmworkflowdataset) | `/api/career.v1.PmWorkflowService/ExportPmWorkflowDataset` | Admin | default | `ExportPmWorkflowDatasetRequest` → `ExportPmWorkflowDatasetResponse` | Exports one dataset (CSV) or every dataset (JSON), keyed by user_id (the respondent id), limited to a curation scope and optionally to a list of respondents. |
+| [`GetPmWorkflowDataset`](#pmworkflowservice-getpmworkflowdataset) | `/api/career.v1.PmWorkflowService/GetPmWorkflowDataset` | Admin | default | `GetPmWorkflowDatasetRequest` → `GetPmWorkflowDatasetResponse` | Returns one dataset as rows of cells for the admin export builder, which picks the rows and columns a CSV carries. |
+| [`WithdrawPmWorkflowResponse`](#pmworkflowservice-withdrawpmworkflowresponse) | `/api/career.v1.PmWorkflowService/WithdrawPmWorkflowResponse` | Admin | default | `WithdrawPmWorkflowResponseRequest` → `WithdrawPmWorkflowResponseResponse` | Deletes a response and everything it holds because the respondent asked, keeping only a tombstone (respondent id, when, who, why) so the deletion itself is on record. |
+
+### PmWorkflowService.GetPmWorkflowForm
+
+`POST /api/career.v1.PmWorkflowService/GetPmWorkflowForm` · **Auth:** Public · **Rate limit:** default/min
+
+Returns the current instrument: every section, task, tool, time
+split and question, the profile options, and the consent text.
+
+**Request** — [`GetPmWorkflowFormRequest`](#getpmworkflowformrequest)
+
+_No fields; send `{}`._
+
+**Response** — [`GetPmWorkflowFormResponse`](#getpmworkflowformresponse)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `formVersion` | `string` | string |  | Instrument version. Posted back with the answers; a response to an older version is refused so answers never pool across wordings. |
+| `consentVersion` | `string` | string |  | Consent text version, posted back the same way. |
+| `consentParagraphs` | `string`[] | array of string |  | Consent text, one paragraph per entry, shown before the form. |
+| `sections` | [`PmwSection`](#pmwsection)[] | array of object |  | The workflow sections in display order. |
+| `tools` | [`PmwTool`](#pmwtool)[] | array of object |  | The tools table rows. |
+| `timeSplits` | [`PmwTimeSplitRow`](#pmwtimesplitrow)[] | array of object |  | The time split rows. |
+| `questions` | [`PmwQuestion`](#pmwquestion)[] | array of object |  | The open questions in display order. |
+| `profileOptions` | [`PmwProfileOptions`](#pmwprofileoptions) | object |  | Choices for the optional profile fields. |
+| `collectContact` | `bool` | boolean |  | Whether the form shows the optional follow-up email box. |
+
+<details><summary>Example request body</summary>
+
+```json
+{}
+```
+
+</details>
+
+### PmWorkflowService.SubmitPmWorkflow
+
+`POST /api/career.v1.PmWorkflowService/SubmitPmWorkflow` · **Auth:** Public · **Rate limit:** default/min
+
+Stores one complete response and returns the respondent's id.
+The whole form is posted once, at the end, so a visitor who reads
+the consent text and leaves has given nothing.
+
+**Request** — [`SubmitPmWorkflowRequest`](#submitpmworkflowrequest)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `consent` | `bool` | boolean | `bool: const: true` | Must be true: the respondent ticked the consent box. |
+| `formVersion` | `string` | string | `string: min_len: 1 max_len: 40` | The form_version the page was rendered from. |
+| `consentVersion` | `string` | string | `string: min_len: 1 max_len: 40` | The consent_version the respondent agreed to. |
+| `profile` | [`PmwProfile`](#pmwprofile) | object |  | The optional profile. |
+| `taskAnswers` | [`PmwTaskAnswer`](#pmwtaskanswer)[] | array of object | `repeated: max_items: 200` | Mark-up of the draft tasks; tasks left untouched may be omitted. |
+| `addedTasks` | [`PmwAddedTask`](#pmwaddedtask)[] | array of object | `repeated: max_items: 30` | Tasks the respondent added. |
+| `toolAnswers` | [`PmwToolAnswer`](#pmwtoolanswer)[] | array of object | `repeated: max_items: 30` | Tools table rows, listed and added. |
+| `timeSplits` | [`PmwTimeSplitAnswer`](#pmwtimesplitanswer)[] | array of object | `repeated: max_items: 20` | The time split. |
+| `timeSplitOther` | `string` | string | `string: max_len: 120` | Label the respondent gave the "Other" time split row. |
+| `openAnswers` | [`PmwOpenAnswer`](#pmwopenanswer)[] | array of object | `repeated: max_items: 20` | Answers to the open questions. |
+| `notes` | `string` | string | `string: max_len: 10000` | Anything else the respondent wants to say. |
+| `contactEmail` | `string` | string | `string: max_len: 200` | Optional follow-up address. Stored apart from the answers. |
+| `wantsFollowup` | `bool` | boolean |  | Whether the respondent is open to a follow-up conversation. |
+| `turnstileToken` | `string` | string | `string: max_len: 2048` | Cloudflare Turnstile response token. |
+| `startedAtMs` | `int64` | string (decimal) | `int64: gte: 0` | When the page was opened, in Unix milliseconds, so the time taken can be recorded and an instant submission treated as a bot. |
+| `website` | `string` | string | `string: max_len: 200` | Honeypot. A hidden field no person sees; anything in it marks the submission as automated. |
+| `synthetic` | `bool` | boolean |  | True when the owner's own agent is driving the form; the row is stored but kept out of every dataset. |
+
+**Response** — [`SubmitPmWorkflowResponse`](#submitpmworkflowresponse)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `respondentId` | `string` | string |  | The respondent's anonymous id, such as pmw_7f3k9q2m4x8c. Shown to the respondent so they can ask for their response to be removed. |
+
+<details><summary>Example request body</summary>
+
+```json
+{
+  "consent": true,
+  "formVersion": "string",
+  "consentVersion": "string",
+  "profile": {
+    "role": "string",
+    "roleOther": "string",
+    "firmSize": "string",
+    "yearsPm": "string",
+    "activeJobs": 0,
+    "jobSize": "string",
+    "jobTypes": "string",
+    "support": "string"
+  },
+  "taskAnswers": [
+    {
+      "taskId": "string",
+      "kcr": "string",
+      "frequency": "string",
+      "hours": 0.5,
+      "tools": "string",
+      "pain": 0,
+      "note": "string"
+    }
+  ],
+  "addedTasks": [
+    {
+      "sectionId": "string",
+      "text": "string",
+      "answer": {
+        "taskId": "string",
+        "kcr": "string",
+        "frequency": "string",
+        "hours": 0.5,
+        "tools": "string",
+        "pain": 0,
+        "note": "string"
+      }
+    }
+  ],
+  "toolAnswers": [
+    {
+      "toolId": "string",
+      "name": "string",
+      "uses": "string",
+      "product": "string",
+      "usedFor": "string",
+      "hours": 0.5,
+      "frustration": "string"
+    }
+  ],
+  "timeSplits": [
+    {
+      "splitId": "string",
+      "percent": 0
+    }
+  ],
+  "timeSplitOther": "string",
+  "openAnswers": [
+    {
+      "questionId": "string",
+      "text": "string"
+    }
+  ],
+  "notes": "string",
+  "contactEmail": "string",
+  "wantsFollowup": true,
+  "turnstileToken": "string",
+  "startedAtMs": "0",
+  "website": "string",
+  "synthetic": true
+}
+```
+
+</details>
+
+### PmWorkflowService.ListPmWorkflowResponses
+
+`POST /api/career.v1.PmWorkflowService/ListPmWorkflowResponses` · **Auth:** Admin · **Rate limit:** default/min
+
+Lists responses with their review status, newest first, for
+/admin/pm-workflow.
+
+**Request** — [`ListPmWorkflowResponsesRequest`](#listpmworkflowresponsesrequest)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `reviewStatus` | `string` | string | `string: in: "" in: "all" in: "unreviewed" in: "accepted" in: "hold" in: "excluded"` | Only responses with this status; "all" or empty for every status, "unreviewed" for those not yet reviewed. |
+| `includeSynthetic` | `bool` | boolean |  | Include agent-driven rows. |
+
+**Response** — [`ListPmWorkflowResponsesResponse`](#listpmworkflowresponsesresponse)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `responses` | [`PmwResponseSummary`](#pmwresponsesummary)[] | array of object |  | Responses, newest first, at most 500. |
+| `counts` | [`PmwStatusCount`](#pmwstatuscount)[] | array of object |  | Counts per status across every non-synthetic response. |
+| `statuses` | `string`[] | array of string |  | The status vocabulary, in the order a form should offer it. |
+| `reasons` | `string`[] | array of string |  | The exclusion reasons, in the order a form should offer them. |
+
+<details><summary>Example request body</summary>
+
+```json
+{
+  "reviewStatus": "string",
+  "includeSynthetic": true
+}
+```
+
+</details>
+
+### PmWorkflowService.GetPmWorkflowResponse
+
+`POST /api/career.v1.PmWorkflowService/GetPmWorkflowResponse` · **Auth:** Admin · **Rate limit:** default/min
+
+One response in full, with its review history and the follow-up
+contact if one was given.
+
+**Request** — [`GetPmWorkflowResponseRequest`](#getpmworkflowresponserequest)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `respondentId` | `string` | string | `string: min_len: 1 max_len: 40` | Anonymous respondent id. |
+
+**Response** — [`GetPmWorkflowResponseResponse`](#getpmworkflowresponseresponse)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `summary` | [`PmwResponseSummary`](#pmwresponsesummary) | object |  | The list row. |
+| `profile` | [`PmwProfile`](#pmwprofile) | object |  | The profile. |
+| `tasks` | [`PmwStoredTaskAnswer`](#pmwstoredtaskanswer)[] | array of object |  | Task answers, draft and added, in instrument order. |
+| `tools` | [`PmwToolAnswer`](#pmwtoolanswer)[] | array of object |  | Tools table rows, listed and added; added tools carry their name. |
+| `timeSplits` | [`PmwTimeSplitAnswer`](#pmwtimesplitanswer)[] | array of object |  | The time split. |
+| `timeSplitOther` | `string` | string |  | Label of the "Other" time split row. |
+| `openAnswers` | [`PmwOpenAnswer`](#pmwopenanswer)[] | array of object |  | Open answers. |
+| `notes` | `string` | string |  | Free notes. |
+| `reviewNote` | `string` | string |  | Current curator's note. |
+| `history` | [`PmwReviewEvent`](#pmwreviewevent)[] | array of object |  | Every judgement, newest first. |
+| `contactEmail` | `string` | string |  | Follow-up email, when one was left. Shown here and nowhere else. |
+| `wantsFollowup` | `bool` | boolean |  | Whether the respondent is open to a follow-up conversation. |
+| `consentVersion` | `string` | string |  | Consent version agreed to. |
+
+<details><summary>Example request body</summary>
+
+```json
+{
+  "respondentId": "string"
+}
+```
+
+</details>
+
+### PmWorkflowService.SetPmWorkflowReview
+
+`POST /api/career.v1.PmWorkflowService/SetPmWorkflowReview` · **Auth:** Admin · **Rate limit:** default/min
+
+Records the owner's curation judgement on one response. Every
+judgement is appended to the review history; the latest one is the
+response's current status.
+
+**Request** — [`SetPmWorkflowReviewRequest`](#setpmworkflowreviewrequest)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `respondentId` | `string` | string | `string: min_len: 1 max_len: 40` | Anonymous respondent id. |
+| `status` | `string` | string | `string: in: "" in: "accepted" in: "hold" in: "excluded"` | accepted, hold, excluded, or empty to return it to not reviewed. |
+| `reason` | `string` | string | `string: in: "" in: "duplicate" in: "spam" in: "off_topic" in: "identifying_content" in: "other"` | Required with excluded: duplicate, spam, off_topic, identifying_content or other. |
+| `note` | `string` | string | `string: max_len: 2000` | Curator's note. Never exported. |
+
+**Response** — [`SetPmWorkflowReviewResponse`](#setpmworkflowreviewresponse)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `summary` | [`PmwResponseSummary`](#pmwresponsesummary) | object |  | The updated list row. |
+
+<details><summary>Example request body</summary>
+
+```json
+{
+  "respondentId": "string",
+  "status": "string",
+  "reason": "string",
+  "note": "string"
+}
+```
+
+</details>
+
+### PmWorkflowService.ExportPmWorkflowDataset
+
+`POST /api/career.v1.PmWorkflowService/ExportPmWorkflowDataset` · **Auth:** Admin · **Rate limit:** default/min
+
+Exports one dataset (CSV) or every dataset (JSON), keyed by
+user_id (the respondent id), limited to a curation scope and
+optionally to a list of respondents. Contacts and curator notes are never exported.
+
+**Request** — [`ExportPmWorkflowDatasetRequest`](#exportpmworkflowdatasetrequest)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `dataset` | `string` | string | `string: in: "respondents" in: "tasks" in: "tools" in: "time_split" in: "open_answers" in: "answers" in: "all"` | respondents, tasks, tools, time_split, open_answers, answers (each CSV; answers is every part of a response, one row per answer), or all (one JSON document, one object per user_id). |
+| `scope` | `string` | string | `string: in: "" in: "curated" in: "usable" in: "everything"` | curated (accepted only, the default), usable (everything not excluded), or everything (excluded included). Synthetic rows are never exported. |
+| `respondentIds` | `string`[] | array of string | `repeated: max_items: 500 items: string: max_len: 40` | Limit to these respondents; empty for all of them. |
+
+**Response** — [`ExportPmWorkflowDatasetResponse`](#exportpmworkflowdatasetresponse)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `filename` | `string` | string |  | Suggested file name. |
+| `contentType` | `string` | string |  | text/csv or application/json. |
+| `content` | `string` | string |  | The file's content. |
+| `rows` | `int32` | number |  | Data rows written (CSV) or respondents (JSON). |
+| `respondents` | `int32` | number |  | Distinct respondents in the file. |
+
+<details><summary>Example request body</summary>
+
+```json
+{
+  "dataset": "string",
+  "scope": "string",
+  "respondentIds": [
+    "string"
+  ]
+}
+```
+
+</details>
+
+### PmWorkflowService.GetPmWorkflowDataset
+
+`POST /api/career.v1.PmWorkflowService/GetPmWorkflowDataset` · **Auth:** Admin · **Rate limit:** default/min
+
+Returns one dataset as rows of cells for the admin export builder,
+which picks the rows and columns a CSV carries. Reads the same views
+at the same scopes as ExportPmWorkflowDataset, with every cell
+formatted as the CSV would carry it.
+
+**Request** — [`GetPmWorkflowDatasetRequest`](#getpmworkflowdatasetrequest)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `dataset` | `string` | string | `string: in: "respondents" in: "tasks" in: "tools" in: "time_split" in: "open_answers" in: "answers"` | respondents, tasks, tools, time_split, open_answers, or answers (every part of a response, one row per answer). |
+| `scope` | `string` | string | `string: in: "" in: "curated" in: "usable" in: "everything"` | curated (accepted only, the default), usable (everything not excluded), or everything (excluded included). Synthetic rows are never returned. |
+| `respondentIds` | `string`[] | array of string | `repeated: max_items: 500 items: string: max_len: 40` | Limit to these respondents; empty for all of them. |
+
+**Response** — [`GetPmWorkflowDatasetResponse`](#getpmworkflowdatasetresponse)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `columns` | `string`[] | array of string |  | Column names, from the dataset's view, in order; user_id first. |
+| `rows` | [`PmwDatasetRow`](#pmwdatasetrow)[] | array of object |  | The rows, each with one cell per column. |
+| `respondents` | `int32` | number |  | Distinct respondents in the rows. |
+
+<details><summary>Example request body</summary>
+
+```json
+{
+  "dataset": "string",
+  "scope": "string",
+  "respondentIds": [
+    "string"
+  ]
+}
+```
+
+</details>
+
+### PmWorkflowService.WithdrawPmWorkflowResponse
+
+`POST /api/career.v1.PmWorkflowService/WithdrawPmWorkflowResponse` · **Auth:** Admin · **Rate limit:** default/min
+
+Deletes a response and everything it holds because the respondent
+asked, keeping only a tombstone (respondent id, when, who, why) so the
+deletion itself is on record.
+
+**Request** — [`WithdrawPmWorkflowResponseRequest`](#withdrawpmworkflowresponserequest)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `respondentId` | `string` | string | `string: min_len: 1 max_len: 40` | Anonymous respondent id, as the respondent quoted it. |
+| `note` | `string` | string | `string: max_len: 500` | How the request arrived; kept on the tombstone. |
+
+**Response** — [`WithdrawPmWorkflowResponseResponse`](#withdrawpmworkflowresponseresponse)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `deleted` | `bool` | boolean |  | Whether a response was found and deleted. |
+
+<details><summary>Example request body</summary>
+
+```json
+{
+  "respondentId": "string",
+  "note": "string"
+}
+```
+
+</details>
+
 ## SidecarService
 
 Embedding, reranking, classification, and batch jobs.
@@ -7688,6 +8076,7 @@ Contact form.
 | `hiringJdUrl` | `string` | string | `string: max_len: 2000` | Absolute URL of the job posting. Populated by the form when category = HIRING_INQUIRY; ignored otherwise. Not validated beyond length so recruiters can drop URLs from ATS systems that include tokens / query strings. |
 | `hiringTargetStart` | `string` | string | `string: max_len: 100` | Free-text "target start" the sender's hiring cycle is aiming at, e.g. "ASAP", "Q1 2027", "flexible". Populated by the form when category = HIRING_INQUIRY; ignored otherwise. |
 | `dtSessionPublicId` | `string` | string | `string: max_len: 64` | The decision-test run this feedback came from, as the session's public id. Set only by the thanks page, with SUPPORT_CATEGORY_DECISION_TEST_FEEDBACK; ignored for every other category. It is what lets the admin console show that a note came from somebody who actually finished the test, rather than from somebody who says they did. |
+| `pmwRespondentId` | `string` | string | `string: max_len: 16 pattern: "^(pmw_[a-z2-7]{12)?$"` | The PM workflow review response a message is about, as the respondent's user_id (pmw_ and 12 base32 characters). Set only by the survey's contact page, with SUPPORT_CATEGORY_PM_WORKFLOW, and needed for a removal request; ignored for every other category. Checked for shape in the handler, not against the responses, so a request about a response already removed still reaches the owner. |
 
 ### SubmitContactResponse
 
@@ -8331,6 +8720,7 @@ One row of the support_messages table, as the owner sees it.
 | `hiringJdUrl` | `string` | string |  | URL of the job posting; populated only when category is HIRING_INQUIRY. |
 | `hiringTargetStart` | `string` | string |  | Free-text target start date; populated only when category is HIRING_INQUIRY. |
 | `dtSessionPublicId` | `string` | string |  | The decision-test run this feedback came from, when the sender wrote from the thanks page and the id named a run that actually finished. Empty for every other message, and empty for a claimed run the server could not confirm, so a value here means the sender demonstrably took the test rather than said they did. |
+| `pmwRespondentId` | `string` | string |  | The PM workflow review response the message is about, as its user_id, when it came from the survey's contact page. The console links it to the response so a removal request is one click from the withdraw button. Empty for every other message. |
 
 ### ListContactMessagesRequest
 
@@ -12619,6 +13009,386 @@ The session after the judgement.
 |---|---|---|---|---|
 | `summary` | [`PilotSessionSummary`](#pilotsessionsummary) | object |  | The summary row as it now reads. |
 
+### GetPmWorkflowFormRequest
+
+Asks for the current instrument.
+
+_No fields._
+
+### GetPmWorkflowFormResponse
+
+The current instrument.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `formVersion` | `string` | string |  | Instrument version. Posted back with the answers; a response to an older version is refused so answers never pool across wordings. |
+| `consentVersion` | `string` | string |  | Consent text version, posted back the same way. |
+| `consentParagraphs` | `string`[] | array of string |  | Consent text, one paragraph per entry, shown before the form. |
+| `sections` | [`PmwSection`](#pmwsection)[] | array of object |  | The workflow sections in display order. |
+| `tools` | [`PmwTool`](#pmwtool)[] | array of object |  | The tools table rows. |
+| `timeSplits` | [`PmwTimeSplitRow`](#pmwtimesplitrow)[] | array of object |  | The time split rows. |
+| `questions` | [`PmwQuestion`](#pmwquestion)[] | array of object |  | The open questions in display order. |
+| `profileOptions` | [`PmwProfileOptions`](#pmwprofileoptions) | object |  | Choices for the optional profile fields. |
+| `collectContact` | `bool` | boolean |  | Whether the form shows the optional follow-up email box. |
+
+### PmwSection
+
+One workflow section, such as "Every week".
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `id` | `string` | string |  | Stable id: daily, weekly, monthly, lifecycle or annual. |
+| `title` | `string` | string |  | Heading shown on the page. |
+| `intro` | `string` | string |  | One paragraph of guidance under the heading. |
+| `hoursUnit` | `string` | string |  | What the hours box means in this section, such as "hours per week". |
+| `groups` | [`PmwTaskGroup`](#pmwtaskgroup)[] | array of object |  | Task groups in display order. A group with an empty label is shown without a sub-heading. |
+| `addedTaskSlots` | `int32` | number |  | How many "add a task" rows the form offers in this section. |
+
+### PmwTaskGroup
+
+A labelled group of tasks inside a section, such as "Monday: plan the week".
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `label` | `string` | string |  | Sub-heading; empty for an unlabelled group. |
+| `tasks` | [`PmwTask`](#pmwtask)[] | array of object |  | Tasks in display order. |
+
+### PmwTask
+
+One draft task the respondent marks up.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `id` | `string` | string |  | Stable id, such as W03. Never reused for a different wording. |
+| `text` | `string` | string |  | The draft task as written. |
+
+### PmwTool
+
+One row of the tools table.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `id` | `string` | string |  | Stable id, such as T04. |
+| `name` | `string` | string |  | Category shown to the respondent. |
+| `asksProduct` | `bool` | boolean |  | Whether the row asks which product the respondent uses. |
+
+### PmwTimeSplitRow
+
+One row of the time split table.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `id` | `string` | string |  | Stable id, such as S3. |
+| `name` | `string` | string |  | Activity shown to the respondent. |
+
+### PmwQuestion
+
+One open question.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `id` | `string` | string |  | Stable id, such as Q1. |
+| `text` | `string` | string |  | The question as shown. |
+
+### PmwProfileOptions
+
+Choices for the profile fields. Every profile field is optional.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `roles` | `string`[] | array of string |  | Role choices. |
+| `firmSizes` | `string`[] | array of string |  | Firm size bands, in people. |
+| `yearsPm` | `string`[] | array of string |  | Years-as-a-PM bands. |
+| `jobSizes` | `string`[] | array of string |  | Typical job size bands, in dollars. |
+
+### PmwProfile
+
+The optional profile.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `role` | `string` | string | `string: max_len: 80` | One of PmwProfileOptions.roles, or empty. |
+| `roleOther` | `string` | string | `string: max_len: 80` | Free text when role is "Other". |
+| `firmSize` | `string` | string | `string: max_len: 40` | One of PmwProfileOptions.firm_sizes, or empty. |
+| `yearsPm` | `string` | string | `string: max_len: 40` | One of PmwProfileOptions.years_pm, or empty. |
+| `activeJobs` | `int32` | number | `int32: lte: 100 gte: 0` | _(oneof `_active_jobs`)_ Active jobs right now; unset when not given. |
+| `jobSize` | `string` | string | `string: max_len: 40` | One of PmwProfileOptions.job_sizes, or empty. |
+| `jobTypes` | `string` | string | `string: max_len: 200` | Typical job types, free text. |
+| `support` | `string` | string | `string: max_len: 200` | Who supports the respondent, free text. |
+
+### PmwTaskAnswer
+
+The respondent's mark-up of one draft task, or of a task they added.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `taskId` | `string` | string | `string: max_len: 8` | A PmwTask id. Empty on an added task. |
+| `kcr` | `string` | string | `string: in: "" in: "keep" in: "change" in: "remove"` | keep, change, remove, or empty when not marked. |
+| `frequency` | `string` | string | `string: max_len: 120` | How often or which day, free text. |
+| `hours` | `double` | number | `double: lte: 200.0 gte: 0.0` | _(oneof `_hours`)_ Hours in the section's hours_unit; unset when not given. |
+| `tools` | `string` | string | `string: max_len: 300` | Tools used, free text. |
+| `pain` | `int32` | number | `int32: lte: 5 gte: 0` | Pain level 1 (easy) to 5 (painful); 0 when not given. |
+| `note` | `string` | string | `string: max_len: 2000` | The respondent's note on this task. |
+
+### PmwAddedTask
+
+A task the respondent added because the draft missed it.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `sectionId` | `string` | string | `string: max_len: 20` | The PmwSection id it was added to. |
+| `text` | `string` | string | `string: min_len: 1 max_len: 500` | The task as the respondent wrote it. |
+| `answer` | [`PmwTaskAnswer`](#pmwtaskanswer) | object |  | The same mark-up a draft task gets; its task_id is ignored. |
+
+### PmwToolAnswer
+
+One row of the tools table, or a tool the respondent added.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `toolId` | `string` | string | `string: max_len: 8` | A PmwTool id; empty for an added tool. |
+| `name` | `string` | string | `string: max_len: 120` | Name of an added tool; ignored for a listed one. |
+| `uses` | `string` | string | `string: in: "" in: "yes" in: "no"` | yes, no, or empty when not answered. |
+| `product` | `string` | string | `string: max_len: 120` | Which product, when the row asks. |
+| `usedFor` | `string` | string | `string: max_len: 300` | What the respondent uses it for. |
+| `hours` | `double` | number | `double: lte: 200.0 gte: 0.0` | _(oneof `_hours`)_ Hours per week; unset when not given. |
+| `frustration` | `string` | string | `string: max_len: 1000` | What frustrates the respondent about it. |
+
+### PmwTimeSplitAnswer
+
+One row of the time split.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `splitId` | `string` | string | `string: max_len: 8` | A PmwTimeSplitRow id. |
+| `percent` | `int32` | number | `int32: lte: 100 gte: 0` | Percent of a typical week. |
+
+### PmwOpenAnswer
+
+The answer to one open question.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `questionId` | `string` | string | `string: max_len: 8` | A PmwQuestion id. |
+| `text` | `string` | string | `string: max_len: 5000` | The answer. |
+
+### SubmitPmWorkflowRequest
+
+One complete response.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `consent` | `bool` | boolean | `bool: const: true` | Must be true: the respondent ticked the consent box. |
+| `formVersion` | `string` | string | `string: min_len: 1 max_len: 40` | The form_version the page was rendered from. |
+| `consentVersion` | `string` | string | `string: min_len: 1 max_len: 40` | The consent_version the respondent agreed to. |
+| `profile` | [`PmwProfile`](#pmwprofile) | object |  | The optional profile. |
+| `taskAnswers` | [`PmwTaskAnswer`](#pmwtaskanswer)[] | array of object | `repeated: max_items: 200` | Mark-up of the draft tasks; tasks left untouched may be omitted. |
+| `addedTasks` | [`PmwAddedTask`](#pmwaddedtask)[] | array of object | `repeated: max_items: 30` | Tasks the respondent added. |
+| `toolAnswers` | [`PmwToolAnswer`](#pmwtoolanswer)[] | array of object | `repeated: max_items: 30` | Tools table rows, listed and added. |
+| `timeSplits` | [`PmwTimeSplitAnswer`](#pmwtimesplitanswer)[] | array of object | `repeated: max_items: 20` | The time split. |
+| `timeSplitOther` | `string` | string | `string: max_len: 120` | Label the respondent gave the "Other" time split row. |
+| `openAnswers` | [`PmwOpenAnswer`](#pmwopenanswer)[] | array of object | `repeated: max_items: 20` | Answers to the open questions. |
+| `notes` | `string` | string | `string: max_len: 10000` | Anything else the respondent wants to say. |
+| `contactEmail` | `string` | string | `string: max_len: 200` | Optional follow-up address. Stored apart from the answers. |
+| `wantsFollowup` | `bool` | boolean |  | Whether the respondent is open to a follow-up conversation. |
+| `turnstileToken` | `string` | string | `string: max_len: 2048` | Cloudflare Turnstile response token. |
+| `startedAtMs` | `int64` | string (decimal) | `int64: gte: 0` | When the page was opened, in Unix milliseconds, so the time taken can be recorded and an instant submission treated as a bot. |
+| `website` | `string` | string | `string: max_len: 200` | Honeypot. A hidden field no person sees; anything in it marks the submission as automated. |
+| `synthetic` | `bool` | boolean |  | True when the owner's own agent is driving the form; the row is stored but kept out of every dataset. |
+
+### SubmitPmWorkflowResponse
+
+The stored response's id.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `respondentId` | `string` | string |  | The respondent's anonymous id, such as pmw_7f3k9q2m4x8c. Shown to the respondent so they can ask for their response to be removed. |
+
+### PmwResponseSummary
+
+One row of the admin list.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `respondentId` | `string` | string |  | Anonymous respondent id. |
+| `submittedAt` | `Timestamp` | string (RFC 3339, UTC) |  | When the response was submitted. |
+| `formVersion` | `string` | string |  | Instrument version answered. |
+| `role` | `string` | string |  | Role as given, or empty. |
+| `firmSize` | `string` | string |  | Firm size as given, or empty. |
+| `reviewStatus` | `string` | string |  | Current review status: empty (not reviewed), accepted, hold or excluded. |
+| `reviewReason` | `string` | string |  | Why it was excluded, when it was. |
+| `answeredTasks` | `int32` | number |  | How many draft and added tasks carry any answer. |
+| `secondsToComplete` | `int32` | number |  | Seconds from opening the page to submitting. |
+| `hasContact` | `bool` | boolean |  | Whether a follow-up email was left. |
+| `synthetic` | `bool` | boolean |  | Whether the owner's agent produced this row. |
+
+### PmwStatusCount
+
+One count per review status.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `status` | `string` | string |  | Review status; empty means not reviewed. |
+| `count` | `int32` | number |  | Responses with that status. |
+
+### ListPmWorkflowResponsesRequest
+
+Asks for the response list.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `reviewStatus` | `string` | string | `string: in: "" in: "all" in: "unreviewed" in: "accepted" in: "hold" in: "excluded"` | Only responses with this status; "all" or empty for every status, "unreviewed" for those not yet reviewed. |
+| `includeSynthetic` | `bool` | boolean |  | Include agent-driven rows. |
+
+### ListPmWorkflowResponsesResponse
+
+The response list.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `responses` | [`PmwResponseSummary`](#pmwresponsesummary)[] | array of object |  | Responses, newest first, at most 500. |
+| `counts` | [`PmwStatusCount`](#pmwstatuscount)[] | array of object |  | Counts per status across every non-synthetic response. |
+| `statuses` | `string`[] | array of string |  | The status vocabulary, in the order a form should offer it. |
+| `reasons` | `string`[] | array of string |  | The exclusion reasons, in the order a form should offer them. |
+
+### GetPmWorkflowResponseRequest
+
+Asks for one response.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `respondentId` | `string` | string | `string: min_len: 1 max_len: 40` | Anonymous respondent id. |
+
+### PmwStoredTaskAnswer
+
+One stored task answer with the task text it answered.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `taskId` | `string` | string |  | Task id; X01, X02 and so on for added tasks. |
+| `sectionId` | `string` | string |  | Section id. |
+| `taskText` | `string` | string |  | The task text as the respondent saw or wrote it. |
+| `added` | `bool` | boolean |  | Whether the respondent added this task. |
+| `answer` | [`PmwTaskAnswer`](#pmwtaskanswer) | object |  | The answer. |
+
+### PmwReviewEvent
+
+One judgement in a response's review history.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `status` | `string` | string |  | Status set. |
+| `reason` | `string` | string |  | Exclusion reason, when there is one. |
+| `note` | `string` | string |  | Curator's note. |
+| `createdAt` | `Timestamp` | string (RFC 3339, UTC) |  | When it was set. |
+| `reviewerEmail` | `string` | string |  | Who set it. |
+
+### GetPmWorkflowResponseResponse
+
+One response in full.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `summary` | [`PmwResponseSummary`](#pmwresponsesummary) | object |  | The list row. |
+| `profile` | [`PmwProfile`](#pmwprofile) | object |  | The profile. |
+| `tasks` | [`PmwStoredTaskAnswer`](#pmwstoredtaskanswer)[] | array of object |  | Task answers, draft and added, in instrument order. |
+| `tools` | [`PmwToolAnswer`](#pmwtoolanswer)[] | array of object |  | Tools table rows, listed and added; added tools carry their name. |
+| `timeSplits` | [`PmwTimeSplitAnswer`](#pmwtimesplitanswer)[] | array of object |  | The time split. |
+| `timeSplitOther` | `string` | string |  | Label of the "Other" time split row. |
+| `openAnswers` | [`PmwOpenAnswer`](#pmwopenanswer)[] | array of object |  | Open answers. |
+| `notes` | `string` | string |  | Free notes. |
+| `reviewNote` | `string` | string |  | Current curator's note. |
+| `history` | [`PmwReviewEvent`](#pmwreviewevent)[] | array of object |  | Every judgement, newest first. |
+| `contactEmail` | `string` | string |  | Follow-up email, when one was left. Shown here and nowhere else. |
+| `wantsFollowup` | `bool` | boolean |  | Whether the respondent is open to a follow-up conversation. |
+| `consentVersion` | `string` | string |  | Consent version agreed to. |
+
+### SetPmWorkflowReviewRequest
+
+Records a judgement.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `respondentId` | `string` | string | `string: min_len: 1 max_len: 40` | Anonymous respondent id. |
+| `status` | `string` | string | `string: in: "" in: "accepted" in: "hold" in: "excluded"` | accepted, hold, excluded, or empty to return it to not reviewed. |
+| `reason` | `string` | string | `string: in: "" in: "duplicate" in: "spam" in: "off_topic" in: "identifying_content" in: "other"` | Required with excluded: duplicate, spam, off_topic, identifying_content or other. |
+| `note` | `string` | string | `string: max_len: 2000` | Curator's note. Never exported. |
+
+### SetPmWorkflowReviewResponse
+
+The response's row after the judgement.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `summary` | [`PmwResponseSummary`](#pmwresponsesummary) | object |  | The updated list row. |
+
+### ExportPmWorkflowDatasetRequest
+
+Asks for a dataset.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `dataset` | `string` | string | `string: in: "respondents" in: "tasks" in: "tools" in: "time_split" in: "open_answers" in: "answers" in: "all"` | respondents, tasks, tools, time_split, open_answers, answers (each CSV; answers is every part of a response, one row per answer), or all (one JSON document, one object per user_id). |
+| `scope` | `string` | string | `string: in: "" in: "curated" in: "usable" in: "everything"` | curated (accepted only, the default), usable (everything not excluded), or everything (excluded included). Synthetic rows are never exported. |
+| `respondentIds` | `string`[] | array of string | `repeated: max_items: 500 items: string: max_len: 40` | Limit to these respondents; empty for all of them. |
+
+### ExportPmWorkflowDatasetResponse
+
+A rendered dataset.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `filename` | `string` | string |  | Suggested file name. |
+| `contentType` | `string` | string |  | text/csv or application/json. |
+| `content` | `string` | string |  | The file's content. |
+| `rows` | `int32` | number |  | Data rows written (CSV) or respondents (JSON). |
+| `respondents` | `int32` | number |  | Distinct respondents in the file. |
+
+### GetPmWorkflowDatasetRequest
+
+Asks for one dataset as rows, for the admin export builder.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `dataset` | `string` | string | `string: in: "respondents" in: "tasks" in: "tools" in: "time_split" in: "open_answers" in: "answers"` | respondents, tasks, tools, time_split, open_answers, or answers (every part of a response, one row per answer). |
+| `scope` | `string` | string | `string: in: "" in: "curated" in: "usable" in: "everything"` | curated (accepted only, the default), usable (everything not excluded), or everything (excluded included). Synthetic rows are never returned. |
+| `respondentIds` | `string`[] | array of string | `repeated: max_items: 500 items: string: max_len: 40` | Limit to these respondents; empty for all of them. |
+
+### GetPmWorkflowDatasetResponse
+
+One dataset as rows of cells.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `columns` | `string`[] | array of string |  | Column names, from the dataset's view, in order; user_id first. |
+| `rows` | [`PmwDatasetRow`](#pmwdatasetrow)[] | array of object |  | The rows, each with one cell per column. |
+| `respondents` | `int32` | number |  | Distinct respondents in the rows. |
+
+### PmwDatasetRow
+
+One row of a dataset.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `cells` | `string`[] | array of string |  | One cell per column, formatted as the CSV export writes it. |
+
+### WithdrawPmWorkflowResponseRequest
+
+Asks to delete a response on the respondent's request.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `respondentId` | `string` | string | `string: min_len: 1 max_len: 40` | Anonymous respondent id, as the respondent quoted it. |
+| `note` | `string` | string | `string: max_len: 500` | How the request arrived; kept on the tombstone. |
+
+### WithdrawPmWorkflowResponseResponse
+
+Confirms the deletion.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `deleted` | `bool` | boolean |  | Whether a response was found and deleted. |
+
 ### GetVersionRequest
 
 Empty.
@@ -12978,6 +13748,7 @@ Category buckets for the support inbox (FR-CNT-22).
 | `SUPPORT_CATEGORY_OTHER` | 6 | Anything not covered above. |
 | `SUPPORT_CATEGORY_HIRING_INQUIRY` | 7 | Hiring manager reaching out about a specific role. The web form reveals dedicated fields (role, JD URL, target start) when this is selected; those land on SubmitContactRequest.hiring_*. |
 | `SUPPORT_CATEGORY_DECISION_TEST_FEEDBACK` | 8 | A decision-test participant writing from the thanks page, while the fifteen minutes are still fresh. The only category that may arrive without a name or an email. The test tells participants every field is optional and that the measurement does not need their name; demanding both before they can say the test was hard would contradict that, from the page that just said it. Enforced in the handler, not here. |
+| `SUPPORT_CATEGORY_PM_WORKFLOW` | 9 | A question or a removal request from the PM workflow review's own contact page (FSD FR-PMW-15). Anonymous by construction: the handler never reads a session for it and stores no IP hash or user agent, because the message may name the respondent's user_id (FR-PMW-16). Name and email are optional, as for decision-test feedback. |
 
 ### JdSource
 

@@ -11,6 +11,7 @@
         <tr><td style="padding:4px 0;color:#737373;width:110px">From</td><td style="padding:4px 0"><strong>{{.SenderName}}</strong> &lt;<a href="mailto:{{.SenderEmail}}" style="color:#0f3d5c">{{.SenderEmail}}</a>&gt;</td></tr>
         <tr><td style="padding:4px 0;color:#737373">Signed in</td><td style="padding:4px 0">{{if .Auth}}yes ({{.Auth}}){{else}}<span style="color:#92400e">no, anonymous</span>{{end}}</td></tr>
         {{if .Run}}<tr><td style="padding:4px 0;color:#737373">Run</td><td style="padding:4px 0;font-family:ui-monospace,monospace">finished decision-test run {{.Run}}</td></tr>{{end}}
+        {{if .Response}}<tr><td style="padding:4px 0;color:#737373">Response</td><td style="padding:4px 0;font-family:ui-monospace,monospace"><a href="{{.ResponseURL}}" style="color:#0f3d5c">{{.Response}}</a></td></tr>{{end}}
         <tr><td style="padding:4px 0;color:#737373">Ticket</td><td style="padding:4px 0;font-family:ui-monospace,monospace">{{.TicketID}}</td></tr>
         <tr><td style="padding:4px 0;color:#737373">Received</td><td style="padding:4px 0">{{.SubmittedAt}}</td></tr>
       </table>

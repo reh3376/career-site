@@ -129,9 +129,12 @@ var noTarget = map[string]bool{
 	"/career.v1.AdminService/DisconnectCalendar":      true,
 	"/career.v1.AdminService/ExportDecisionLog":       true,
 	"/career.v1.AdminService/ExportDecisionTestData":  true,
-	"/career.v1.AdminService/UpsertAccessGrant":       true,
-	"/career.v1.AdminService/UpsertSavedQuery":        true,
-	"/career.v1.AdminService/UpsertGoldenPosting":     true,
+	// Exports a dataset, optionally of many respondents; no one target.
+	"/career.v1.PmWorkflowService/ExportPmWorkflowDataset": true,
+	"/career.v1.PmWorkflowService/GetPmWorkflowDataset":    true,
+	"/career.v1.AdminService/UpsertAccessGrant":            true,
+	"/career.v1.AdminService/UpsertSavedQuery":             true,
+	"/career.v1.AdminService/UpsertGoldenPosting":          true,
 	// Creates. The new entry's id exists only in the response, so
 	// there is nothing to record as a target at request time; the
 	// question text is kept in the payload instead.

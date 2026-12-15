@@ -1352,6 +1352,11 @@ message SupportMessage {
   // run the server could not confirm, so a value here means the
   // sender demonstrably took the test rather than said they did.
   string dt_session_public_id = 16;
+  // The PM workflow review response the message is about, as its
+  // user_id, when it came from the survey's contact page. The console
+  // links it to the response so a removal request is one click from
+  // the withdraw button. Empty for every other message.
+  string pmw_respondent_id = 17;
 }
 
 // Contact-message list request.
