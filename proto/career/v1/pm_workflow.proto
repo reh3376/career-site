@@ -63,6 +63,14 @@ service PmWorkflowService {
     option (career.v1.auth) = AUTH_LEVEL_ADMIN;
     option (career.v1.audit) = AUDIT_LEVEL_RECORDED;
   }
+  // Returns one dataset as rows of cells for the admin export builder,
+  // which picks the rows and columns a CSV carries. Reads the same views
+  // at the same scopes as ExportPmWorkflowDataset, with every cell
+  // formatted as the CSV would carry it.
+  rpc GetPmWorkflowDataset(GetPmWorkflowDatasetRequest) returns (GetPmWorkflowDatasetResponse) {
+    option (career.v1.auth) = AUTH_LEVEL_ADMIN;
+    option (career.v1.audit) = AUDIT_LEVEL_RECORDED;
+  }
   // Deletes a response and everything it holds because the respondent
   // asked, keeping only a tombstone (respondent id, when, who, why) so the
   // deletion itself is on record.
@@ -518,7 +526,8 @@ message SetPmWorkflowReviewResponse {
 
 // Asks for a dataset.
 message ExportPmWorkflowDatasetRequest {
-  // respondents, tasks, tools, time_split, open_answers (each CSV), or
+  // respondents, tasks, tools, time_split, open_answers, answers (each
+  // CSV; answers is every part of a response, one row per answer), or
   // all (one JSON document, one object per user_id).
   string dataset = 1 [(buf.validate.field).string = {
     in: [
@@ -527,6 +536,7 @@ message ExportPmWorkflowDatasetRequest {
       "tools",
       "time_split",
       "open_answers",
+      "answers",
       "all"
     ]
   }];
@@ -562,6 +572,56 @@ message ExportPmWorkflowDatasetResponse {
   int32 rows = 4;
   // Distinct respondents in the file.
   int32 respondents = 5;
+}
+
+// Asks for one dataset as rows, for the admin export builder.
+message GetPmWorkflowDatasetRequest {
+  // respondents, tasks, tools, time_split, open_answers, or answers
+  // (every part of a response, one row per answer).
+  string dataset = 1 [(buf.validate.field).string = {
+    in: [
+      "respondents",
+      "tasks",
+      "tools",
+      "time_split",
+      "open_answers",
+      "answers"
+    ]
+  }];
+  // curated (accepted only, the default), usable (everything not
+  // excluded), or everything (excluded included). Synthetic rows are
+  // never returned.
+  string scope = 2 [(buf.validate.field).string = {
+    in: [
+      "",
+      "curated",
+      "usable",
+      "everything"
+    ]
+  }];
+  // Limit to these respondents; empty for all of them.
+  repeated string respondent_ids = 3 [(buf.validate.field).repeated = {
+    max_items: 500
+    items: {
+      string: {max_len: 40}
+    }
+  }];
+}
+
+// One dataset as rows of cells.
+message GetPmWorkflowDatasetResponse {
+  // Column names, from the dataset's view, in order; user_id first.
+  repeated string columns = 1;
+  // The rows, each with one cell per column.
+  repeated PmwDatasetRow rows = 2;
+  // Distinct respondents in the rows.
+  int32 respondents = 3;
+}
+
+// One row of a dataset.
+message PmwDatasetRow {
+  // One cell per column, formatted as the CSV export writes it.
+  repeated string cells = 1;
 }
 
 // Asks to delete a response on the respondent's request.

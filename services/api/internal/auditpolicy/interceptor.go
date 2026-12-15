@@ -231,6 +231,7 @@ var extras = map[string][]string{
 	// The PM workflow curation verdict is the action (docs/fsd-pm-workflow.md).
 	"/career.v1.PmWorkflowService/SetPmWorkflowReview":     {"status", "reason"},
 	"/career.v1.PmWorkflowService/ExportPmWorkflowDataset": {"dataset", "scope"},
+	"/career.v1.PmWorkflowService/GetPmWorkflowDataset":    {"dataset", "scope"},
 	// The reason for an edit is the point of recording one (FR-HF-03).
 	"/career.v1.HiringService/UpdateRequirement": {"edit_reason"},
 }

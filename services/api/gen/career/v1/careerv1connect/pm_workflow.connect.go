@@ -68,6 +68,9 @@ const (
 	// PmWorkflowServiceExportPmWorkflowDatasetProcedure is the fully-qualified name of the
 	// PmWorkflowService's ExportPmWorkflowDataset RPC.
 	PmWorkflowServiceExportPmWorkflowDatasetProcedure = "/career.v1.PmWorkflowService/ExportPmWorkflowDataset"
+	// PmWorkflowServiceGetPmWorkflowDatasetProcedure is the fully-qualified name of the
+	// PmWorkflowService's GetPmWorkflowDataset RPC.
+	PmWorkflowServiceGetPmWorkflowDatasetProcedure = "/career.v1.PmWorkflowService/GetPmWorkflowDataset"
 	// PmWorkflowServiceWithdrawPmWorkflowResponseProcedure is the fully-qualified name of the
 	// PmWorkflowService's WithdrawPmWorkflowResponse RPC.
 	PmWorkflowServiceWithdrawPmWorkflowResponseProcedure = "/career.v1.PmWorkflowService/WithdrawPmWorkflowResponse"
@@ -96,6 +99,11 @@ type PmWorkflowServiceClient interface {
 	// user_id (the respondent id), limited to a curation scope and
 	// optionally to a list of respondents. Contacts and curator notes are never exported.
 	ExportPmWorkflowDataset(context.Context, *connect.Request[v1.ExportPmWorkflowDatasetRequest]) (*connect.Response[v1.ExportPmWorkflowDatasetResponse], error)
+	// Returns one dataset as rows of cells for the admin export builder,
+	// which picks the rows and columns a CSV carries. Reads the same views
+	// at the same scopes as ExportPmWorkflowDataset, with every cell
+	// formatted as the CSV would carry it.
+	GetPmWorkflowDataset(context.Context, *connect.Request[v1.GetPmWorkflowDatasetRequest]) (*connect.Response[v1.GetPmWorkflowDatasetResponse], error)
 	// Deletes a response and everything it holds because the respondent
 	// asked, keeping only a tombstone (respondent id, when, who, why) so the
 	// deletion itself is on record.
@@ -149,6 +157,12 @@ func NewPmWorkflowServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(pmWorkflowServiceMethods.ByName("ExportPmWorkflowDataset")),
 			connect.WithClientOptions(opts...),
 		),
+		getPmWorkflowDataset: connect.NewClient[v1.GetPmWorkflowDatasetRequest, v1.GetPmWorkflowDatasetResponse](
+			httpClient,
+			baseURL+PmWorkflowServiceGetPmWorkflowDatasetProcedure,
+			connect.WithSchema(pmWorkflowServiceMethods.ByName("GetPmWorkflowDataset")),
+			connect.WithClientOptions(opts...),
+		),
 		withdrawPmWorkflowResponse: connect.NewClient[v1.WithdrawPmWorkflowResponseRequest, v1.WithdrawPmWorkflowResponseResponse](
 			httpClient,
 			baseURL+PmWorkflowServiceWithdrawPmWorkflowResponseProcedure,
@@ -166,6 +180,7 @@ type pmWorkflowServiceClient struct {
 	getPmWorkflowResponse      *connect.Client[v1.GetPmWorkflowResponseRequest, v1.GetPmWorkflowResponseResponse]
 	setPmWorkflowReview        *connect.Client[v1.SetPmWorkflowReviewRequest, v1.SetPmWorkflowReviewResponse]
 	exportPmWorkflowDataset    *connect.Client[v1.ExportPmWorkflowDatasetRequest, v1.ExportPmWorkflowDatasetResponse]
+	getPmWorkflowDataset       *connect.Client[v1.GetPmWorkflowDatasetRequest, v1.GetPmWorkflowDatasetResponse]
 	withdrawPmWorkflowResponse *connect.Client[v1.WithdrawPmWorkflowResponseRequest, v1.WithdrawPmWorkflowResponseResponse]
 }
 
@@ -199,6 +214,11 @@ func (c *pmWorkflowServiceClient) ExportPmWorkflowDataset(ctx context.Context, r
 	return c.exportPmWorkflowDataset.CallUnary(ctx, req)
 }
 
+// GetPmWorkflowDataset calls career.v1.PmWorkflowService.GetPmWorkflowDataset.
+func (c *pmWorkflowServiceClient) GetPmWorkflowDataset(ctx context.Context, req *connect.Request[v1.GetPmWorkflowDatasetRequest]) (*connect.Response[v1.GetPmWorkflowDatasetResponse], error) {
+	return c.getPmWorkflowDataset.CallUnary(ctx, req)
+}
+
 // WithdrawPmWorkflowResponse calls career.v1.PmWorkflowService.WithdrawPmWorkflowResponse.
 func (c *pmWorkflowServiceClient) WithdrawPmWorkflowResponse(ctx context.Context, req *connect.Request[v1.WithdrawPmWorkflowResponseRequest]) (*connect.Response[v1.WithdrawPmWorkflowResponseResponse], error) {
 	return c.withdrawPmWorkflowResponse.CallUnary(ctx, req)
@@ -227,6 +247,11 @@ type PmWorkflowServiceHandler interface {
 	// user_id (the respondent id), limited to a curation scope and
 	// optionally to a list of respondents. Contacts and curator notes are never exported.
 	ExportPmWorkflowDataset(context.Context, *connect.Request[v1.ExportPmWorkflowDatasetRequest]) (*connect.Response[v1.ExportPmWorkflowDatasetResponse], error)
+	// Returns one dataset as rows of cells for the admin export builder,
+	// which picks the rows and columns a CSV carries. Reads the same views
+	// at the same scopes as ExportPmWorkflowDataset, with every cell
+	// formatted as the CSV would carry it.
+	GetPmWorkflowDataset(context.Context, *connect.Request[v1.GetPmWorkflowDatasetRequest]) (*connect.Response[v1.GetPmWorkflowDatasetResponse], error)
 	// Deletes a response and everything it holds because the respondent
 	// asked, keeping only a tombstone (respondent id, when, who, why) so the
 	// deletion itself is on record.
@@ -276,6 +301,12 @@ func NewPmWorkflowServiceHandler(svc PmWorkflowServiceHandler, opts ...connect.H
 		connect.WithSchema(pmWorkflowServiceMethods.ByName("ExportPmWorkflowDataset")),
 		connect.WithHandlerOptions(opts...),
 	)
+	pmWorkflowServiceGetPmWorkflowDatasetHandler := connect.NewUnaryHandler(
+		PmWorkflowServiceGetPmWorkflowDatasetProcedure,
+		svc.GetPmWorkflowDataset,
+		connect.WithSchema(pmWorkflowServiceMethods.ByName("GetPmWorkflowDataset")),
+		connect.WithHandlerOptions(opts...),
+	)
 	pmWorkflowServiceWithdrawPmWorkflowResponseHandler := connect.NewUnaryHandler(
 		PmWorkflowServiceWithdrawPmWorkflowResponseProcedure,
 		svc.WithdrawPmWorkflowResponse,
@@ -296,6 +327,8 @@ func NewPmWorkflowServiceHandler(svc PmWorkflowServiceHandler, opts ...connect.H
 			pmWorkflowServiceSetPmWorkflowReviewHandler.ServeHTTP(w, r)
 		case PmWorkflowServiceExportPmWorkflowDatasetProcedure:
 			pmWorkflowServiceExportPmWorkflowDatasetHandler.ServeHTTP(w, r)
+		case PmWorkflowServiceGetPmWorkflowDatasetProcedure:
+			pmWorkflowServiceGetPmWorkflowDatasetHandler.ServeHTTP(w, r)
 		case PmWorkflowServiceWithdrawPmWorkflowResponseProcedure:
 			pmWorkflowServiceWithdrawPmWorkflowResponseHandler.ServeHTTP(w, r)
 		default:
@@ -329,6 +362,10 @@ func (UnimplementedPmWorkflowServiceHandler) SetPmWorkflowReview(context.Context
 
 func (UnimplementedPmWorkflowServiceHandler) ExportPmWorkflowDataset(context.Context, *connect.Request[v1.ExportPmWorkflowDatasetRequest]) (*connect.Response[v1.ExportPmWorkflowDatasetResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("career.v1.PmWorkflowService.ExportPmWorkflowDataset is not implemented"))
+}
+
+func (UnimplementedPmWorkflowServiceHandler) GetPmWorkflowDataset(context.Context, *connect.Request[v1.GetPmWorkflowDatasetRequest]) (*connect.Response[v1.GetPmWorkflowDatasetResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("career.v1.PmWorkflowService.GetPmWorkflowDataset is not implemented"))
 }
 
 func (UnimplementedPmWorkflowServiceHandler) WithdrawPmWorkflowResponse(context.Context, *connect.Request[v1.WithdrawPmWorkflowResponseRequest]) (*connect.Response[v1.WithdrawPmWorkflowResponseResponse], error) {

@@ -381,6 +381,35 @@ func (h *PmWorkflow) ExportPmWorkflowDataset(
 	}), nil
 }
 
+// GetPmWorkflowDataset returns one dataset as rows of cells, for the
+// admin export builder, which lets the owner pick the rows and columns
+// a file carries. Same views, scopes and cell format as the export, so
+// what the builder writes is a projection of what the export would.
+func (h *PmWorkflow) GetPmWorkflowDataset(
+	ctx context.Context, req *connect.Request[v1.GetPmWorkflowDatasetRequest],
+) (*connect.Response[v1.GetPmWorkflowDatasetResponse], error) {
+	var ids []string
+	for _, id := range req.Msg.GetRespondentIds() {
+		if id = strings.TrimSpace(id); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	t, err := h.users.PMWTable(ctx, req.Msg.GetDataset(), req.Msg.GetScope(), ids)
+	if errors.Is(err, pmworkflow.ErrInvalid) {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	if err != nil {
+		h.log.Error("pm workflow: dataset", slog.String("error", err.Error()))
+		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("reading the dataset failed"))
+	}
+	out := &v1.GetPmWorkflowDatasetResponse{Columns: t.Columns, Respondents: int32(t.Respondents)}
+	out.Rows = make([]*v1.PmwDatasetRow, 0, len(t.Rows))
+	for _, row := range t.Rows {
+		out.Rows = append(out.Rows, &v1.PmwDatasetRow{Cells: row})
+	}
+	return connect.NewResponse(out), nil
+}
+
 // WithdrawPmWorkflowResponse deletes a response on its respondent's request.
 func (h *PmWorkflow) WithdrawPmWorkflowResponse(
 	ctx context.Context, req *connect.Request[v1.WithdrawPmWorkflowResponseRequest],

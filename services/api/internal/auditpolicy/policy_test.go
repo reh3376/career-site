@@ -131,6 +131,7 @@ var noTarget = map[string]bool{
 	"/career.v1.AdminService/ExportDecisionTestData":  true,
 	// Exports a dataset, optionally of many respondents; no one target.
 	"/career.v1.PmWorkflowService/ExportPmWorkflowDataset": true,
+	"/career.v1.PmWorkflowService/GetPmWorkflowDataset":    true,
 	"/career.v1.AdminService/UpsertAccessGrant":            true,
 	"/career.v1.AdminService/UpsertSavedQuery":             true,
 	"/career.v1.AdminService/UpsertGoldenPosting":          true,

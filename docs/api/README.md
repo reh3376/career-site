@@ -131,7 +131,7 @@ curl -sS -X POST https://<host>/api/career.v1.SystemService/GetVersion \
 | [`DecisionTestService`](#decisiontestservice) | Runs one sitting of the decision test. | 5 |
 | [`HiringService`](#hiringservice) | Requirements as editable, versioned rows, the match record a run produced, the override of a judgment, the follow-up questions to the candidate, and the settings the framework reads. | 14 |
 | [`PilotService`](#pilotservice) | The pilot: one sitting per participant per instrument version. | 15 |
-| [`PmWorkflowService`](#pmworkflowservice) | Collects, curates and exports PM workflow review responses. | 7 |
+| [`PmWorkflowService`](#pmworkflowservice) | Collects, curates and exports PM workflow review responses. | 8 |
 | [`SidecarService`](#sidecarservice) | Embedding, reranking, classification, and batch jobs. _(internal)_ | 9 |
 
 ## AuthService
@@ -6599,6 +6599,7 @@ Collects, curates and exports PM workflow review responses.
 | [`GetPmWorkflowResponse`](#pmworkflowservice-getpmworkflowresponse) | `/api/career.v1.PmWorkflowService/GetPmWorkflowResponse` | Admin | default | `GetPmWorkflowResponseRequest` → `GetPmWorkflowResponseResponse` | One response in full, with its review history and the follow-up contact if one was given. |
 | [`SetPmWorkflowReview`](#pmworkflowservice-setpmworkflowreview) | `/api/career.v1.PmWorkflowService/SetPmWorkflowReview` | Admin | default | `SetPmWorkflowReviewRequest` → `SetPmWorkflowReviewResponse` | Records the owner's curation judgement on one response. |
 | [`ExportPmWorkflowDataset`](#pmworkflowservice-exportpmworkflowdataset) | `/api/career.v1.PmWorkflowService/ExportPmWorkflowDataset` | Admin | default | `ExportPmWorkflowDatasetRequest` → `ExportPmWorkflowDatasetResponse` | Exports one dataset (CSV) or every dataset (JSON), keyed by user_id (the respondent id), limited to a curation scope and optionally to a list of respondents. |
+| [`GetPmWorkflowDataset`](#pmworkflowservice-getpmworkflowdataset) | `/api/career.v1.PmWorkflowService/GetPmWorkflowDataset` | Admin | default | `GetPmWorkflowDatasetRequest` → `GetPmWorkflowDatasetResponse` | Returns one dataset as rows of cells for the admin export builder, which picks the rows and columns a CSV carries. |
 | [`WithdrawPmWorkflowResponse`](#pmworkflowservice-withdrawpmworkflowresponse) | `/api/career.v1.PmWorkflowService/WithdrawPmWorkflowResponse` | Admin | default | `WithdrawPmWorkflowResponseRequest` → `WithdrawPmWorkflowResponseResponse` | Deletes a response and everything it holds because the respondent asked, keeping only a tombstone (respondent id, when, who, why) so the deletion itself is on record. |
 
 ### PmWorkflowService.GetPmWorkflowForm
@@ -6873,7 +6874,7 @@ optionally to a list of respondents. Contacts and curator notes are never export
 
 | Field (JSON) | Type | JSON encoding | Rules | Description |
 |---|---|---|---|---|
-| `dataset` | `string` | string | `string: in: "respondents" in: "tasks" in: "tools" in: "time_split" in: "open_answers" in: "all"` | respondents, tasks, tools, time_split, open_answers (each CSV), or all (one JSON document, one object per user_id). |
+| `dataset` | `string` | string | `string: in: "respondents" in: "tasks" in: "tools" in: "time_split" in: "open_answers" in: "answers" in: "all"` | respondents, tasks, tools, time_split, open_answers, answers (each CSV; answers is every part of a response, one row per answer), or all (one JSON document, one object per user_id). |
 | `scope` | `string` | string | `string: in: "" in: "curated" in: "usable" in: "everything"` | curated (accepted only, the default), usable (everything not excluded), or everything (excluded included). Synthetic rows are never exported. |
 | `respondentIds` | `string`[] | array of string | `repeated: max_items: 500 items: string: max_len: 40` | Limit to these respondents; empty for all of them. |
 
@@ -6886,6 +6887,45 @@ optionally to a list of respondents. Contacts and curator notes are never export
 | `content` | `string` | string |  | The file's content. |
 | `rows` | `int32` | number |  | Data rows written (CSV) or respondents (JSON). |
 | `respondents` | `int32` | number |  | Distinct respondents in the file. |
+
+<details><summary>Example request body</summary>
+
+```json
+{
+  "dataset": "string",
+  "scope": "string",
+  "respondentIds": [
+    "string"
+  ]
+}
+```
+
+</details>
+
+### PmWorkflowService.GetPmWorkflowDataset
+
+`POST /api/career.v1.PmWorkflowService/GetPmWorkflowDataset` · **Auth:** Admin · **Rate limit:** default/min
+
+Returns one dataset as rows of cells for the admin export builder,
+which picks the rows and columns a CSV carries. Reads the same views
+at the same scopes as ExportPmWorkflowDataset, with every cell
+formatted as the CSV would carry it.
+
+**Request** — [`GetPmWorkflowDatasetRequest`](#getpmworkflowdatasetrequest)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `dataset` | `string` | string | `string: in: "respondents" in: "tasks" in: "tools" in: "time_split" in: "open_answers" in: "answers"` | respondents, tasks, tools, time_split, open_answers, or answers (every part of a response, one row per answer). |
+| `scope` | `string` | string | `string: in: "" in: "curated" in: "usable" in: "everything"` | curated (accepted only, the default), usable (everything not excluded), or everything (excluded included). Synthetic rows are never returned. |
+| `respondentIds` | `string`[] | array of string | `repeated: max_items: 500 items: string: max_len: 40` | Limit to these respondents; empty for all of them. |
+
+**Response** — [`GetPmWorkflowDatasetResponse`](#getpmworkflowdatasetresponse)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `columns` | `string`[] | array of string |  | Column names, from the dataset's view, in order; user_id first. |
+| `rows` | [`PmwDatasetRow`](#pmwdatasetrow)[] | array of object |  | The rows, each with one cell per column. |
+| `respondents` | `int32` | number |  | Distinct respondents in the rows. |
 
 <details><summary>Example request body</summary>
 
@@ -13286,7 +13326,7 @@ Asks for a dataset.
 
 | Field (JSON) | Type | JSON encoding | Rules | Description |
 |---|---|---|---|---|
-| `dataset` | `string` | string | `string: in: "respondents" in: "tasks" in: "tools" in: "time_split" in: "open_answers" in: "all"` | respondents, tasks, tools, time_split, open_answers (each CSV), or all (one JSON document, one object per user_id). |
+| `dataset` | `string` | string | `string: in: "respondents" in: "tasks" in: "tools" in: "time_split" in: "open_answers" in: "answers" in: "all"` | respondents, tasks, tools, time_split, open_answers, answers (each CSV; answers is every part of a response, one row per answer), or all (one JSON document, one object per user_id). |
 | `scope` | `string` | string | `string: in: "" in: "curated" in: "usable" in: "everything"` | curated (accepted only, the default), usable (everything not excluded), or everything (excluded included). Synthetic rows are never exported. |
 | `respondentIds` | `string`[] | array of string | `repeated: max_items: 500 items: string: max_len: 40` | Limit to these respondents; empty for all of them. |
 
@@ -13301,6 +13341,34 @@ A rendered dataset.
 | `content` | `string` | string |  | The file's content. |
 | `rows` | `int32` | number |  | Data rows written (CSV) or respondents (JSON). |
 | `respondents` | `int32` | number |  | Distinct respondents in the file. |
+
+### GetPmWorkflowDatasetRequest
+
+Asks for one dataset as rows, for the admin export builder.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `dataset` | `string` | string | `string: in: "respondents" in: "tasks" in: "tools" in: "time_split" in: "open_answers" in: "answers"` | respondents, tasks, tools, time_split, open_answers, or answers (every part of a response, one row per answer). |
+| `scope` | `string` | string | `string: in: "" in: "curated" in: "usable" in: "everything"` | curated (accepted only, the default), usable (everything not excluded), or everything (excluded included). Synthetic rows are never returned. |
+| `respondentIds` | `string`[] | array of string | `repeated: max_items: 500 items: string: max_len: 40` | Limit to these respondents; empty for all of them. |
+
+### GetPmWorkflowDatasetResponse
+
+One dataset as rows of cells.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `columns` | `string`[] | array of string |  | Column names, from the dataset's view, in order; user_id first. |
+| `rows` | [`PmwDatasetRow`](#pmwdatasetrow)[] | array of object |  | The rows, each with one cell per column. |
+| `respondents` | `int32` | number |  | Distinct respondents in the rows. |
+
+### PmwDatasetRow
+
+One row of a dataset.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `cells` | `string`[] | array of string |  | One cell per column, formatted as the CSV export writes it. |
 
 ### WithdrawPmWorkflowResponseRequest
 

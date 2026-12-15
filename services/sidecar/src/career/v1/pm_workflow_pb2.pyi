@@ -395,6 +395,32 @@ class ExportPmWorkflowDatasetResponse(_message.Message):
     respondents: int
     def __init__(self, filename: _Optional[str] = ..., content_type: _Optional[str] = ..., content: _Optional[str] = ..., rows: _Optional[int] = ..., respondents: _Optional[int] = ...) -> None: ...
 
+class GetPmWorkflowDatasetRequest(_message.Message):
+    __slots__ = ("dataset", "scope", "respondent_ids")
+    DATASET_FIELD_NUMBER: _ClassVar[int]
+    SCOPE_FIELD_NUMBER: _ClassVar[int]
+    RESPONDENT_IDS_FIELD_NUMBER: _ClassVar[int]
+    dataset: str
+    scope: str
+    respondent_ids: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, dataset: _Optional[str] = ..., scope: _Optional[str] = ..., respondent_ids: _Optional[_Iterable[str]] = ...) -> None: ...
+
+class GetPmWorkflowDatasetResponse(_message.Message):
+    __slots__ = ("columns", "rows", "respondents")
+    COLUMNS_FIELD_NUMBER: _ClassVar[int]
+    ROWS_FIELD_NUMBER: _ClassVar[int]
+    RESPONDENTS_FIELD_NUMBER: _ClassVar[int]
+    columns: _containers.RepeatedScalarFieldContainer[str]
+    rows: _containers.RepeatedCompositeFieldContainer[PmwDatasetRow]
+    respondents: int
+    def __init__(self, columns: _Optional[_Iterable[str]] = ..., rows: _Optional[_Iterable[_Union[PmwDatasetRow, _Mapping]]] = ..., respondents: _Optional[int] = ...) -> None: ...
+
+class PmwDatasetRow(_message.Message):
+    __slots__ = ("cells",)
+    CELLS_FIELD_NUMBER: _ClassVar[int]
+    cells: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, cells: _Optional[_Iterable[str]] = ...) -> None: ...
+
 class WithdrawPmWorkflowResponseRequest(_message.Message):
     __slots__ = ("respondent_id", "note")
     RESPONDENT_ID_FIELD_NUMBER: _ClassVar[int]

@@ -2,6 +2,7 @@ package users
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -104,6 +105,57 @@ func TestPMWorkflowLifecycleAgainstPostgres(t *testing.T) {
 	}
 	if tasks, _ := docs[0]["tasks"].([]any); len(tasks) != 2 {
 		t.Fatalf("nested tasks: %v", docs[0]["tasks"])
+	}
+
+	// Every answer in one table, in the form's order: the profile, then
+	// tasks, tools, time split and open questions, each respondent whole
+	// before the next. This is the single-respondent CSV's source.
+	tab, err := r.PMWTable(ctx, "answers", "everything", []string{a, b})
+	if err != nil {
+		t.Fatal(err)
+	}
+	col := map[string]int{}
+	for i, c := range tab.Columns {
+		col[c] = i
+	}
+	for _, c := range []string{"user_id", "part", "part_order", "item_id", "item_text", "kcr", "tools", "percent", "answer", "curated"} {
+		if _, ok := col[c]; !ok {
+			t.Fatalf("answers view has no %s column: %v", c, tab.Columns)
+		}
+	}
+	if tab.Columns[0] != "user_id" || tab.Respondents != 2 || len(tab.Rows) != 16 {
+		t.Fatalf("answers table: %d respondents, %d rows, columns %v", tab.Respondents, len(tab.Rows), tab.Columns)
+	}
+	var parts []string
+	for _, row := range tab.Rows {
+		if row[0] == a {
+			parts = append(parts, row[col["part"]])
+		}
+		for _, cell := range row {
+			if strings.Contains(cell, "example.test") || cell == "same as a" {
+				t.Fatalf("a contact or curator note reached the answers table: %v", row)
+			}
+		}
+	}
+	want := "profile,profile,task,task,tool,time_split,time_split,open_question"
+	if got := strings.Join(parts, ","); got != want {
+		t.Fatalf("answers out of the form's order:\n got %s\nwant %s", got, want)
+	}
+	var sawDefused, sawSplit bool
+	for _, row := range tab.Rows {
+		sawDefused = sawDefused || (row[col["part"]] == "task" && row[col["tools"]] == "'=SUM(A1)")
+		sawSplit = sawSplit || (row[col["item_id"]] == "S1" && row[col["percent"]] == "35" && row[col["kcr"]] == "")
+	}
+	if !sawDefused || !sawSplit {
+		t.Fatalf("answers cells: defused formula %v, time split %v", sawDefused, sawSplit)
+	}
+	// The CSV export of the same dataset agrees with the table, scope
+	// included: only the accepted respondent is curated.
+	if d, err := r.PMWExport(ctx, "answers", "curated", []string{a, b}); err != nil || d.Respondents != 1 || d.Rows != 8 {
+		t.Fatalf("curated answers export: %d respondents, %d rows, err %v", d.Respondents, d.Rows, err)
+	}
+	if _, err := r.PMWTable(ctx, "contacts", "everything", nil); !errors.Is(err, pmworkflow.ErrInvalid) {
+		t.Fatalf("an unknown dataset was read: %v", err)
 	}
 
 	det, err := r.PMWGet(ctx, a)

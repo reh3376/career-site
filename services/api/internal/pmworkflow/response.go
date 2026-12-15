@@ -398,13 +398,15 @@ func CheckReview(status, reason string) error {
 	return nil
 }
 
-// Datasets are the exportable views, by request name.
+// Datasets are the exportable views, by request name. answers is every
+// part of a response in one table, one row per answer.
 var Datasets = map[string]string{
 	"respondents":  "v_pmw_respondents",
 	"tasks":        "v_pmw_tasks",
 	"tools":        "v_pmw_tools",
 	"time_split":   "v_pmw_time_split",
 	"open_answers": "v_pmw_open_answers",
+	"answers":      "v_pmw_answers",
 }
 
 // ScopeFilter turns an export scope into the view's own column, so the

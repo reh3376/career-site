@@ -421,6 +421,42 @@ func (r *Repo) PMWExport(ctx context.Context, dataset, scope string, userIDs []s
 		return out, nil
 	}
 
+	t, err := r.PMWTable(ctx, dataset, scope, userIDs)
+	if err != nil {
+		return out, err
+	}
+	var b strings.Builder
+	w := csv.NewWriter(&b)
+	if err := w.Write(t.Columns); err != nil {
+		return out, fmt.Errorf("pm workflow: export header: %w", err)
+	}
+	if err := w.WriteAll(t.Rows); err != nil {
+		return out, fmt.Errorf("pm workflow: export write: %w", err)
+	}
+	out.Content, out.Rows, out.Respondents = b.String(), len(t.Rows), t.Respondents
+	out.ContentType = "text/csv"
+	out.Filename = fmt.Sprintf("pm-workflow-%s-%s-%s.csv", dataset, scope, stamp)
+	return out, nil
+}
+
+// PMWTable is a dataset as rows of cells: the admin export builder's
+// source, and PMWExport's. Every cell is already in the form a CSV
+// carries it (pmwCell), so a file the builder writes from any subset of
+// these rows and columns says exactly what the full export would.
+type PMWTable struct {
+	Columns     []string
+	Rows        [][]string
+	Respondents int
+}
+
+// PMWTable reads one dataset view at a scope, optionally limited to
+// some respondents. Synthetic rows never leave, whatever the scope.
+func (r *Repo) PMWTable(ctx context.Context, dataset, scope string, userIDs []string) (PMWTable, error) {
+	var out PMWTable
+	filter, err := pmworkflow.ScopeFilter(scope)
+	if err != nil {
+		return out, err
+	}
 	view, ok := pmworkflow.Datasets[dataset]
 	if !ok {
 		return out, fmt.Errorf("%w: unknown dataset %q", pmworkflow.ErrInvalid, dataset)
@@ -429,29 +465,18 @@ func (r *Repo) PMWExport(ctx context.Context, dataset, scope string, userIDs []s
 	if err != nil {
 		return out, err
 	}
-	var b strings.Builder
-	w := csv.NewWriter(&b)
-	if err := w.Write(header); err != nil {
-		return out, fmt.Errorf("pm workflow: export header: %w", err)
-	}
 	ids := map[string]struct{}{}
+	out.Columns = header
+	out.Rows = make([][]string, 0, len(rows))
 	for _, row := range rows {
 		rec := make([]string, len(row))
 		for i, v := range row {
 			rec[i] = pmwCell(v)
 		}
 		ids[rec[0]] = struct{}{}
-		if err := w.Write(rec); err != nil {
-			return out, fmt.Errorf("pm workflow: export write: %w", err)
-		}
+		out.Rows = append(out.Rows, rec)
 	}
-	w.Flush()
-	if err := w.Error(); err != nil {
-		return out, fmt.Errorf("pm workflow: export flush: %w", err)
-	}
-	out.Content, out.Rows, out.Respondents = b.String(), len(rows), len(ids)
-	out.ContentType = "text/csv"
-	out.Filename = fmt.Sprintf("pm-workflow-%s-%s-%s.csv", dataset, scope, stamp)
+	out.Respondents = len(ids)
 	return out, nil
 }
 
@@ -464,9 +489,15 @@ func (r *Repo) pmwSelect(ctx context.Context, view, filter string, userIDs []str
 		q += " AND user_id = ANY($1)"
 		args = append(args, userIDs)
 	}
-	order := "user_id"
-	if view != "v_pmw_respondents" {
-		order = "user_id, position"
+	// Within a respondent, rows keep the form's order. The answers view
+	// restarts position in each part of the form, so it sorts by part
+	// first.
+	order := "user_id, position"
+	switch view {
+	case "v_pmw_respondents":
+		order = "user_id"
+	case "v_pmw_answers":
+		order = "user_id, part_order, position"
 	}
 	rows, err := r.pool.Query(ctx, q+" ORDER BY submitted_at, "+order, args...)
 	if err != nil {
