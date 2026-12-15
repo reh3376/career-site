@@ -96,7 +96,12 @@ export function Turnstile({
       widgetId.current = api.render(boxRef.current, {
         sitekey: siteKey,
         action,
-        theme: "auto",
+        // The page's own mode, not the device's. "auto" follows the
+        // device's dark setting, which the site never does (its look is
+        // the data-mode attribute: light unless the visitor chose the OT
+        // mode), so on a phone in dark mode the widget was a dark box on
+        // a light page.
+        theme: document.documentElement.dataset.mode === "ot" ? "dark" : "light",
         // A token expires after 300 seconds. Without this, someone who
         // fills a long form in another tab comes back to a dead widget
         // and a rejection they cannot explain.

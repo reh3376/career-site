@@ -12,7 +12,7 @@ import { SurveyLoader } from "./survey-loader";
 
 const TITLE = "How do project managers really spend their week?";
 const DESCRIPTION =
-  "A draft of a construction PM's day, week, month and year. Mark it up to match how you really work. About 20 to 40 minutes, anonymous.";
+  "A draft of a construction PM's day, week, month and year. Mark it up to match how you really work. About 30 to 45 minutes, anonymous.";
 
 // noindex comes from the section's layout. The card image is the
 // survey's own (opengraph-image.tsx beside this file), not the site's:
@@ -40,15 +40,22 @@ export default async function PmWorkflowPage() {
         How does a project manager&apos;s week really go?
       </h1>
       <div className="mt-8 space-y-5 text-base leading-relaxed text-ink-2">
+        {/* The owner's own words (his draft of 2026-12-15), edited for
+            spelling and grammar only: what this is, why he is asking,
+            and what the time buys. */}
         <p>
-          Below is a rough draft of a typical week for a construction project manager running two to four active projects,
-          with design-build commitments, meetings, new customers and bid packages on top. It is a starting point, not a
-          standard.
+          I have laid out a very general set of tasks a project manager may do over the course of a week or a month. It
+          is just a starting point, and by no means an exhaustive list. My intent is to better understand your workflows
+          so that I can build better tools for you.
         </p>
         <p>
-          Please mark it up so it matches how you really work: keep what is right, change what is close, remove what you
-          never do, and add what is missing. There are no right answers. Most people take 20 to 40 minutes, and you can skip
-          anything.
+          Please review it and mark it up so it matches how you really work: keep what is correct, change what is close,
+          remove what you never do, and add what is missing. There are no right or wrong answers here. The entire point
+          is to better understand your workflows.
+        </p>
+        <p>
+          I estimate it will take 30 to 45 minutes, and you can skip any portion. The better the data I can collect, the
+          better the solutions I will be able to start building for you.
         </p>
       </div>
       {form ? (

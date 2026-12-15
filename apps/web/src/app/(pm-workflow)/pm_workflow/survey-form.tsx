@@ -21,13 +21,14 @@ import {
   type TaskState,
   type ToolState,
 } from "./form-types";
-import { isTestRun } from "./test-run";
+import { draftKey, isTestRun } from "./test-run";
 
 // The PM workflow review (docs/fsd-pm-workflow.md).
 //
 // One long page, posted once at the end. The draft is kept in
-// localStorage as the respondent types, keyed by the form version, so a
-// phone that locks or a tab that closes does not cost them 30 minutes.
+// localStorage as the respondent types, keyed by the form version (and
+// apart for the test link, test-run.ts), so a phone that locks or a tab
+// that closes does not cost them 30 minutes.
 // Nothing reaches the server until they press submit.
 
 const LABEL = "font-mono text-[11px] tracking-[0.14em] text-ink-3 uppercase";
@@ -38,16 +39,12 @@ const KCR: { v: TaskState["kcr"]; label: string }[] = [
   { v: "remove", label: "Remove" },
 ];
 
-function draftKey(form: PmwForm) {
-  return `pmw-draft:${form.formVersion}`;
-}
-
 // The saved draft and when this respondent first opened the form, so
 // the time taken survives a reload. A private window throws on storage;
 // it then starts fresh.
-function readSaved(form: PmwForm): { draft: Draft; startedAt: number } {
+function readSaved(form: PmwForm, test: boolean): { draft: Draft; startedAt: number } {
   try {
-    const raw = localStorage.getItem(draftKey(form));
+    const raw = localStorage.getItem(draftKey(form.formVersion, test));
     const saved = raw ? (JSON.parse(raw) as { draft?: Draft; startedAt?: number }) : null;
     return { draft: { ...emptyDraft(), ...(saved?.draft ?? {}) }, startedAt: saved?.startedAt ?? Date.now() };
   } catch {
@@ -332,15 +329,21 @@ function Select({
   );
 }
 
-export function SurveyForm({ form, turnstileSiteKey }: { form: PmwForm; turnstileSiteKey: string }) {
+export function SurveyForm(props: { form: PmwForm; turnstileSiteKey: string }) {
+  const test = isTestRun(useSearchParams());
+  // Keyed on the lane: moving between the test link and the survey's
+  // own link remounts the form, so one lane's draft is never shown in,
+  // or saved under, the other's.
+  return <SurveyFormBody key={test ? "test" : "real"} {...props} test={test} />;
+}
+
+function SurveyFormBody({ form, turnstileSiteKey, test }: { form: PmwForm; turnstileSiteKey: string; test: boolean }) {
   const router = useRouter();
-  const params = useSearchParams();
-  const test = isTestRun(params);
 
   // Restored in the initializer rather than an effect. This component
   // renders on the client only (survey-loader.tsx), so localStorage
   // exists here and there is no server HTML to disagree with.
-  const [saved] = useState(() => readSaved(form));
+  const [saved] = useState(() => readSaved(form, test));
   const [draft, setDraft] = useState<Draft>(saved.draft);
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
@@ -350,12 +353,12 @@ export function SurveyForm({ form, turnstileSiteKey }: { form: PmwForm; turnstil
 
   useEffect(() => {
     try {
-      localStorage.setItem(draftKey(form), JSON.stringify({ draft, startedAt: saved.startedAt }));
+      localStorage.setItem(draftKey(form.formVersion, test), JSON.stringify({ draft, startedAt: saved.startedAt }));
     } catch {
       // A private window refuses storage. The form still works; the
       // draft just does not survive a reload.
     }
-  }, [draft, form, saved.startedAt]);
+  }, [draft, form, saved.startedAt, test]);
 
   // A link to one section (/pm_workflow#weekly) cannot scroll on a fresh
   // load by itself: the browser looks for the anchor while the page is
@@ -393,7 +396,7 @@ export function SurveyForm({ form, turnstileSiteKey }: { form: PmwForm; turnstil
       });
       const res = await pmWorkflowClient.submitPmWorkflow(req);
       try {
-        localStorage.removeItem(draftKey(form));
+        localStorage.removeItem(draftKey(form.formVersion, test));
       } catch {
         // Nothing to clean up in a private window.
       }
@@ -701,12 +704,17 @@ export function SurveyForm({ form, turnstileSiteKey }: { form: PmwForm; turnstil
         <p className="text-sm text-ink-3">
           {answered} task{answered === 1 ? "" : "s"} marked up. You can submit with as much or as little as you like.
         </p>
-        {/* Shown on the test link too, so a person testing meets the check a
-            respondent meets. An agent's run cannot pass it and sends no
-            token; the api lets that through capped instead (FR-PMW-14). */}
-        <div className="mt-4">
-          <Turnstile siteKey={turnstileSiteKey} action="pm-workflow" resetOn={attempt} onToken={setToken} />
-        </div>
+        {/* Not on the test link (owner's decision, 2026-12-15), so a test
+            run goes end to end for a person or an agent, which cannot
+            pass the check. The api lets a run without a token through
+            capped per address (FR-PMW-14). To test the check itself,
+            answer through the survey's own link and mark the response
+            as a test run in the console afterwards. */}
+        {test ? null : (
+          <div className="mt-4">
+            <Turnstile siteKey={turnstileSiteKey} action="pm-workflow" resetOn={attempt} onToken={setToken} />
+          </div>
+        )}
         {error ? <p className="mt-4 text-sm text-signal">{error}</p> : null}
         <button
           type="button"

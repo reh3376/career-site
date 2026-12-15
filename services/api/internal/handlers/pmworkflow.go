@@ -128,12 +128,13 @@ func (h *PmWorkflow) SubmitPmWorkflow(
 ) (*connect.Response[v1.SubmitPmWorkflowResponse], error) {
 	m := req.Msg
 
-	// A test run (FR-PMW-14) that carries a bot-check token comes from a
-	// person testing the page through the test link, and is verified
-	// like any response, so the test goes through the check a respondent
-	// meets. One without a token is an agent's, which cannot solve the
-	// check, so it is not challenged; without this cap nothing would stop
-	// a script from storing test rows as fast as it can post. They never
+	// The survey's test link shows no bot check and sends no token
+	// (FR-PMW-14, owner's decision of 2026-12-15: a test run goes end to
+	// end for a person or an agent, which cannot pass the check). So a
+	// test run without a token is not challenged, and without this cap
+	// nothing would stop a script from storing test rows as fast as it
+	// can post. One that does carry a token is verified like any
+	// response: the flag never excuses a failed check. Test rows never
 	// reach a real dataset, but they fill the database and every backup.
 	// Real respondents are challenged instead and never counted here, so
 	// an office answering from one shared address is never refused. The
