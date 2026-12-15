@@ -109,7 +109,7 @@ Never exported: `pmw_contacts`, `review_note`, the internal id. CSV cells that s
 - Honeypot field `website`; a filled honeypot or a submission under 30 seconds gets a fake success and stores nothing.
 - Bounds checked in Go (`pmworkflow.checkBounds`), because `buf.validate` is declared but not enforced at runtime (FSD D-17).
 - A submission whose `form_version` or `consent_version` is not current is refused, so answers never pool across wordings. The draft survives the reload.
-- `?synthetic=1` marks an agent's run: stored, flagged, excluded from every dataset, not challenged.
+- `?synthetic=1` marks an agent's run: stored, flagged, excluded from every dataset, not challenged. Because it is not challenged, it is capped at 20 an hour per address, in the api's memory, so the unchallenged path cannot fill the database; real respondents are never counted.
 
 ## Changing the instrument
 

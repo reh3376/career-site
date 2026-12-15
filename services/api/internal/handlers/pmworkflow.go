@@ -16,6 +16,7 @@ import (
 	"github.com/reh3376/career-site/services/api/gen/career/v1/careerv1connect"
 	"github.com/reh3376/career-site/services/api/internal/events"
 	"github.com/reh3376/career-site/services/api/internal/pmworkflow"
+	"github.com/reh3376/career-site/services/api/internal/ratelimit"
 	"github.com/reh3376/career-site/services/api/internal/turnstile"
 	"github.com/reh3376/career-site/services/api/internal/users"
 )
@@ -44,12 +45,16 @@ type PmWorkflow struct {
 	// collectContact turns the optional follow-up email box on
 	// (production default since the owner's decision of 2026-12-15).
 	collectContact bool
+	// synthetic caps unchallenged synthetic runs per address; see
+	// SubmitPmWorkflow.
+	synthetic *ratelimit.Limiter
 }
 
 // NewPmWorkflow wires the handler with the current instrument.
 func NewPmWorkflow(log *slog.Logger, repo *users.Repo) *PmWorkflow {
 	in := pmworkflow.Current
-	return &PmWorkflow{log: log, users: repo, turnstile: turnstile.Noop{}, instrument: &in}
+	return &PmWorkflow{log: log, users: repo, turnstile: turnstile.Noop{}, instrument: &in,
+		synthetic: ratelimit.New(pmwSyntheticPerHour, pmwSyntheticPerHour/3600.0)}
 }
 
 // SetTurnstile replaces the bot-challenge verifier.
@@ -69,6 +74,11 @@ func (h *PmWorkflow) SetCollectContact(v bool) { h.collectContact = v }
 // minSeconds is the fastest a person can plausibly finish. The form is
 // long; a submission faster than this is a script.
 const pmwMinSeconds = 30
+
+// pmwSyntheticPerHour is how many synthetic runs one address may store
+// in an hour, as a burst that refills at the same rate. An agent's test
+// pass stores a handful.
+const pmwSyntheticPerHour = 20
 
 // GetPmWorkflowForm serves the instrument.
 func (h *PmWorkflow) GetPmWorkflowForm(
@@ -118,7 +128,19 @@ func (h *PmWorkflow) SubmitPmWorkflow(
 ) (*connect.Response[v1.SubmitPmWorkflowResponse], error) {
 	m := req.Msg
 
-	if !m.GetSynthetic() {
+	// A synthetic run is not challenged (an agent cannot solve the bot
+	// check), so without this nothing stops a script from storing
+	// synthetic rows as fast as it can post. They never reach a dataset,
+	// but they fill the database and every backup. Real respondents are
+	// challenged instead and never counted here, so an office answering
+	// from one shared address is never refused. The address is a key in
+	// this process's memory only; it is stored with nothing.
+	if m.GetSynthetic() {
+		if ok, retry := h.synthetic.Allow("pmw-synthetic:" + ClientIP(req)); !ok {
+			return nil, connect.NewError(connect.CodeResourceExhausted,
+				fmt.Errorf("too many synthetic runs from this address; try again in %s", retry.Round(time.Second)))
+		}
+	} else {
 		if verdict, err := (turnstile.FailOpen{Inner: h.turnstile}).
 			Verify(ctx, m.GetTurnstileToken(), ClientIP(req)); err != nil {
 			h.log.Error("turnstile unreachable; admitting pm workflow response unverified",
