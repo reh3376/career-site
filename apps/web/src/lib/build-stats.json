@@ -9,15 +9,15 @@
     "botNames": [
       "dependabot[bot]"
     ],
-    "byAssistant": 584,
+    "byAssistant": 587,
     "byBot": 28,
     "byOwner": 47,
-    "commits": 1082,
+    "commits": 1085,
     "days": 89,
     "firstCommit": "2026-09-18",
     "lastCommit": "2026-12-15",
     "merges": 423,
-    "nonMerge": 659,
+    "nonMerge": 662,
     "ownerNames": [
       "Roger Edward Henley II",
       "Roger Henley"
@@ -25,27 +25,27 @@
   },
   "lines": {
     "code": {
-      "files": 602,
+      "files": 631,
       "languages": [
         {
-          "files": 183,
+          "files": 187,
           "language": "Go",
-          "lines": 52458
+          "lines": 54211
         },
         {
-          "files": 167,
+          "files": 184,
           "language": "TSX",
-          "lines": 32114
+          "lines": 34236
         },
         {
-          "files": 82,
+          "files": 83,
           "language": "SQL",
-          "lines": 9743
+          "lines": 10121
         },
         {
-          "files": 80,
+          "files": 87,
           "language": "TypeScript",
-          "lines": 8213
+          "lines": 8674
         },
         {
           "files": 33,
@@ -68,7 +68,7 @@
           "lines": 268
         }
       ],
-      "lines": 114786
+      "lines": 119500
     },
     "config": {
       "files": 35,
@@ -76,50 +76,50 @@
         {
           "files": 18,
           "language": "JSON",
-          "lines": 4815
+          "lines": 4943
         },
         {
           "files": 17,
           "language": "YAML",
-          "lines": 2104
+          "lines": 2107
         }
       ],
-      "lines": 6919
+      "lines": 7050
     },
     "contract": {
-      "files": 19,
+      "files": 20,
       "languages": [
         {
-          "files": 19,
+          "files": 20,
           "language": "Protobuf",
-          "lines": 9964
+          "lines": 10606
         }
       ],
-      "lines": 9964
+      "lines": 10606
     },
     "documentation": {
-      "files": 149,
+      "files": 150,
       "languages": [
         {
-          "files": 149,
+          "files": 150,
           "language": "Markdown",
-          "lines": 41018
+          "lines": 41945
         }
       ],
-      "lines": 41018
+      "lines": 41945
     },
     "generated": {
-      "files": 78,
+      "files": 82,
       "languages": [
         {
-          "files": 36,
+          "files": 38,
           "language": "Go",
-          "lines": 56419
+          "lines": 59759
         },
         {
-          "files": 19,
+          "files": 20,
           "language": "TypeScript",
-          "lines": 31385
+          "lines": 33026
         },
         {
           "files": 1,
@@ -127,9 +127,9 @@
           "lines": 5799
         },
         {
-          "files": 21,
+          "files": 22,
           "language": "Python",
-          "lines": 3895
+          "lines": 4131
         },
         {
           "files": 1,
@@ -137,20 +137,20 @@
           "lines": 183
         }
       ],
-      "lines": 97681
+      "lines": 102898
     },
     "tests": {
-      "files": 131,
+      "files": 136,
       "languages": [
         {
-          "files": 109,
+          "files": 111,
           "language": "Go",
-          "lines": 22748
+          "lines": 23105
         },
         {
-          "files": 16,
+          "files": 19,
           "language": "TypeScript",
-          "lines": 1649
+          "lines": 1956
         },
         {
           "files": 6,
@@ -158,7 +158,7 @@
           "lines": 807
         }
       ],
-      "lines": 25204
+      "lines": 25868
     }
   },
   "structure": {
@@ -166,18 +166,18 @@
     "ciChecks": 15,
     "customChecks": 6,
     "directDependencies": 27,
-    "goTests": 575,
-    "migrations": 79,
+    "goTests": 583,
+    "migrations": 80,
     "pythonTests": 35,
-    "requirements": 237,
+    "requirements": 256,
     "requirementsDeferred": 1,
     "requirementsDropped": 1,
-    "requirementsNotBuilt": 50,
+    "requirementsNotBuilt": 69,
     "requirementsPartial": 14,
     "requirementsShipped": 171,
-    "rpcs": 188,
+    "rpcs": 196,
     "runtimeServices": 9,
-    "services": 17,
-    "webTests": 119
+    "services": 18,
+    "webTests": 140
   }
 }

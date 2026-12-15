@@ -1,6 +1,6 @@
 # PM workflow review: specification
 
-Status: built and tested in a branch, not deployed. FSD §5.17 (FR-PMW-01..14) is the requirement record; this file is the design behind it.
+Status: built and tested in a branch, not deployed. FSD §5.17 (FR-PMW-01..19) is the requirement record; this file is the design behind it.
 
 ## What it is
 
@@ -17,6 +17,12 @@ The content comes from the owner's PM Workflow Review worksheet, with every comp
 | 2026-12-15 | Host the survey on the site at `/pm_workflow`, not in a LinkedIn post. |
 | 2026-12-15 | Store each respondent's answers as governed data, available as curated datasets keyed by `user_id`. |
 | 2026-12-15 | Ask for an optional follow-up email, stored apart from the answers and never exported (`PMW_COLLECT_CONTACT=1` in production). |
+| 2026-12-15 | A section of its own: nothing on the survey links to the rest of the site and nothing on the site links to it. Its header carries the title, its mark and the owner's contact email. |
+| 2026-12-15 | Removal requests go by email to that address, quoting the `user_id`. |
+| 2026-12-15 | `/privacy` is unchanged; the consent box is the survey's notice. |
+| 2026-12-15 | The admin can see every respondent and their answers, and save a CSV of one respondent, a chosen set or everyone, including and excluding columns and rows. |
+| 2026-12-15 | A link to the survey previews with its own icon and card, not the site's. |
+| 2026-12-15 | Not complete until data collection, data access, storage and backup are tested end to end and the owner has reviewed it live. |
 | Open | Final consent wording (`pmworkflow.Current.ConsentParagraphs`). |
 
 ## Respondent flow
@@ -25,7 +31,15 @@ The content comes from the owner's PM Workflow Review worksheet, with every comp
 2. The respondent reads how answers are used and ticks the consent box. Nothing is sent yet.
 3. They fill in as much as they like. The draft is saved to `localStorage` under `pmw-draft:<form_version>` on every change, so a locked phone or a closed tab loses nothing. The time they first opened the form is saved with it.
 4. Submit posts the whole response once to `SubmitPmWorkflow`, with a Turnstile token.
-5. The thanks page shows their respondent id (`pmw_` and 12 base32 characters). Quoting it through `/contact` is how they ask for removal.
+5. The thanks page shows their respondent id (`pmw_` and 12 base32 characters). To have their response removed they email that id to the address in the header, which the consent text and the thanks page also give.
+
+## A section of its own
+
+The survey shares the site's domain and nothing else a respondent can see (FR-PMW-15). It lives in the route group `(pm-workflow)`, outside `(site)`, so none of the site's header, footer, navigation or Ask panel renders; its layout has its own header (title, the lookahead-card mark, a contact link to the owner's email) and footer. No page of the survey links anywhere but within `/pm_workflow` or to that email, and no page of the site links to the survey; `isolation.test.ts` scans the source in both directions. Unknown paths under `/pm_workflow` get the survey's own not-found page, and a failed load its own error page.
+
+It also leaves no visitor identity (FR-PMW-16). The proxy sets no anonymous-visitor cookie on `/pm_workflow` paths and the event beacon sends no page or click events there, because the thanks page's address carries the respondent id and a page view beside a visitor id would join the two. The `pmw.submitted` event carries counts only: no anonymous id, IP hash or UI mode. The cost is that the survey has no page-view counts; submissions are counted from `pmw_respondents`.
+
+A shared link previews as the survey's own (FR-PMW-19): `icon.svg`, a generated Apple touch icon and a generated 1200x630 card in the survey's mark and colours, where the rest of the site shows its photograph.
 
 ## Identity: user_id
 
@@ -67,7 +81,7 @@ Every judgement writes the current verdict to `pmw_respondents` and appends a ro
 
 ## Datasets and export
 
-Five views, each keyed on `user_id`, are the datasets. `ExportPmWorkflowDataset` is `SELECT *` from one of them, so the file always matches the view.
+Six views, each keyed on `user_id`, are the datasets. `ExportPmWorkflowDataset` is `SELECT *` from one of them, so the file always matches the view.
 
 | Dataset | View | Grain |
 |---|---|---|
@@ -76,9 +90,12 @@ Five views, each keyed on `user_id`, are the datasets. `ExportPmWorkflowDataset`
 | `tools` | `v_pmw_tools` | one row per respondent per tool |
 | `time_split` | `v_pmw_time_split` | one row per respondent per activity |
 | `open_answers` | `v_pmw_open_answers` | one row per respondent per question |
-| `all` | all five | JSON, one object per `user_id` with the four child datasets nested |
+| `answers` | `v_pmw_answers` | one row per respondent per answer: the profile, tasks, tools, time split and open questions in the form's order. NULL where a column does not apply to the row, '' where the respondent left it blank |
+| `all` | the five per-part views | JSON, one object per `user_id` with the four child datasets nested |
 
 Scopes: `curated` (default, accepted only), `usable` (not excluded), `everything` (excluded too). Synthetic rows never leave. An optional list of respondent ids narrows any export to those respondents.
+
+The export builder at `/admin/pm-workflow/export` (FR-PMW-17) reads the same views through `GetPmWorkflowDataset`, which returns the rows as cells already in the form the CSV export writes them. The admin picks a dataset, a scope and either everyone or a list of ids (the list page's ticked rows, or one respondent's page), then ticks columns and rows, filtering by contains, exact, leave out, blank and not blank. The file is written in the browser with the quoting of Go's `encoding/csv`, so an unfiltered file is the server's file byte for byte. A respondent's page downloads their whole response, the `answers` dataset for their id. A list of ids with any malformed one loads nothing: skipping it could leave no ids, which means everyone.
 
 Never exported: `pmw_contacts`, `review_note`, the internal id. CSV cells that start with `= + - @` are prefixed with `'` so a spreadsheet does not run them as formulas.
 

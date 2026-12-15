@@ -124,7 +124,7 @@ and this table mirrors it. Add a name in both places in the same PR.
 | `dtest.started` | | `device_class`, `audio_mode`, `tap_check_passed`, `is_repeat`, `synthetic` | a decision test run opened. The conditions are here as well as on the session row because they split the sample, and a funnel that cannot be split by them cannot say whether phones drop out more |
 | `dtest.block_finished` | | `block_no`, `load`, `correct`, `expired`, `recall_outcome`, `digits_held` | one block closed, emitted when its number is handed back. The only trace an abandoned run leaves of how far it got: `dt_sessions.status` stays `running` and says nothing more |
 | `dtest.finished` | | `correct`, `answered`, `expired`, `duration_s`, `wants_results` | a run completed. `duration_s` against the fifteen-minute design target is the burden measurement |
-| `pmw.submitted` | | `form_version`, `tasks`, `open_answers`, `gave_contact`, `synthetic`, `profile_given` | a PM workflow review response was stored (docs/fsd-pm-workflow.md). Counts only; the answers stay in `pmw_*` |
+| `pmw.submitted` | | `form_version`, `tasks`, `open_answers`, `gave_contact`, `synthetic`, `profile_given` | a PM workflow review response was stored (docs/fsd-pm-workflow.md). Counts only; the answers stay in `pmw_*`. It carries no visitor identity, no anonymous id, IP hash or UI mode (FR-PMW-16), and the survey's pages send no page or click events at all |
 | `activity.*` | | | backfill only, from the old `activity_events.kind` |
 
 ## Privacy rules
