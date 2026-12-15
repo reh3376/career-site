@@ -9,6 +9,7 @@ import { Turnstile } from "@/components/turnstile";
 import { pmWorkflowClient } from "@/lib/pm-workflow-client";
 
 import { answeredCount, buildRequest, splitTotal } from "./build-request";
+import { Choice } from "./choice";
 import {
   emptyDraft,
   emptyTask,
@@ -30,10 +31,6 @@ import {
 const INPUT =
   "w-full rounded-md border border-line bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-4 focus:border-accent focus:outline-none";
 const LABEL = "font-mono text-[11px] tracking-[0.14em] text-ink-3 uppercase";
-const CHOICE =
-  "rounded-md border px-3 py-1.5 text-sm transition-colors focus-within:ring-2 focus-within:ring-accent";
-const CHOICE_ON = "border-accent bg-accent-soft text-accent";
-const CHOICE_OFF = "border-line bg-canvas text-ink-2 hover:border-accent";
 
 const KCR: { v: TaskState["kcr"]; label: string }[] = [
   { v: "keep", label: "Keep" },
@@ -56,25 +53,6 @@ function readSaved(form: PmwForm): { draft: Draft; startedAt: number } {
   } catch {
     return { draft: emptyDraft(), startedAt: Date.now() };
   }
-}
-
-function Choice({
-  name,
-  checked,
-  onChange,
-  children,
-}: {
-  name: string;
-  checked: boolean;
-  onChange: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <label className={`${CHOICE} ${checked ? CHOICE_ON : CHOICE_OFF} cursor-pointer`}>
-      <input type="radio" name={name} className="sr-only" checked={checked} onChange={onChange} />
-      {children}
-    </label>
-  );
 }
 
 function TaskFields({
@@ -378,6 +356,20 @@ export function SurveyForm({ form, turnstileSiteKey }: { form: PmwForm; turnstil
       // draft just does not survive a reload.
     }
   }, [draft, form, saved.startedAt]);
+
+  // A link to one section (/pm_workflow#weekly) cannot scroll on a fresh
+  // load by itself: the browser looks for the anchor while the page is
+  // still loading this client-only form, finds nothing, and gives up.
+  // So the form looks for it once, as soon as it has rendered.
+  useEffect(() => {
+    let id = "";
+    try {
+      id = decodeURIComponent(window.location.hash.slice(1));
+    } catch {
+      return;
+    }
+    if (id) document.getElementById(id)?.scrollIntoView();
+  }, []);
 
   const update = useCallback((fn: (d: Draft) => Draft) => setDraft((d) => fn(d)), []);
   const total = useMemo(() => splitTotal(draft), [draft]);
