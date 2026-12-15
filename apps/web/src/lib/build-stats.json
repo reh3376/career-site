@@ -9,15 +9,15 @@
     "botNames": [
       "dependabot[bot]"
     ],
-    "byAssistant": 581,
+    "byAssistant": 584,
     "byBot": 28,
     "byOwner": 47,
-    "commits": 1077,
-    "days": 88,
+    "commits": 1082,
+    "days": 89,
     "firstCommit": "2026-09-18",
-    "lastCommit": "2026-12-14",
-    "merges": 421,
-    "nonMerge": 656,
+    "lastCommit": "2026-12-15",
+    "merges": 423,
+    "nonMerge": 659,
     "ownerNames": [
       "Roger Edward Henley II",
       "Roger Henley"
@@ -35,7 +35,7 @@
         {
           "files": 167,
           "language": "TSX",
-          "lines": 32112
+          "lines": 32114
         },
         {
           "files": 82,
@@ -68,7 +68,7 @@
           "lines": 268
         }
       ],
-      "lines": 114784
+      "lines": 114786
     },
     "config": {
       "files": 35,
@@ -103,10 +103,10 @@
         {
           "files": 149,
           "language": "Markdown",
-          "lines": 41015
+          "lines": 41018
         }
       ],
-      "lines": 41015
+      "lines": 41018
     },
     "generated": {
       "files": 78,
@@ -150,7 +150,7 @@
         {
           "files": 16,
           "language": "TypeScript",
-          "lines": 1645
+          "lines": 1649
         },
         {
           "files": 6,
@@ -158,7 +158,7 @@
           "lines": 807
         }
       ],
-      "lines": 25200
+      "lines": 25204
     }
   },
   "structure": {

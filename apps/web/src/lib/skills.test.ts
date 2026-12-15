@@ -91,8 +91,12 @@ describe("the skills matrix", () => {
     for (const s of await listSkills()) {
       expect(DEPTH_LABEL[s.depth], `depth label for ${s.id}`).toBeTruthy();
       expect(s.years, `years for ${s.id}`).toBeGreaterThan(0);
-      // Nothing can predate the first role in the timeline.
-      expect(s.years, `years for ${s.id}`).toBeLessThanOrEqual(30);
+      // Skills can predate the first role (Python was learned in school
+      // in 1995), but nothing predates the first program, written on a
+      // Commodore 64 in 1980.
+      expect(s.years, `years for ${s.id}`).toBeLessThanOrEqual(
+        new Date().getFullYear() - 1980,
+      );
     }
   });
 
