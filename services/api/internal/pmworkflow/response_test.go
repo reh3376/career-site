@@ -118,7 +118,7 @@ func TestInstrumentNamesNoCompany(t *testing.T) {
 	}
 	banned := regexp.MustCompile(`(?i)henley|this company`)
 	for _, s := range all {
-		if banned.MatchString(strings.ReplaceAll(s, ContactEmail, "")) {
+		if banned.MatchString(s) {
 			t.Errorf("instrument text names a company or person: %q", s)
 		}
 		if strings.Contains(s, "\u2014") {
@@ -127,14 +127,21 @@ func TestInstrumentNamesNoCompany(t *testing.T) {
 	}
 }
 
-// The survey links nowhere else on the site, so the consent text is the
-// respondent's standing record of how to leave. It must name the
-// address, and the instrument must carry the same one for the page.
+// The consent text is the respondent's standing record of how to leave,
+// so it must say how: their user_id, through the survey's own Contact
+// page. It must not do so by showing an address. The owner decided on
+// 2026-12-15 that no page of the survey shows one, and an address in
+// the instrument is exactly how one would come back.
 func TestConsentSaysHowToBeRemoved(t *testing.T) {
-	in := Current
-	if in.ContactEmail != ContactEmail || !strings.Contains(in.ConsentText(), "email your user_id") ||
-		!strings.Contains(in.ConsentText(), ContactEmail) {
-		t.Fatalf("consent must tell a respondent to email their user_id to %s; got %q", ContactEmail, in.ConsentText())
+	text := Current.ConsentText()
+	if !strings.Contains(text, "user_id") || !strings.Contains(text, "Contact link") {
+		t.Fatalf("consent must tell a respondent to send their user_id through the Contact link; got %q", text)
+	}
+	addr := regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
+	for _, p := range Current.ConsentParagraphs {
+		if a := addr.FindString(p); a != "" {
+			t.Errorf("consent shows an email address (%s): %q", a, p)
+		}
 	}
 }
 
@@ -142,8 +149,14 @@ func TestPublicIDShape(t *testing.T) {
 	re := regexp.MustCompile(`^pmw_[a-z2-7]{12}$`)
 	for range 50 {
 		id, err := NewPublicID()
-		if err != nil || !re.MatchString(id) {
+		if err != nil || !re.MatchString(id) || !ValidPublicID(id) {
 			t.Fatalf("id %q err %v", id, err)
+		}
+	}
+	for _, bad := range []string{"", "pmw_", "pmw_abcdefghijk", "pmw_abcdefghijklm", "PMW_abcdefghijkl",
+		"pmw_ABCDEFGHIJKL", "pmw_abcdefghijk1", "pmw_abcdefghijk8", "xmw_abcdefghijkl", " pmw_abcdefghijk"} {
+		if ValidPublicID(bad) {
+			t.Errorf("ValidPublicID(%q) = true", bad)
 		}
 	}
 }

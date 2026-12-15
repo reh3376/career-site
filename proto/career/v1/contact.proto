@@ -107,6 +107,17 @@ message SubmitContactRequest {
   // somebody who says they did.
   string dt_session_public_id = 12 [(buf.validate.field).string.max_len = 64];
 
+  // The PM workflow review response a message is about, as the
+  // respondent's user_id (pmw_ and 12 base32 characters). Set only by
+  // the survey's contact page, with SUPPORT_CATEGORY_PM_WORKFLOW, and
+  // needed for a removal request; ignored for every other category.
+  // Checked for shape in the handler, not against the responses, so a
+  // request about a response already removed still reaches the owner.
+  string pmw_respondent_id = 13 [(buf.validate.field).string = {
+    max_len: 16
+    pattern: "^(pmw_[a-z2-7]{12})?$"
+  }];
+
   // How the member wants a reply.
   enum ReplyChannel {
     // Not set.
@@ -149,6 +160,12 @@ enum SupportCategory {
   // can say the test was hard would contradict that, from the page
   // that just said it. Enforced in the handler, not here.
   SUPPORT_CATEGORY_DECISION_TEST_FEEDBACK = 8;
+  // A question or a removal request from the PM workflow review's own
+  // contact page (FSD FR-PMW-15). Anonymous by construction: the handler
+  // never reads a session for it and stores no IP hash or user agent,
+  // because the message may name the respondent's user_id (FR-PMW-16).
+  // Name and email are optional, as for decision-test feedback.
+  SUPPORT_CATEGORY_PM_WORKFLOW = 9;
 }
 
 // Submission receipt.

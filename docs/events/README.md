@@ -90,7 +90,7 @@ and this table mirrors it. Add a name in both places in the same PR.
 | `meeting.booked` | | `booking_id`, `minutes`, `mode`, `provider`, `lead_days` | a booking is written. `lead_days` is how far ahead they planned |
 | `meeting.cancelled` | | `booking_id`, `by`, `lead_days` | a booking is cancelled. `lead_days` here is how much notice was given, which is the half that says whether the slot was recoverable |
 | `meeting.abandoned` | yes | `step`, `elapsed_ms` | the booking page is left without booking |
-| `contact.submitted` | | `category`, `has_jd` | a contact message stored |
+| `contact.submitted` | | `category`, `has_jd` | a contact message stored. For `pm_workflow` (the PM workflow review's own contact page) it is built without the anonymous id, IP hash or UI mode, as `pmw.submitted` is |
 | `admin.decision_reviewed` | | `decision_id`, `kind`, `verdict`, `corrected`, `dimensions` | a decision-log row graded. `corrected` matters: a graded row that gained a corrected answer is worth something a graded row without one is not |
 | `admin.rescore` | | `submission_id` | a rescore queued |
 | `admin.fit_bands_changed` | | | the fit bands saved |

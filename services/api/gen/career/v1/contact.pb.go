@@ -56,6 +56,12 @@ const (
 	// can say the test was hard would contradict that, from the page
 	// that just said it. Enforced in the handler, not here.
 	SupportCategory_SUPPORT_CATEGORY_DECISION_TEST_FEEDBACK SupportCategory = 8
+	// A question or a removal request from the PM workflow review's own
+	// contact page (FSD FR-PMW-15). Anonymous by construction: the handler
+	// never reads a session for it and stores no IP hash or user agent,
+	// because the message may name the respondent's user_id (FR-PMW-16).
+	// Name and email are optional, as for decision-test feedback.
+	SupportCategory_SUPPORT_CATEGORY_PM_WORKFLOW SupportCategory = 9
 )
 
 // Enum value maps for SupportCategory.
@@ -70,6 +76,7 @@ var (
 		6: "SUPPORT_CATEGORY_OTHER",
 		7: "SUPPORT_CATEGORY_HIRING_INQUIRY",
 		8: "SUPPORT_CATEGORY_DECISION_TEST_FEEDBACK",
+		9: "SUPPORT_CATEGORY_PM_WORKFLOW",
 	}
 	SupportCategory_value = map[string]int32{
 		"SUPPORT_CATEGORY_UNSPECIFIED":            0,
@@ -81,6 +88,7 @@ var (
 		"SUPPORT_CATEGORY_OTHER":                  6,
 		"SUPPORT_CATEGORY_HIRING_INQUIRY":         7,
 		"SUPPORT_CATEGORY_DECISION_TEST_FEEDBACK": 8,
+		"SUPPORT_CATEGORY_PM_WORKFLOW":            9,
 	}
 )
 
@@ -377,8 +385,15 @@ type SubmitContactRequest struct {
 	// from somebody who actually finished the test, rather than from
 	// somebody who says they did.
 	DtSessionPublicId string `protobuf:"bytes,12,opt,name=dt_session_public_id,json=dtSessionPublicId,proto3" json:"dt_session_public_id,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// The PM workflow review response a message is about, as the
+	// respondent's user_id (pmw_ and 12 base32 characters). Set only by
+	// the survey's contact page, with SUPPORT_CATEGORY_PM_WORKFLOW, and
+	// needed for a removal request; ignored for every other category.
+	// Checked for shape in the handler, not against the responses, so a
+	// request about a response already removed still reaches the owner.
+	PmwRespondentId string `protobuf:"bytes,13,opt,name=pmw_respondent_id,json=pmwRespondentId,proto3" json:"pmw_respondent_id,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *SubmitContactRequest) Reset() {
@@ -495,6 +510,13 @@ func (x *SubmitContactRequest) GetDtSessionPublicId() string {
 	return ""
 }
 
+func (x *SubmitContactRequest) GetPmwRespondentId() string {
+	if x != nil {
+		return x.PmwRespondentId
+	}
+	return ""
+}
+
 // Submission receipt.
 type SubmitContactResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -554,7 +576,7 @@ const file_career_v1_contact_proto_rawDesc = "" +
 	"\x19GetContactOptionsResponse\x12\"\n" +
 	"\favailability\x18\x01 \x01(\tR\favailability\x121\n" +
 	"\x14location_preferences\x18\x02 \x01(\tR\x13locationPreferences\x125\n" +
-	"\bchannels\x18\x03 \x03(\v2\x19.career.v1.ContactChannelR\bchannels\"\xd8\x05\n" +
+	"\bchannels\x18\x03 \x03(\v2\x19.career.v1.ContactChannelR\bchannels\"\xa4\x06\n" +
 	"\x14SubmitContactRequest\x12$\n" +
 	"\asubject\x18\x01 \x01(\tB\n" +
 	"\xbaH\ar\x05\x10\x01\x18\xc8\x01R\asubject\x12$\n" +
@@ -573,13 +595,14 @@ const file_career_v1_contact_proto_rawDesc = "" +
 	"\rhiring_jd_url\x18\n" +
 	" \x01(\tB\b\xbaH\x05r\x03\x18\xd0\x0fR\vhiringJdUrl\x127\n" +
 	"\x13hiring_target_start\x18\v \x01(\tB\a\xbaH\x04r\x02\x18dR\x11hiringTargetStart\x128\n" +
-	"\x14dt_session_public_id\x18\f \x01(\tB\a\xbaH\x04r\x02\x18@R\x11dtSessionPublicId\"b\n" +
+	"\x14dt_session_public_id\x18\f \x01(\tB\a\xbaH\x04r\x02\x18@R\x11dtSessionPublicId\x12J\n" +
+	"\x11pmw_respondent_id\x18\r \x01(\tB\x1e\xbaH\x1br\x19\x18\x102\x15^(pmw_[a-z2-7]{12})?$R\x0fpmwRespondentId\"b\n" +
 	"\fReplyChannel\x12\x1d\n" +
 	"\x19REPLY_CHANNEL_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13REPLY_CHANNEL_EMAIL\x10\x01\x12\x1a\n" +
 	"\x16REPLY_CHANNEL_LINKEDIN\x10\x02\"4\n" +
 	"\x15SubmitContactResponse\x12\x1b\n" +
-	"\tticket_id\x18\x01 \x01(\tR\bticketId*\xdc\x02\n" +
+	"\tticket_id\x18\x01 \x01(\tR\bticketId*\xfe\x02\n" +
 	"\x0fSupportCategory\x12 \n" +
 	"\x1cSUPPORT_CATEGORY_UNSPECIFIED\x10\x00\x12%\n" +
 	"!SUPPORT_CATEGORY_GENERAL_QUESTION\x10\x01\x12\x1f\n" +
@@ -589,7 +612,8 @@ const file_career_v1_contact_proto_rawDesc = "" +
 	"\x1eSUPPORT_CATEGORY_PRESS_INQUIRY\x10\x05\x12\x1a\n" +
 	"\x16SUPPORT_CATEGORY_OTHER\x10\x06\x12#\n" +
 	"\x1fSUPPORT_CATEGORY_HIRING_INQUIRY\x10\a\x12+\n" +
-	"'SUPPORT_CATEGORY_DECISION_TEST_FEEDBACK\x10\b2\xd0\x01\n" +
+	"'SUPPORT_CATEGORY_DECISION_TEST_FEEDBACK\x10\b\x12 \n" +
+	"\x1cSUPPORT_CATEGORY_PM_WORKFLOW\x10\t2\xd0\x01\n" +
 	"\x0eContactService\x12d\n" +
 	"\x11GetContactOptions\x12#.career.v1.GetContactOptionsRequest\x1a$.career.v1.GetContactOptionsResponse\"\x04\x80\xb5\x18\x02\x12X\n" +
 	"\rSubmitContact\x12\x1f.career.v1.SubmitContactRequest\x1a .career.v1.SubmitContactResponse\"\x04\x80\xb5\x18\x01B\xa6\x01\n" +

@@ -23,7 +23,6 @@ export type PmwForm = {
   questions?: { id: string; text: string }[];
   profileOptions?: { roles?: string[]; firmSizes?: string[]; yearsPm?: string[]; jobSizes?: string[] };
   collectContact?: boolean;
-  contactEmail?: string;
 };
 
 export type TaskState = {

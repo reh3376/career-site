@@ -1258,6 +1258,7 @@ message with the sender's context and replies from their mailbox.
 | `hiringJdUrl` | `string` | string | `string: max_len: 2000` | Absolute URL of the job posting. Populated by the form when category = HIRING_INQUIRY; ignored otherwise. Not validated beyond length so recruiters can drop URLs from ATS systems that include tokens / query strings. |
 | `hiringTargetStart` | `string` | string | `string: max_len: 100` | Free-text "target start" the sender's hiring cycle is aiming at, e.g. "ASAP", "Q1 2027", "flexible". Populated by the form when category = HIRING_INQUIRY; ignored otherwise. |
 | `dtSessionPublicId` | `string` | string | `string: max_len: 64` | The decision-test run this feedback came from, as the session's public id. Set only by the thanks page, with SUPPORT_CATEGORY_DECISION_TEST_FEEDBACK; ignored for every other category. It is what lets the admin console show that a note came from somebody who actually finished the test, rather than from somebody who says they did. |
+| `pmwRespondentId` | `string` | string | `string: max_len: 16 pattern: "^(pmw_[a-z2-7]{12)?$"` | The PM workflow review response a message is about, as the respondent's user_id (pmw_ and 12 base32 characters). Set only by the survey's contact page, with SUPPORT_CATEGORY_PM_WORKFLOW, and needed for a removal request; ignored for every other category. Checked for shape in the handler, not against the responses, so a request about a response already removed still reaches the owner. |
 
 **Response** — [`SubmitContactResponse`](#submitcontactresponse)
 
@@ -1280,7 +1281,8 @@ message with the sender's context and replies from their mailbox.
   "hiringRole": "string",
   "hiringJdUrl": "string",
   "hiringTargetStart": "string",
-  "dtSessionPublicId": "string"
+  "dtSessionPublicId": "string",
+  "pmwRespondentId": "string"
 }
 ```
 
@@ -6626,7 +6628,6 @@ _No fields; send `{}`._
 | `questions` | [`PmwQuestion`](#pmwquestion)[] | array of object |  | The open questions in display order. |
 | `profileOptions` | [`PmwProfileOptions`](#pmwprofileoptions) | object |  | Choices for the optional profile fields. |
 | `collectContact` | `bool` | boolean |  | Whether the form shows the optional follow-up email box. |
-| `contactEmail` | `string` | string |  | Where a respondent writes with a question or to have their response removed. The page header and the thanks page show it, and the consent text names the same address. |
 
 <details><summary>Example request body</summary>
 
@@ -8075,6 +8076,7 @@ Contact form.
 | `hiringJdUrl` | `string` | string | `string: max_len: 2000` | Absolute URL of the job posting. Populated by the form when category = HIRING_INQUIRY; ignored otherwise. Not validated beyond length so recruiters can drop URLs from ATS systems that include tokens / query strings. |
 | `hiringTargetStart` | `string` | string | `string: max_len: 100` | Free-text "target start" the sender's hiring cycle is aiming at, e.g. "ASAP", "Q1 2027", "flexible". Populated by the form when category = HIRING_INQUIRY; ignored otherwise. |
 | `dtSessionPublicId` | `string` | string | `string: max_len: 64` | The decision-test run this feedback came from, as the session's public id. Set only by the thanks page, with SUPPORT_CATEGORY_DECISION_TEST_FEEDBACK; ignored for every other category. It is what lets the admin console show that a note came from somebody who actually finished the test, rather than from somebody who says they did. |
+| `pmwRespondentId` | `string` | string | `string: max_len: 16 pattern: "^(pmw_[a-z2-7]{12)?$"` | The PM workflow review response a message is about, as the respondent's user_id (pmw_ and 12 base32 characters). Set only by the survey's contact page, with SUPPORT_CATEGORY_PM_WORKFLOW, and needed for a removal request; ignored for every other category. Checked for shape in the handler, not against the responses, so a request about a response already removed still reaches the owner. |
 
 ### SubmitContactResponse
 
@@ -8718,6 +8720,7 @@ One row of the support_messages table, as the owner sees it.
 | `hiringJdUrl` | `string` | string |  | URL of the job posting; populated only when category is HIRING_INQUIRY. |
 | `hiringTargetStart` | `string` | string |  | Free-text target start date; populated only when category is HIRING_INQUIRY. |
 | `dtSessionPublicId` | `string` | string |  | The decision-test run this feedback came from, when the sender wrote from the thanks page and the id named a run that actually finished. Empty for every other message, and empty for a claimed run the server could not confirm, so a value here means the sender demonstrably took the test rather than said they did. |
+| `pmwRespondentId` | `string` | string |  | The PM workflow review response the message is about, as its user_id, when it came from the survey's contact page. The console links it to the response so a removal request is one click from the withdraw button. Empty for every other message. |
 
 ### ListContactMessagesRequest
 
@@ -13027,7 +13030,6 @@ The current instrument.
 | `questions` | [`PmwQuestion`](#pmwquestion)[] | array of object |  | The open questions in display order. |
 | `profileOptions` | [`PmwProfileOptions`](#pmwprofileoptions) | object |  | Choices for the optional profile fields. |
 | `collectContact` | `bool` | boolean |  | Whether the form shows the optional follow-up email box. |
-| `contactEmail` | `string` | string |  | Where a respondent writes with a question or to have their response removed. The page header and the thanks page show it, and the consent text names the same address. |
 
 ### PmwSection
 
@@ -13746,6 +13748,7 @@ Category buckets for the support inbox (FR-CNT-22).
 | `SUPPORT_CATEGORY_OTHER` | 6 | Anything not covered above. |
 | `SUPPORT_CATEGORY_HIRING_INQUIRY` | 7 | Hiring manager reaching out about a specific role. The web form reveals dedicated fields (role, JD URL, target start) when this is selected; those land on SubmitContactRequest.hiring_*. |
 | `SUPPORT_CATEGORY_DECISION_TEST_FEEDBACK` | 8 | A decision-test participant writing from the thanks page, while the fifteen minutes are still fresh. The only category that may arrive without a name or an email. The test tells participants every field is optional and that the measurement does not need their name; demanding both before they can say the test was hard would contradict that, from the page that just said it. Enforced in the handler, not here. |
+| `SUPPORT_CATEGORY_PM_WORKFLOW` | 9 | A question or a removal request from the PM workflow review's own contact page (FSD FR-PMW-15). Anonymous by construction: the handler never reads a session for it and stores no IP hash or user agent, because the message may name the respondent's user_id (FR-PMW-16). Name and email are optional, as for decision-test feedback. |
 
 ### JdSource
 

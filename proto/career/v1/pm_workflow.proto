@@ -106,10 +106,12 @@ message GetPmWorkflowFormResponse {
   PmwProfileOptions profile_options = 8;
   // Whether the form shows the optional follow-up email box.
   bool collect_contact = 9;
-  // Where a respondent writes with a question or to have their response
-  // removed. The page header and the thanks page show it, and the
-  // consent text names the same address.
-  string contact_email = 10;
+  // Was the owner's email address, shown by the survey's pages. The
+  // owner decided on 2026-12-15 that no page of the survey shows an
+  // address; respondents write through the survey's own contact page
+  // (ContactService.SubmitContact, SUPPORT_CATEGORY_PM_WORKFLOW).
+  reserved 10;
+  reserved "contact_email";
 }
 
 // One workflow section, such as "Every week".

@@ -65,9 +65,12 @@ export const PUBLIC_PATHS = [
   // neither is in INDEXABLE_PATHS: a respondent who arrives from search
   // has not seen the post that explains what the survey is for. It is
   // also a section of its own (FR-PMW-15): nothing on the site links to
-  // it and it links to nothing on the site. See isUntrackedPath.
+  // it and it links to nothing on the site. See isUntrackedPath. The
+  // contact page is the survey's own (FR-PMW-15), for questions and
+  // removal requests, since the survey shows no email address.
   "/pm_workflow",
   "/pm_workflow/thanks",
+  "/pm_workflow/contact",
   "/admin/decision",
 ] as const;
 

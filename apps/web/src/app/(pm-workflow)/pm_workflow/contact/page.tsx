@@ -1,0 +1,56 @@
+import type { Metadata } from "next";
+
+import { getSocialLinks } from "@/lib/social-links";
+import { getTurnstileSiteKey } from "@/lib/turnstile";
+
+import { ContactForm } from "./contact-form";
+
+export const metadata: Metadata = { title: "Contact" };
+
+// The survey's own contact page (FSD FR-PMW-15, owner's decision of
+// 2026-12-15). The survey shows no email address. A respondent with a
+// question, or who wants their response removed, writes here, and the
+// api passes the message on to the owner. The site's /contact page is
+// not used: it would lead out of this section, and it reads a signed-in
+// member's session, which would file a removal request under their
+// account.
+//
+// The thanks page links here with the respondent's id, which opens the
+// form on a removal request with the id filled in.
+export default async function PmWorkflowContact({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const params = await searchParams;
+  const id = typeof params.id === "string" && /^pmw_[a-z2-7]{12}$/.test(params.id) ? params.id : "";
+  const about = id || params.about === "removal" ? "removal" : "question";
+  const { linkedin } = getSocialLinks();
+  return (
+    <div className="mx-auto max-w-2xl px-6 py-20 sm:px-10 sm:py-28">
+      <p className="font-mono text-[11px] tracking-[0.14em] text-ink-3 uppercase">Contact</p>
+      <h1
+        className="font-display mt-3 text-4xl leading-[1.05] tracking-tight text-ink sm:text-5xl"
+        style={{ fontVariationSettings: '"opsz" 120, "SOFT" 40' }}
+      >
+        Questions, or removing your response
+      </h1>
+      <div className="mt-8 space-y-5 text-base leading-relaxed text-ink-2">
+        <p>
+          Write here with a question or a comment about the survey, or to have your response removed. Messages go to
+          the person running the survey, and nothing you send here is added to the survey data.
+        </p>
+      </div>
+      <ContactForm initialAbout={about} initialId={id} turnstileSiteKey={getTurnstileSiteKey()} />
+      {linkedin ? (
+        <p className="mt-12 border-t border-line pt-6 text-sm leading-relaxed text-ink-2">
+          Prefer LinkedIn? You can also{" "}
+          <a href={linkedin} target="_blank" rel="noopener noreferrer" className="text-accent">
+            send a message there
+          </a>
+          . A LinkedIn message shows who you are, so use the form above for anything you would rather keep anonymous.
+        </p>
+      ) : null}
+    </div>
+  );
+}

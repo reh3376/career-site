@@ -3,6 +3,7 @@
 From:     {{.SenderName}} <{{.SenderEmail}}>
 {{if .Auth}}Signed in: yes ({{.Auth}}){{else}}Signed in: no (anonymous form submission){{end}}
 {{if .Run}}Run:      finished decision-test run {{.Run}}
+{{end}}{{if .Response}}Response: PM workflow review response {{.Response}}, {{.ResponseURL}}
 {{end}}Ticket:   {{.TicketID}}
 Received: {{.SubmittedAt}}
 

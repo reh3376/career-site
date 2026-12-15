@@ -17,8 +17,8 @@ The content comes from the owner's PM Workflow Review worksheet, with every comp
 | 2026-12-15 | Host the survey on the site at `/pm_workflow`, not in a LinkedIn post. |
 | 2026-12-15 | Store each respondent's answers as governed data, available as curated datasets keyed by `user_id`. |
 | 2026-12-15 | Ask for an optional follow-up email, stored apart from the answers and never exported (`PMW_COLLECT_CONTACT=1` in production). |
-| 2026-12-15 | A section of its own: nothing on the survey links to the rest of the site and nothing on the site links to it. Its header carries the title, its mark and the owner's contact email. |
-| 2026-12-15 | Removal requests go by email to that address, quoting the `user_id`. |
+| 2026-12-15 | A section of its own: nothing on the survey links to the rest of the site and nothing on the site links to it. Its header carries the title, its mark, a Contact link and a LinkedIn link. |
+| 2026-12-15 | No email address on any page of the survey. Questions and removal requests go through the survey's own contact page, quoting the `user_id` for removal; a LinkedIn message is offered beside it. (This replaced removal by email the same day.) |
 | 2026-12-15 | `/privacy` is unchanged; the consent box is the survey's notice. |
 | 2026-12-15 | The admin can see every respondent and their answers, and save a CSV of one respondent, a chosen set or everyone, including and excluding columns and rows. |
 | 2026-12-15 | A link to the survey previews with its own icon and card, not the site's. |
@@ -31,13 +31,17 @@ The content comes from the owner's PM Workflow Review worksheet, with every comp
 2. The respondent reads how answers are used and ticks the consent box. Nothing is sent yet.
 3. They fill in as much as they like. The draft is saved to `localStorage` under `pmw-draft:<form_version>` on every change, so a locked phone or a closed tab loses nothing. The time they first opened the form is saved with it.
 4. Submit posts the whole response once to `SubmitPmWorkflow`, with a Turnstile token.
-5. The thanks page shows their respondent id (`pmw_` and 12 base32 characters). To have their response removed they email that id to the address in the header, which the consent text and the thanks page also give.
+5. The thanks page shows their respondent id (`pmw_` and 12 base32 characters). To have their response removed they send that id through the survey's Contact page, which the thanks page links with the id filled in; the consent text says the same.
 
 ## A section of its own
 
-The survey shares the site's domain and nothing else a respondent can see (FR-PMW-15). It lives in the route group `(pm-workflow)`, outside `(site)`, so none of the site's header, footer, navigation or Ask panel renders; its layout has its own header (title, the lookahead-card mark, a contact link to the owner's email) and footer. No page of the survey links anywhere but within `/pm_workflow` or to that email, and no page of the site links to the survey; `isolation.test.ts` scans the source in both directions. Unknown paths under `/pm_workflow` get the survey's own not-found page, and a failed load its own error page.
+The survey shares the site's domain and nothing else a respondent can see (FR-PMW-15). It lives in the route group `(pm-workflow)`, outside `(site)`, so none of the site's header, footer, navigation or Ask panel renders; its layout has its own header (the title and the lookahead-card mark, which lead back to the survey, a Contact link and the owner's LinkedIn profile) and footer. No page of the survey links anywhere but within `/pm_workflow`, except that LinkedIn profile; no page shows an email address; and no page of the site links to the survey. `isolation.test.ts` scans the source in both directions, allows a link held in a variable only by name, and refuses any email address or mail link. Unknown paths under `/pm_workflow` get the survey's own not-found page, and a failed load its own error page.
 
-It also leaves no visitor identity (FR-PMW-16). The proxy sets no anonymous-visitor cookie on `/pm_workflow` paths and the event beacon sends no page or click events there, because the thanks page's address carries the respondent id and a page view beside a visitor id would join the two. The `pmw.submitted` event carries counts only: no anonymous id, IP hash or UI mode. The cost is that the survey has no page-view counts; submissions are counted from `pmw_respondents`.
+It also leaves no visitor identity (FR-PMW-16). The proxy sets no anonymous-visitor cookie on `/pm_workflow` paths and the event beacon sends no page or click events there, because the thanks page's address carries the respondent id and a page view beside a visitor id would join the two. The `pmw.submitted` event carries counts only: no anonymous id, IP hash or UI mode. The survey's browser client sends no cookies at all (`credentials: "omit"`), so a signed-in member's session never travels with an answer. The cost is that the survey has no page-view counts; submissions are counted from `pmw_respondents`.
+
+## Contact and removal
+
+The survey shows no email address. `/pm_workflow/contact` takes a question or comment, or a removal request with the respondent's `user_id` (the thanks page links it with the id filled in), and an optional reply address. It posts `SubmitContact` with `SUPPORT_CATEGORY_PM_WORKFLOW`, behind Turnstile like any anonymous message. For that category the api never reads the session, stores no IP hash and no user agent, and sends a `contact.submitted` event without visitor identity; the id is checked for shape only, so a request about a response already withdrawn still arrives (`support_messages.pmw_respondent_id`, migration 00081). The owner's notification and the admin inbox link the id to the response, where the withdraw button is. Removal stays a person's decision: nobody's response is deleted because somebody else typed its id. A LinkedIn message is offered beside the form, with a note that it shows who the sender is.
 
 A shared link previews as the survey's own (FR-PMW-19): `icon.svg`, a generated Apple touch icon and a generated 1200x630 card in the survey's mark and colours, where the rest of the site shows its photograph.
 

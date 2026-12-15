@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { connection } from "next/server";
 import type { ReactNode } from "react";
 
-import { loadPmwForm } from "./pm_workflow/form-data";
+import { getSocialLinks } from "@/lib/social-links";
+
 import { PmwMark } from "./pm_workflow/mark";
 
 // The PM workflow review's own chrome (FSD FR-PMW-15).
@@ -11,38 +14,46 @@ import { PmwMark } from "./pm_workflow/mark";
 // (2026-12-15) that nothing on the site links to it and it links to
 // nothing on the site. So it sits outside the (site) route group, as the
 // pilot and the decision test do, and draws a header of its own: the
-// mark, the title, and the address to write to with a question or to
-// have a response removed. No site menu, no footer links, no assistant.
+// mark and the title, which lead back to the survey, the survey's own
+// Contact page, and the owner's LinkedIn profile, the one link off the
+// page. No email address (owner's decision, 2026-12-15), no site menu,
+// no footer links, no assistant.
 //
-// The address comes from the api with the instrument, because the
-// consent text names it too and the two must not drift apart.
+// The LinkedIn URL is runtime configuration (LINKEDIN_URL, absent from
+// the CI build), so the layout waits for a request rather than being
+// rendered once at build time without it.
 export const metadata: Metadata = {
   title: { default: "PM workflow review", template: "%s · PM workflow review" },
   // Recruited by link, not by search, while collection is open.
   robots: { index: false, follow: false },
 };
 
+const NAV =
+  "py-2 font-mono text-[11px] tracking-[0.14em] text-ink-2 uppercase no-underline transition-colors hover:text-accent";
+
 export default async function PmWorkflowLayout({ children }: { children: ReactNode }) {
-  const email = (await loadPmwForm())?.contactEmail ?? "";
+  await connection();
+  const { linkedin } = getSocialLinks();
   return (
     <>
       <header className="border-b border-line bg-paper">
         <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-6 py-4 sm:px-10">
-          <div className="flex items-center gap-3">
+          <Link href="/pm_workflow" className="flex items-center gap-3 no-underline">
             <PmwMark className="h-9 w-9 shrink-0" />
             <span className="font-display text-[21px] leading-none font-semibold tracking-tight text-ink">
               PM workflow review
             </span>
-          </div>
-          {email ? (
-            <a
-              href={`mailto:${email}?subject=${encodeURIComponent("PM workflow review")}`}
-              className="text-sm text-ink-2 no-underline transition-colors hover:text-accent"
-            >
-              <span className="mr-2 font-mono text-[11px] tracking-[0.14em] text-ink-3 uppercase">Contact</span>
-              {email}
-            </a>
-          ) : null}
+          </Link>
+          <nav aria-label="Survey" className="flex items-center gap-6">
+            <Link href="/pm_workflow/contact" className={NAV}>
+              Contact
+            </Link>
+            {linkedin ? (
+              <a href={linkedin} target="_blank" rel="noopener noreferrer" className={NAV}>
+                LinkedIn
+              </a>
+            ) : null}
+          </nav>
         </div>
       </header>
       <main className="flex-1">{children}</main>

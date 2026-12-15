@@ -31,6 +31,7 @@ type SupportMessage = {
   hiringJdUrl?: string;
   hiringTargetStart?: string;
   dtSessionPublicId?: string;
+  pmwRespondentId?: string;
 };
 
 type ListResp = {
@@ -81,6 +82,7 @@ const CATEGORY_LABEL: Record<string, string> = {
   SUPPORT_CATEGORY_PRESS_INQUIRY: "Press / interview",
   SUPPORT_CATEGORY_OTHER: "Other",
   SUPPORT_CATEGORY_DECISION_TEST_FEEDBACK: "Decision test feedback",
+  SUPPORT_CATEGORY_PM_WORKFLOW: "PM workflow review",
 };
 
 export default async function AdminContactsPage({
@@ -245,11 +247,17 @@ function MessageRow({ m }: { m: SupportMessage }) {
   // so its presence is evidence, not a claim by the sender.
   const dtRun = m.dtSessionPublicId ?? "";
   const isFeedback = m.category === "SUPPORT_CATEGORY_DECISION_TEST_FEEDBACK";
+  // Written from the PM workflow review's own contact page. A removal
+  // request names the response; the link opens it, where the withdraw
+  // button is. The id is checked for shape only, so a response already
+  // withdrawn opens as not found, which is itself the answer.
+  const pmwResponse = m.pmwRespondentId ?? "";
+  const isSurvey = m.category === "SUPPORT_CATEGORY_PM_WORKFLOW";
   return (
     <li className="py-5">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 font-mono text-[11px] uppercase tracking-[0.14em] text-ink-3">
         <span className="text-ink">{ticket}</span>
-        <span className={isHiring || isFeedback ? "text-accent" : ""}>
+        <span className={isHiring || isFeedback || isSurvey ? "text-accent" : ""}>
           {CATEGORY_LABEL[m.category] ?? m.category}
         </span>
         <span>{when}</span>
@@ -331,6 +339,19 @@ function MessageRow({ m }: { m: SupportMessage }) {
             className="text-accent underline decoration-accent/40 decoration-1 underline-offset-4 hover:decoration-accent"
           >
             {dtRun}
+          </Link>
+        </p>
+      ) : null}
+      {pmwResponse ? (
+        <p className="mt-3 border-l-2 border-accent bg-accent-soft/30 py-2 pl-3 pr-2 font-mono text-[11px] text-ink-2">
+          <span className="uppercase tracking-[0.14em] text-ink-3">
+            survey response
+          </span>{" "}
+          <Link
+            href={`/admin/pm-workflow/${pmwResponse}`}
+            className="text-accent underline decoration-accent/40 decoration-1 underline-offset-4 hover:decoration-accent"
+          >
+            {pmwResponse}
           </Link>
         </p>
       ) : null}

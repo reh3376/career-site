@@ -16,7 +16,7 @@ class GetPmWorkflowFormRequest(_message.Message):
     def __init__(self) -> None: ...
 
 class GetPmWorkflowFormResponse(_message.Message):
-    __slots__ = ("form_version", "consent_version", "consent_paragraphs", "sections", "tools", "time_splits", "questions", "profile_options", "collect_contact", "contact_email")
+    __slots__ = ("form_version", "consent_version", "consent_paragraphs", "sections", "tools", "time_splits", "questions", "profile_options", "collect_contact")
     FORM_VERSION_FIELD_NUMBER: _ClassVar[int]
     CONSENT_VERSION_FIELD_NUMBER: _ClassVar[int]
     CONSENT_PARAGRAPHS_FIELD_NUMBER: _ClassVar[int]
@@ -26,7 +26,6 @@ class GetPmWorkflowFormResponse(_message.Message):
     QUESTIONS_FIELD_NUMBER: _ClassVar[int]
     PROFILE_OPTIONS_FIELD_NUMBER: _ClassVar[int]
     COLLECT_CONTACT_FIELD_NUMBER: _ClassVar[int]
-    CONTACT_EMAIL_FIELD_NUMBER: _ClassVar[int]
     form_version: str
     consent_version: str
     consent_paragraphs: _containers.RepeatedScalarFieldContainer[str]
@@ -36,8 +35,7 @@ class GetPmWorkflowFormResponse(_message.Message):
     questions: _containers.RepeatedCompositeFieldContainer[PmwQuestion]
     profile_options: PmwProfileOptions
     collect_contact: bool
-    contact_email: str
-    def __init__(self, form_version: _Optional[str] = ..., consent_version: _Optional[str] = ..., consent_paragraphs: _Optional[_Iterable[str]] = ..., sections: _Optional[_Iterable[_Union[PmwSection, _Mapping]]] = ..., tools: _Optional[_Iterable[_Union[PmwTool, _Mapping]]] = ..., time_splits: _Optional[_Iterable[_Union[PmwTimeSplitRow, _Mapping]]] = ..., questions: _Optional[_Iterable[_Union[PmwQuestion, _Mapping]]] = ..., profile_options: _Optional[_Union[PmwProfileOptions, _Mapping]] = ..., collect_contact: _Optional[bool] = ..., contact_email: _Optional[str] = ...) -> None: ...
+    def __init__(self, form_version: _Optional[str] = ..., consent_version: _Optional[str] = ..., consent_paragraphs: _Optional[_Iterable[str]] = ..., sections: _Optional[_Iterable[_Union[PmwSection, _Mapping]]] = ..., tools: _Optional[_Iterable[_Union[PmwTool, _Mapping]]] = ..., time_splits: _Optional[_Iterable[_Union[PmwTimeSplitRow, _Mapping]]] = ..., questions: _Optional[_Iterable[_Union[PmwQuestion, _Mapping]]] = ..., profile_options: _Optional[_Union[PmwProfileOptions, _Mapping]] = ..., collect_contact: _Optional[bool] = ...) -> None: ...
 
 class PmwSection(_message.Message):
     __slots__ = ("id", "title", "intro", "hours_unit", "groups", "added_task_slots")

@@ -84,7 +84,6 @@ func (h *PmWorkflow) formProto() *v1.GetPmWorkflowFormResponse {
 		ConsentVersion:    in.ConsentVersion,
 		ConsentParagraphs: in.ConsentParagraphs,
 		CollectContact:    h.collectContact,
-		ContactEmail:      in.ContactEmail,
 		ProfileOptions: &v1.PmwProfileOptions{
 			Roles: in.Roles, FirmSizes: in.FirmSizes, YearsPm: in.YearsPM, JobSizes: in.JobSizes,
 		},

@@ -372,6 +372,20 @@ func NewPublicID() (string, error) {
 	return "pmw_" + s[:12], nil
 }
 
+// ValidPublicID reports whether s has the shape NewPublicID makes. It
+// says nothing about whether a response with that id exists.
+func ValidPublicID(s string) bool {
+	if len(s) != 16 || !strings.HasPrefix(s, "pmw_") {
+		return false
+	}
+	for _, c := range s[4:] {
+		if (c < 'a' || c > 'z') && (c < '2' || c > '7') {
+			return false
+		}
+	}
+	return true
+}
+
 // Review vocabulary. The empty status means not yet reviewed and is a
 // state, not a choice. Exactly one status, excluded, removes a response
 // from the usable datasets; accepted is what makes it curated.

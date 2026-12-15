@@ -99,12 +99,8 @@ type GetPmWorkflowFormResponse struct {
 	ProfileOptions *PmwProfileOptions `protobuf:"bytes,8,opt,name=profile_options,json=profileOptions,proto3" json:"profile_options,omitempty"`
 	// Whether the form shows the optional follow-up email box.
 	CollectContact bool `protobuf:"varint,9,opt,name=collect_contact,json=collectContact,proto3" json:"collect_contact,omitempty"`
-	// Where a respondent writes with a question or to have their response
-	// removed. The page header and the thanks page show it, and the
-	// consent text names the same address.
-	ContactEmail  string `protobuf:"bytes,10,opt,name=contact_email,json=contactEmail,proto3" json:"contact_email,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *GetPmWorkflowFormResponse) Reset() {
@@ -198,13 +194,6 @@ func (x *GetPmWorkflowFormResponse) GetCollectContact() bool {
 		return x.CollectContact
 	}
 	return false
-}
-
-func (x *GetPmWorkflowFormResponse) GetContactEmail() string {
-	if x != nil {
-		return x.ContactEmail
-	}
-	return ""
 }
 
 // One workflow section, such as "Every week".
@@ -2617,7 +2606,7 @@ var File_career_v1_pm_workflow_proto protoreflect.FileDescriptor
 const file_career_v1_pm_workflow_proto_rawDesc = "" +
 	"\n" +
 	"\x1bcareer/v1/pm_workflow.proto\x12\tcareer.v1\x1a\x1bbuf/validate/validate.proto\x1a\x17career/v1/options.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x1a\n" +
-	"\x18GetPmWorkflowFormRequest\"\xfb\x03\n" +
+	"\x18GetPmWorkflowFormRequest\"\xeb\x03\n" +
 	"\x19GetPmWorkflowFormResponse\x12!\n" +
 	"\fform_version\x18\x01 \x01(\tR\vformVersion\x12'\n" +
 	"\x0fconsent_version\x18\x02 \x01(\tR\x0econsentVersion\x12-\n" +
@@ -2628,9 +2617,8 @@ const file_career_v1_pm_workflow_proto_rawDesc = "" +
 	"timeSplits\x124\n" +
 	"\tquestions\x18\a \x03(\v2\x16.career.v1.PmwQuestionR\tquestions\x12E\n" +
 	"\x0fprofile_options\x18\b \x01(\v2\x1c.career.v1.PmwProfileOptionsR\x0eprofileOptions\x12'\n" +
-	"\x0fcollect_contact\x18\t \x01(\bR\x0ecollectContact\x12#\n" +
-	"\rcontact_email\x18\n" +
-	" \x01(\tR\fcontactEmail\"\xc2\x01\n" +
+	"\x0fcollect_contact\x18\t \x01(\bR\x0ecollectContactJ\x04\b\n" +
+	"\x10\vR\rcontact_email\"\xc2\x01\n" +
 	"\n" +
 	"PmwSection\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +

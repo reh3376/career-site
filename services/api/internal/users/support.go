@@ -19,6 +19,10 @@ const (
 	// Written from the decision test's thanks page. The only
 	// category that may arrive with no sender name or address.
 	SupportCategoryDecisionTestFeedback SupportCategory = "decision_test_feedback"
+	// SupportCategoryPMWorkflow is a question or removal request from the
+	// PM workflow review's own contact page. Anonymous by construction:
+	// no session, no IP hash, no user agent (FSD FR-PMW-15).
+	SupportCategoryPMWorkflow SupportCategory = "pm_workflow"
 )
 
 type SupportMessage struct {
@@ -44,6 +48,10 @@ type SupportMessage struct {
 	// decision test's thanks page, and is what proves the sender
 	// finished a run rather than merely says so. Empty everywhere else.
 	DTSessionPublicID string
+	// PMWRespondentID is the survey response a PM workflow message is
+	// about, as its user_id, when the sender gave one. Empty everywhere
+	// else.
+	PMWRespondentID string
 }
 
 // ListSupportFilter narrows a ListSupport call. Zero values mean "no
@@ -85,6 +93,8 @@ type CreateSupportInput struct {
 	// Verified by the handler against dt_sessions before it gets here;
 	// an id that names no finished run arrives empty.
 	DTSessionPublicID string
+	// Shape-checked by the handler; only for the pm_workflow category.
+	PMWRespondentID string
 }
 
 // CreateSupport inserts a support-message row and returns it with the
@@ -95,10 +105,10 @@ func (r *Repo) CreateSupport(ctx context.Context, in CreateSupportInput) (*Suppo
       (category, subject, body, user_id, sender_name, sender_email,
        reply_channel, ip_hash, user_agent, ticket_id,
        hiring_role, hiring_jd_url, hiring_target_start,
-       dt_session_public_id)
+       dt_session_public_id, pmw_respondent_id)
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pending',
        NULLIF($10, ''), NULLIF($11, ''), NULLIF($12, ''),
-       NULLIF($13, '')::uuid)
+       NULLIF($13, '')::uuid, NULLIF($14, ''))
     RETURNING id, created_at
   `
 	m := &SupportMessage{
@@ -114,6 +124,7 @@ func (r *Repo) CreateSupport(ctx context.Context, in CreateSupportInput) (*Suppo
 		HiringJDURL:       in.HiringJDURL,
 		HiringTargetStart: in.HiringTargetStart,
 		DTSessionPublicID: in.DTSessionPublicID,
+		PMWRespondentID:   in.PMWRespondentID,
 	}
 	// Ticket id ($10 in the INSERT is unused; goose sets ticket_id to
 	// 'pending' inline and the UPDATE below rewrites it). The bind
@@ -123,7 +134,7 @@ func (r *Repo) CreateSupport(ctx context.Context, in CreateSupportInput) (*Suppo
 		string(in.Category), in.Subject, in.Body, in.UserID, in.SenderName,
 		in.SenderEmail, in.ReplyChannel, in.IPHash, in.UserAgent,
 		in.HiringRole, in.HiringJDURL, in.HiringTargetStart,
-		in.DTSessionPublicID,
+		in.DTSessionPublicID, in.PMWRespondentID,
 	).Scan(&m.ID, &m.CreatedAt); err != nil {
 		return nil, fmt.Errorf("insert support: %w", err)
 	}
@@ -192,7 +203,8 @@ func (r *Repo) ListSupport(ctx context.Context, f ListSupportFilter) (*ListSuppo
            created_at, updated_at, resolved_at,
            COALESCE(hiring_role, ''), COALESCE(hiring_jd_url, ''),
            COALESCE(hiring_target_start, ''),
-           COALESCE(dt_session_public_id::text, '')
+           COALESCE(dt_session_public_id::text, ''),
+           COALESCE(pmw_respondent_id, '')
     FROM support_messages
   ` + where + " ORDER BY created_at DESC LIMIT " + limArg + " OFFSET " + offArg
 
@@ -211,7 +223,7 @@ func (r *Repo) ListSupport(ctx context.Context, f ListSupportFilter) (*ListSuppo
 			&m.SenderName, &m.SenderEmail, &m.ReplyChannel, &m.TicketID,
 			&m.CreatedAt, &m.UpdatedAt, &m.ResolvedAt,
 			&m.HiringRole, &m.HiringJDURL, &m.HiringTargetStart,
-			&m.DTSessionPublicID,
+			&m.DTSessionPublicID, &m.PMWRespondentID,
 		); err != nil {
 			return nil, fmt.Errorf("scan support row: %w", err)
 		}

@@ -38,19 +38,58 @@ function destinations(text: string): string[] {
   return out;
 }
 
+// href={name}: a destination the source cannot show, so the check above
+// cannot see it. Each one is allowed by name, with what it is, so a new
+// one is a decision rather than an accident.
+const VARIABLE_HREFS: Record<string, string> = {
+  // The owner's decision of 2026-12-15: the survey offers a LinkedIn
+  // message beside its own contact page. LINKEDIN_URL, which
+  // getSocialLinks admits only as https://linkedin.com/in/<name>.
+  linkedin: "the owner's LinkedIn profile",
+};
+
+function variableHrefs(text: string): string[] {
+  return [...text.matchAll(/href\s*=\s*\{\s*([A-Za-z_$][\w$.]*)\s*\}/g)].map((m) => m[1]);
+}
+
 describe("the PM workflow review links to nothing else on the site", () => {
   const sectionFiles = files(SECTION, isSource);
 
   it("finds the section's pages", () => {
     expect(sectionFiles.some((f) => f.endsWith(path.join("pm_workflow", "page.tsx")))).toBe(true);
     expect(sectionFiles.some((f) => f.endsWith(path.join("thanks", "page.tsx")))).toBe(true);
+    expect(sectionFiles.some((f) => f.endsWith(path.join("contact", "page.tsx")))).toBe(true);
   });
 
-  it("names only its own pages, in-page anchors and email", () => {
+  it("names only its own pages and in-page anchors", () => {
     for (const f of sectionFiles) {
       for (const d of destinations(fs.readFileSync(f, "utf8"))) {
-        const ok = d.startsWith("/pm_workflow") || d.startsWith("#") || d.startsWith("mailto:") || d.startsWith("${");
+        const ok = d.startsWith("/pm_workflow") || d.startsWith("#") || d.startsWith("${");
         expect(ok, `${path.relative(WEB, f)} links to ${d}`).toBe(true);
+      }
+    }
+  });
+
+  it("links off the page only where a variable link was allowed by name", () => {
+    for (const f of sectionFiles) {
+      for (const name of variableHrefs(fs.readFileSync(f, "utf8"))) {
+        expect(name in VARIABLE_HREFS, `${path.relative(WEB, f)} links to {${name}}, which is not allowed by name`).toBe(
+          true,
+        );
+      }
+    }
+  });
+
+  // The owner decided on 2026-12-15 that no page of the survey shows an
+  // email address: respondents write through the survey's own Contact
+  // page. A placeholder at a reserved example domain shows nobody's.
+  it("shows no email address and no mail link", () => {
+    const address = /[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g;
+    for (const f of sectionFiles) {
+      const text = fs.readFileSync(f, "utf8");
+      expect(text.includes("mailto:"), `${path.relative(WEB, f)} has a mail link`).toBe(false);
+      for (const m of text.matchAll(address)) {
+        expect(/@example\.(com|org|net)$/.test(m[0]), `${path.relative(WEB, f)} shows ${m[0]}`).toBe(true);
       }
     }
   });
