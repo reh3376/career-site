@@ -6,3 +6,12 @@
 export function isTestRun(params: { get(name: string): string | null }): boolean {
   return params.get("test") === "1" || params.get("synthetic") === "1";
 }
+
+// Where a draft in progress is kept on the device. The test link and
+// the survey's own link keep separate drafts, so answers typed while
+// testing never turn up in, or get sent as, a real response. The real
+// key is the one the survey has always used, so a respondent's draft in
+// progress survives this.
+export function draftKey(formVersion: string | undefined, test: boolean): string {
+  return test ? `pmw-draft:test:${formVersion}` : `pmw-draft:${formVersion}`;
+}

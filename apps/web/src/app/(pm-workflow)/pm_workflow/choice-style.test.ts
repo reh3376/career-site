@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { CHOICE_OFF, CHOICE_ON } from "./choice-style";
+import { CHOICE, CHOICE_OFF, CHOICE_ON } from "./choice-style";
 
 // The owner's first pass found a picked answer hard to see. This holds
 // the fix with the real colour tokens in both modes: WCAG asks 4.5:1 for
@@ -57,5 +57,13 @@ describe("a picked answer", () => {
       expect(contrast(on, off), "picked against unpicked").toBeGreaterThanOrEqual(3);
       expect(contrast(on, card), "picked against the card").toBeGreaterThanOrEqual(3);
     });
+  });
+});
+
+// The fill used to fade in, so right after a click (and in a screenshot
+// taken then) a picked button still looked like an unpicked one.
+describe("a picked answer shows at full strength at once", () => {
+  it("has no transition on the pill", () => {
+    expect(CHOICE).not.toMatch(/\btransition/);
   });
 });

@@ -38,11 +38,11 @@ func TestSyntheticRunsAreCappedPerAddress(t *testing.T) {
 	}
 }
 
-// A test run that carries a bot-check token comes from a person using
-// the test link, so it goes through the check a respondent meets: a
-// failing token is refused, and the verified runs use none of the cap,
-// which is for the unchallenged runs of agents. A run without a token
-// never reaches the check.
+// The survey's test link sends no token, so its runs are the capped,
+// unchallenged ones. A test run that does carry a token is verified like
+// any response, so the flag never excuses a failed check: a failing
+// token is refused, and the verified runs use none of the cap. A run
+// without a token never reaches the check.
 func TestATestRunWithATokenIsVerifiedAndNotCapped(t *testing.T) {
 	h := NewPmWorkflow(quietLog(), nil)
 	v := &fakeVerifier{verdict: turnstile.Verdict{OK: false}}
