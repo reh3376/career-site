@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { isUntrackedPath } from "@/lib/public-routes";
 
 // A 404 for a URL that matched no route at all.
 //
@@ -16,7 +18,25 @@ import { SiteHeader } from "@/components/site-header";
 // It names the real destinations rather than offering only "go home",
 // because the usual way to arrive here is a link to a page that never
 // existed, and the useful reply is what does.
-export default function NotFound() {
+export default async function NotFound() {
+  // Next renders this page into the payload of every page, to show it
+  // at once if a not-found is thrown with no closer boundary. On the PM
+  // workflow review, which links to nothing on the site and promises
+  // its respondents anonymity (FR-PMW-15, 16), it must draw nothing of
+  // the site: no header, which resolves a session, and no links. The
+  // survey has its own not-found page, so this one is never shown
+  // there; it only has to be harmless. The proxy sets x-pathname for
+  // survey paths itself.
+  if (isUntrackedPath((await headers()).get("x-pathname") ?? "")) {
+    return (
+      <main className="flex-1">
+        <div className="mx-auto max-w-2xl px-6 py-24 sm:px-10 sm:py-32">
+          <p className="font-mono text-[11px] tracking-[0.14em] text-ink-3 uppercase">404</p>
+          <h1 className="font-display mt-3 text-4xl leading-[1.05] tracking-tight text-ink">That page is not here.</h1>
+        </div>
+      </main>
+    );
+  }
   return (
     <>
       <SiteHeader />
