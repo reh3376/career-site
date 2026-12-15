@@ -23,7 +23,7 @@ The content comes from the owner's PM Workflow Review worksheet, with every comp
 | 2026-12-15 | The admin can see every respondent and their answers, and save a CSV of one respondent, a chosen set or everyone, including and excluding columns and rows. |
 | 2026-12-15 | A link to the survey previews with its own icon and card, not the site's. |
 | 2026-12-15 | Not complete until data collection, data access, storage and backup are tested end to end and the owner has reviewed it live. |
-| Open | Final consent wording (`pmworkflow.Current.ConsentParagraphs`). |
+| 2026-12-15 | The consent text is approved for launch (`pmw-consent-2026-12-15.3`, served with `pmw-2026-12-15.3`). It says raw responses may be read by the people analysing them and the software tools they use, including AI assistants, because the read-only data API planned next lets an AI assistant in the owner's own project read them. |
 
 ## Respondent flow
 

@@ -23,10 +23,13 @@ import (
 // needs a new FormVersion, and a change to the consent text a new
 // ConsentVersion too: instrument_version_test.go fails until both are
 // right. The .2 revisions dropped the owner's email address from the
-// form and the consent text (owner's decision, 2026-12-15).
+// form and the consent text (owner's decision, 2026-12-15). The .3
+// revisions are the consent text the owner approved for launch on
+// 2026-12-15, which names AI assistants among the tools that may read
+// raw responses.
 const (
-	FormVersion    = "pmw-2026-12-15.2"
-	ConsentVersion = "pmw-consent-2026-12-15.2"
+	FormVersion    = "pmw-2026-12-15.3"
+	ConsentVersion = "pmw-consent-2026-12-15.3"
 )
 
 // Section is one workflow section.
@@ -104,7 +107,10 @@ var Current = Instrument{
 	ConsentParagraphs: []string{
 		"This survey is anonymous. It does not ask for your name or your company's name, and your IP address is not stored with your answers. An email address is optional, only for follow-up, and is kept apart from your answers and out of every dataset.",
 		"Your answers are saved under a random id (your user_id) and used, on their own and combined with other responses, to understand how construction project managers spend their time and to guide the design of project management software.",
-		"Summaries and short anonymous quotes may be published. Raw responses are not sold or shared outside the people analysing them.",
+		// The read-only data API planned next lets an AI assistant in the
+		// owner's own project read raw responses, so the consent says so
+		// from the first real response (owner's approval, 2026-12-15).
+		"Summaries and short anonymous quotes may be published. Raw responses are not sold or shared outside the people analysing them and the software tools they use, including AI assistants.",
 		"Please leave names of people, clients and companies out of your answers. Answers that identify someone may be excluded.",
 		// Removal goes through the survey's own contact page (owner's
 		// decision, 2026-12-15): no page of the survey shows an email
