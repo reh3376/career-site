@@ -9,9 +9,19 @@ export const metadata: Metadata = { title: "Thank you" };
 // their response. Removal goes through the survey's own Contact page
 // (owner's decision, 2026-12-15: no page of the survey shows an email
 // address). The link carries the id, so the form opens on a removal
-// request with the id filled in and cannot get it wrong.
-export default async function PmWorkflowThanks({ searchParams }: { searchParams: Promise<{ id?: string }> }) {
-  const { id } = await searchParams;
+// request with the id filled in and cannot get it wrong. After a run
+// through the test link (FR-PMW-14) the page says it went in as a test;
+// a removal request about it is labelled from the stored flag by the
+// api, so the contact link needs nothing more.
+export default async function PmWorkflowThanks({
+  searchParams,
+}: {
+  searchParams: Promise<{ id?: string; test?: string }>;
+}) {
+  const { id, test: testParam } = await searchParams;
+  // Set by the form's own redirect after a test run, which always
+  // writes test=1.
+  const test = testParam === "1";
   const shown = id && /^pmw_[a-z2-7]{12}$/.test(id) ? id : "";
   const surveyAddress = `${SITE_ORIGIN.replace(/^https?:\/\//, "")}/pm_workflow`;
   return (
@@ -24,6 +34,11 @@ export default async function PmWorkflowThanks({ searchParams }: { searchParams:
         Thank you. Your answers are in.
       </h1>
       <div className="mt-8 space-y-5 text-base leading-relaxed text-ink-2">
+        {test ? (
+          <p role="status" className="rounded-md border border-accent px-4 py-3 text-sm text-accent">
+            Test run. This response was stored as a test and kept apart from the real responses.
+          </p>
+        ) : null}
         <p>
           Real accounts of how the work gets done are rare and worth a lot. Yours will be read alongside other project
           managers&apos; and used to shape tools that fit the job rather than the other way round.

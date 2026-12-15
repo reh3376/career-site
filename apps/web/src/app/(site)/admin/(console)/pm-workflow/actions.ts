@@ -29,6 +29,22 @@ export async function setPmwReviewAction(formData: FormData): Promise<void> {
   revalidatePath(`/admin/pm-workflow/${id}`);
 }
 
+// Marks a response as a test run (test=1) or back as a real response.
+// A test run leaves every real list, scope and dataset; the change is
+// kept in its history, with the note.
+export async function setPmwTestAction(formData: FormData): Promise<void> {
+  const cookie = await getSessionCookie();
+  if (!cookie) return;
+  const id = String(formData.get("respondent_id") ?? "");
+  await callApi({
+    path: `${SVC}/SetPmWorkflowTest`,
+    body: { respondentId: id, test: formData.get("test") === "1", note: String(formData.get("note") ?? "") },
+    cookie,
+  });
+  revalidatePath("/admin/pm-workflow");
+  revalidatePath(`/admin/pm-workflow/${id}`);
+}
+
 // Deletes a response because its respondent asked. Needs the confirm
 // box ticked: this is the one irreversible action on the page.
 export async function withdrawPmwAction(formData: FormData): Promise<void> {

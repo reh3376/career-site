@@ -5,7 +5,7 @@ import type { Metadata } from "next";
 import { callApi } from "@/lib/api-fetch";
 import { getSessionCookie } from "@/lib/session";
 
-import { setPmwReviewAction, withdrawPmwAction } from "../actions";
+import { setPmwReviewAction, setPmwTestAction, withdrawPmwAction } from "../actions";
 import { RespondentCsv } from "../downloads";
 import { STATUS_LABEL, minutes, type PmwSummary } from "../types";
 
@@ -22,7 +22,14 @@ type Detail = {
   openAnswers?: { questionId: string; text?: string }[];
   notes?: string;
   reviewNote?: string;
-  history?: { status?: string; reason?: string; note?: string; createdAt?: string; reviewerEmail?: string }[];
+  history?: {
+    kind?: string;
+    status?: string;
+    reason?: string;
+    note?: string;
+    createdAt?: string;
+    reviewerEmail?: string;
+  }[];
   contactEmail?: string;
   wantsFollowup?: boolean;
   consentVersion?: string;
@@ -57,7 +64,12 @@ export default async function PmwResponse({ params }: { params: Promise<{ id: st
         Submitted {s.submittedAt?.replace("T", " ").slice(0, 16)} UTC · form {s.formVersion} · consent {d.consentVersion} ·{" "}
         {minutes(s.secondsToComplete)} · {STATUS_LABEL[s.reviewStatus ?? ""]}
         {s.reviewReason ? ` (${s.reviewReason})` : ""}
-        {s.synthetic ? " · synthetic" : ""}
+        {s.synthetic ? (
+          <>
+            {" · "}
+            <span className="text-accent">test run</span>
+          </>
+        ) : null}
       </p>
 
       <form action={setPmwReviewAction} className="mt-8 rounded-md border border-line-strong bg-paper-2 px-5 py-5">
@@ -90,13 +102,35 @@ export default async function PmwResponse({ params }: { params: Promise<{ id: st
           <ul className="mt-5 space-y-1 text-sm text-ink-2">
             {(d.history ?? []).map((h, i) => (
               <li key={i}>
-                {h.createdAt?.replace("T", " ").slice(0, 16)} · {STATUS_LABEL[h.status ?? ""]}
-                {h.reason ? ` (${h.reason})` : ""} · {h.reviewerEmail}
+                {h.createdAt?.replace("T", " ").slice(0, 16)} ·{" "}
+                {h.kind === "test"
+                  ? "Marked as a test run"
+                  : h.kind === "real"
+                    ? "Marked as a real response"
+                    : `${STATUS_LABEL[h.status ?? ""]}${h.reason ? ` (${h.reason})` : ""}`}{" "}
+                · {h.reviewerEmail}
                 {h.note ? ` · ${h.note}` : ""}
               </li>
             ))}
           </ul>
         ) : null}
+      </form>
+
+      {/* Test runs are a lane of their own (FR-PMW-14): one sent without
+          the test link, or a real response given it, is moved here. */}
+      <form action={setPmwTestAction} className="mt-6 rounded-md border border-line px-5 py-5">
+        <input type="hidden" name="respondent_id" value={s.respondentId} />
+        <input type="hidden" name="test" value={s.synthetic ? "0" : "1"} />
+        <h2 className="font-mono text-[11px] tracking-[0.14em] text-ink-3 uppercase">Test run</h2>
+        <p className="mt-2 text-sm text-ink-2">
+          {s.synthetic
+            ? "This is a test run. It stays out of every real list, scope and dataset, and is exported only under the Test runs scope."
+            : "A real response. If it was a test, mark it as one: it leaves every real list, scope and dataset, and can be marked back."}
+        </p>
+        <input name="note" placeholder="Why (kept in the history, never exported)" className={`${FIELD} mt-3 w-full`} />
+        <button type="submit" className="mt-3 rounded-md border border-accent px-6 py-2 text-sm text-accent">
+          {s.synthetic ? "Mark as a real response" : "Mark as a test run"}
+        </button>
       </form>
 
       {d.contactEmail ? (
@@ -191,14 +225,12 @@ export default async function PmwResponse({ params }: { params: Promise<{ id: st
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3">
           <RespondentCsv id={s.respondentId} synthetic={Boolean(s.synthetic)} />
-          {s.synthetic ? null : (
-            <Link
-              href={`/admin/pm-workflow/export?dataset=answers&scope=everything&ids=${s.respondentId}`}
-              className="text-sm text-accent"
-            >
-              Choose columns and rows
-            </Link>
-          )}
+          <Link
+            href={`/admin/pm-workflow/export?dataset=answers&scope=${s.synthetic ? "test" : "everything"}&ids=${s.respondentId}`}
+            className="text-sm text-accent"
+          >
+            Choose columns and rows
+          </Link>
         </div>
       </div>
 

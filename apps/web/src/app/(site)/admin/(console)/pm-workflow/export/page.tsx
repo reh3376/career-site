@@ -24,11 +24,14 @@ const DATASETS = [
   { v: "time_split", label: "Time split" },
   { v: "open_answers", label: "Open answers" },
 ];
+// The three real scopes never hold a test run; the test scope holds
+// nothing else (FR-PMW-14), so a file is all real or all test.
 const SCOPES = [
   { v: "curated", label: "Curated", note: "accepted only" },
   { v: "usable", label: "Usable", note: "everything not excluded" },
   { v: "everything", label: "Everything", note: "excluded too" },
 ];
+const TEST_SCOPE = { v: "test", label: "Test runs", note: "test data only, never real" };
 const USER_ID = /^pmw_[a-z2-7]{12}$/;
 const MAX_IDS = 500;
 
@@ -76,7 +79,8 @@ export default async function PmwExport({ searchParams }: { searchParams: Promis
   // Respondents named by id are wanted whatever their review status, so
   // a list of ids starts at "everything"; a whole-survey file starts at
   // the curated set.
-  const scope = SCOPES.find((s) => s.v === sp.scope)?.v ?? (ids.length ? "everything" : "curated");
+  const scope = [...SCOPES, TEST_SCOPE].find((s) => s.v === sp.scope)?.v ?? (ids.length ? "everything" : "curated");
+  const testScope = scope === TEST_SCOPE.v;
 
   // A mistyped id refuses the load rather than being skipped: skipping
   // the only id given would quietly widen the file to everyone.
@@ -111,7 +115,8 @@ export default async function PmwExport({ searchParams }: { searchParams: Promis
       </h1>
       <p className="mt-6 max-w-xl text-base leading-relaxed text-ink-2">
         Choose a dataset and whose responses are in it, then tick the columns and rows the file should carry. The CSV
-        holds exactly what is ticked. Every file is keyed on user_id. Synthetic responses are never exported.
+        holds exactly what is ticked. Every file is keyed on user_id. Test runs are only ever in the Test runs scope,
+        which holds nothing else.
       </p>
 
       <form
@@ -130,6 +135,10 @@ export default async function PmwExport({ searchParams }: { searchParams: Promis
               </label>
             ))}
           </div>
+          <label className="mt-3 flex items-center gap-2 border-t border-line pt-3 text-sm text-ink">
+            <input type="radio" name="scope" value={TEST_SCOPE.v} defaultChecked={testScope} />
+            {TEST_SCOPE.label} <span className="text-ink-3">({TEST_SCOPE.note})</span>
+          </label>
         </fieldset>
         <label className="mt-5 block">
           <span className="font-mono text-[11px] tracking-[0.14em] text-ink-3 uppercase">Respondents</span>
@@ -168,17 +177,28 @@ export default async function PmwExport({ searchParams }: { searchParams: Promis
           : `${ids.length === 1 ? "One respondent" : `${ids.length} respondents`}, ${scope} scope: ${ids.slice(0, 3).join(", ")}${ids.length > 3 ? " and more" : ""}.`}
         {table ? ` ${table.rows.length} rows from ${table.respondents} respondents loaded.` : ""}
       </p>
+      {testScope ? (
+        <p className="mt-4 rounded-md border border-accent px-4 py-3 text-sm text-accent">
+          Test runs only. Nothing in this file is real data.
+        </p>
+      ) : null}
       {"error" in result ? <p className="mt-4 text-sm text-signal">{result.error}</p> : null}
       {missing.length ? (
         <p className="mt-2 text-sm text-ink-3">
-          No rows here for {missing.join(", ")}: not in this scope, synthetic, or nothing answered in this dataset.
+          No rows here for {missing.join(", ")}:{" "}
+          {testScope ? "not a test run" : "not in this scope, a test run (Test runs scope only)"}, or nothing answered in
+          this dataset.
         </p>
       ) : null}
 
       {table && table.rows.length > 0 ? (
         <ExportBuilder key={href(dataset, scope, ids)} table={table} filenameBase={`pm-workflow-${dataset}-${scope}${who}`} />
       ) : table ? (
-        <p className="mt-8 text-sm text-ink-3">Nothing in this dataset matches. Accept some responses, or widen the scope.</p>
+        <p className="mt-8 text-sm text-ink-3">
+          {testScope
+            ? "No test runs in this dataset."
+            : "Nothing in this dataset matches. Accept some responses, or widen the scope."}
+        </p>
       ) : null}
 
       {/* Only beside a table that loaded: after a refused id list, ids

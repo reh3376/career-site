@@ -21,6 +21,7 @@ import {
   type TaskState,
   type ToolState,
 } from "./form-types";
+import { isTestRun } from "./test-run";
 
 // The PM workflow review (docs/fsd-pm-workflow.md).
 //
@@ -334,7 +335,7 @@ function Select({
 export function SurveyForm({ form, turnstileSiteKey }: { form: PmwForm; turnstileSiteKey: string }) {
   const router = useRouter();
   const params = useSearchParams();
-  const synthetic = params.get("synthetic") === "1";
+  const test = isTestRun(params);
 
   // Restored in the initializer rather than an effect. This component
   // renders on the client only (survey-loader.tsx), so localStorage
@@ -388,7 +389,7 @@ export function SurveyForm({ form, turnstileSiteKey }: { form: PmwForm; turnstil
         startedAtMs: saved.startedAt,
         turnstileToken: token,
         website: honeypot.current?.value ?? "",
-        synthetic,
+        synthetic: test,
       });
       const res = await pmWorkflowClient.submitPmWorkflow(req);
       try {
@@ -396,7 +397,7 @@ export function SurveyForm({ form, turnstileSiteKey }: { form: PmwForm; turnstil
       } catch {
         // Nothing to clean up in a private window.
       }
-      router.push(`/pm_workflow/thanks?id=${encodeURIComponent(res.respondentId)}`);
+      router.push(`/pm_workflow/thanks?id=${encodeURIComponent(res.respondentId)}${test ? "&test=1" : ""}`);
     } catch (e) {
       setError(
         e instanceof ConnectError
@@ -410,6 +411,11 @@ export function SurveyForm({ form, turnstileSiteKey }: { form: PmwForm; turnstil
 
   return (
     <div className="mt-10 space-y-12">
+      {test ? (
+        <p role="status" className="rounded-md border border-accent px-4 py-3 text-sm text-accent">
+          Test run. This response is stored as a test and kept apart from the real responses.
+        </p>
+      ) : null}
       <nav aria-label="Sections" className="flex flex-wrap gap-2 text-sm">
         {(form.sections ?? []).map((s) => (
           <a key={s.id} href={`#${s.id}`} className="rounded-md border border-line px-3 py-1 text-ink-2 hover:border-accent hover:text-accent">
@@ -695,11 +701,12 @@ export function SurveyForm({ form, turnstileSiteKey }: { form: PmwForm; turnstil
         <p className="text-sm text-ink-3">
           {answered} task{answered === 1 ? "" : "s"} marked up. You can submit with as much or as little as you like.
         </p>
-        {!synthetic ? (
-          <div className="mt-4">
-            <Turnstile siteKey={turnstileSiteKey} action="pm-workflow" resetOn={attempt} onToken={setToken} />
-          </div>
-        ) : null}
+        {/* Shown on the test link too, so a person testing meets the check a
+            respondent meets. An agent's run cannot pass it and sends no
+            token; the api lets that through capped instead (FR-PMW-14). */}
+        <div className="mt-4">
+          <Turnstile siteKey={turnstileSiteKey} action="pm-workflow" resetOn={attempt} onToken={setToken} />
+        </div>
         {error ? <p className="mt-4 text-sm text-signal">{error}</p> : null}
         <button
           type="button"

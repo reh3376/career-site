@@ -7,6 +7,7 @@ import (
 	"connectrpc.com/connect"
 
 	v1 "github.com/reh3376/career-site/services/api/gen/career/v1"
+	"github.com/reh3376/career-site/services/api/internal/turnstile"
 )
 
 // A synthetic run is not challenged, so it is capped per address
@@ -34,5 +35,41 @@ func TestSyntheticRunsAreCappedPerAddress(t *testing.T) {
 	}
 	if c := run("198.51.100.1", false); c != connect.CodeUnavailable {
 		t.Fatalf("a real response from a capped address: got %v, want it allowed", c)
+	}
+}
+
+// A test run that carries a bot-check token comes from a person using
+// the test link, so it goes through the check a respondent meets: a
+// failing token is refused, and the verified runs use none of the cap,
+// which is for the unchallenged runs of agents. A run without a token
+// never reaches the check.
+func TestATestRunWithATokenIsVerifiedAndNotCapped(t *testing.T) {
+	h := NewPmWorkflow(quietLog(), nil)
+	v := &fakeVerifier{verdict: turnstile.Verdict{OK: false}}
+	h.SetTurnstile(v)
+	run := func(token string) connect.Code {
+		req := connect.NewRequest(&v1.SubmitPmWorkflowRequest{Synthetic: true, TurnstileToken: token})
+		req.Header().Set("X-Real-IP", "198.51.100.7")
+		_, err := h.SubmitPmWorkflow(context.Background(), req)
+		return connect.CodeOf(err)
+	}
+	if c := run("a-failing-token"); c != connect.CodeFailedPrecondition {
+		t.Fatalf("a test run whose token fails: got %v, want FailedPrecondition", c)
+	}
+	if v.calls != 1 || v.gotTok != "a-failing-token" || v.gotIP != "198.51.100.7" {
+		t.Fatalf("the token was not verified: calls %d token %q ip %q", v.calls, v.gotTok, v.gotIP)
+	}
+	v.verdict = turnstile.Verdict{OK: true}
+	for i := range pmwSyntheticPerHour + 5 {
+		if c := run("a-good-token"); c != connect.CodeUnavailable {
+			t.Fatalf("verified test run %d: got %v, want it allowed and never capped", i+1, c)
+		}
+	}
+	calls := v.calls
+	if c := run(""); c != connect.CodeUnavailable {
+		t.Fatalf("an agent's run from the same address: got %v; the verified runs should have used none of the cap", c)
+	}
+	if v.calls != calls {
+		t.Fatal("a test run without a token was sent to the bot check")
 	}
 }

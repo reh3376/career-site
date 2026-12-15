@@ -424,7 +424,9 @@ var Datasets = map[string]string{
 }
 
 // ScopeFilter turns an export scope into the view's own column, so the
-// definitions of usable and curated stay in SQL.
+// definitions of usable and curated stay in SQL. curated, usable and
+// everything are real responses only; test is test runs only, and the
+// one scope that holds them, so testing never mixes with real data.
 func ScopeFilter(scope string) (string, error) {
 	switch scope {
 	case "", "curated":
@@ -433,6 +435,8 @@ func ScopeFilter(scope string) (string, error) {
 		return "usable", nil
 	case "everything":
 		return "NOT is_synthetic", nil
+	case "test":
+		return "is_synthetic", nil
 	}
 	return "", invalid("unknown scope %q", scope)
 }

@@ -16,15 +16,17 @@ exist.
 
 ## What is true today, checked rather than assumed
 
-**Every method declares a level.** 179 of them, and none missing:
+**Every method declares a level.** 188 of them, and none missing:
 
 | level | methods |
 |---|---|
-| `AUTH_LEVEL_ADMIN` | 109 |
+| `AUTH_LEVEL_ADMIN` | 116 |
 | `AUTH_LEVEL_MEMBER` | 53 |
-| `AUTH_LEVEL_PUBLIC` | 17 |
+| `AUTH_LEVEL_PUBLIC` | 19 |
 
-(44 and 16 until 2026-10-09, when `Logout` was moved to PUBLIC. See S1.)
+(44 and 16 until 2026-10-09, when `Logout` was moved to PUBLIC. See S1.
+109 and 17 until 2026-12-15, when the PM workflow review added six admin
+and two public methods, and its test runs a seventh admin method.)
 
 **Nothing reads those declarations.** There are no Connect interceptors
 in the codebase at all. Enforcement is hand-written, one call per handler

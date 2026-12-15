@@ -1,10 +1,12 @@
 package users
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/reh3376/career-site/services/api/internal/pmworkflow"
 )
@@ -13,7 +15,19 @@ import (
 // history, export by scope and user_id, withdraw with a tombstone. The
 // governance rules live in SQL (views, CHECKs, cascades), which only a
 // real database can prove.
-func TestPMWorkflowLifecycleAgainstPostgres(t *testing.T) {
+// pmwFix is a throwaway instrument version and admin, and a way to
+// store a response under them, all removed when the test ends.
+type pmwFix struct {
+	r       *Repo
+	ctx     context.Context
+	adminID int64
+	// submit stores a response, with a follow-up address when email is
+	// not empty, as a test run when test is set.
+	submit func(email string, test bool) string
+}
+
+func pmwFixture(t *testing.T) pmwFix {
+	t.Helper()
 	r, ctx := dtTestRepo(t)
 	// A throwaway instrument version, so the test never writes the real
 	// version's pmw_instruments row with a stand-in definition.
@@ -32,7 +46,7 @@ func TestPMWorkflowLifecycleAgainstPostgres(t *testing.T) {
 	}
 	t.Cleanup(func() { _, _ = r.pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, adminID) })
 
-	submit := func(email string) string {
+	submit := func(email string, test bool) string {
 		t.Helper()
 		hours, pain := 6.5, 5
 		resp := pmworkflow.Response{
@@ -45,7 +59,7 @@ func TestPMWorkflowLifecycleAgainstPostgres(t *testing.T) {
 			Tools:        []pmworkflow.ToolAnswer{{ToolID: "T05", Uses: "yes", Product: "Vista"}},
 			TimeSplit:    []pmworkflow.SplitAnswer{{SplitID: "S1", Percent: 35}, {SplitID: "S3", Percent: 25}},
 			Open:         []pmworkflow.OpenAnswer{{QuestionID: "Q5", Answer: "Cash position"}},
-			ContactEmail: email, WantsFollowup: email != "",
+			ContactEmail: email, WantsFollowup: email != "", Synthetic: test,
 		}
 		if err := in.Check(&resp); err != nil {
 			t.Fatal(err)
@@ -57,8 +71,14 @@ func TestPMWorkflowLifecycleAgainstPostgres(t *testing.T) {
 		t.Cleanup(func() { _, _ = r.pool.Exec(ctx, `DELETE FROM pmw_respondents WHERE public_id = $1`, id) })
 		return id
 	}
-	a := submit("pm@example.test")
-	b := submit("")
+	return pmwFix{r: r, ctx: ctx, adminID: adminID, submit: submit}
+}
+
+func TestPMWorkflowLifecycleAgainstPostgres(t *testing.T) {
+	f := pmwFixture(t)
+	r, ctx, adminID := f.r, f.ctx, f.adminID
+	a := f.submit("pm@example.test", false)
+	b := f.submit("", false)
 
 	// Not curated until accepted.
 	if d, err := r.PMWExport(ctx, "respondents", "curated", []string{a, b}); err != nil || d.Rows != 0 {
@@ -183,5 +203,116 @@ func TestPMWorkflowLifecycleAgainstPostgres(t *testing.T) {
 	}
 	if ok, _ := r.PMWWithdraw(ctx, a, "", adminID); ok {
 		t.Fatal("a second withdrawal reported a deletion")
+	}
+}
+
+// Test runs are a lane of their own (FR-PMW-14). One submitted through
+// the test link, and a real response the owner marks as a test, both
+// leave every real scope, even accepted, and appear only under the test
+// scope and the test-runs list. Marking is not reviewing: the verdict
+// stays. Marking one back returns it. Each change is in its history and
+// moves updated_at, so a sync reading changes by time sees it.
+func TestPMWorkflowTestRunsStayApartAgainstPostgres(t *testing.T) {
+	f := pmwFixture(t)
+	r, ctx := f.r, f.ctx
+	real := f.submit("", false)
+	linked := f.submit("", true)
+	marked := f.submit("", false)
+	ids := []string{real, linked, marked}
+	for _, id := range ids {
+		if err := r.PMWSetReview(ctx, id, "accepted", "", "", f.adminID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var before time.Time
+	_ = r.pool.QueryRow(ctx, `SELECT updated_at FROM pmw_respondents WHERE public_id = $1`, marked).Scan(&before)
+	if err := r.PMWSetTest(ctx, marked, true, "the owner's own check", f.adminID); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.PMWSetTest(ctx, "pmw_aaaaaaaaaaaa", true, "", f.adminID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("marking an unknown response: %v", err)
+	}
+
+	holds := func(dataset, scope string) map[string]bool {
+		t.Helper()
+		tab, err := r.PMWTable(ctx, dataset, scope, ids)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]bool{}
+		for _, row := range tab.Rows {
+			got[row[0]] = true
+		}
+		return got
+	}
+	for _, ds := range []string{"respondents", "tasks", "answers"} {
+		for _, scope := range []string{"curated", "usable", "everything"} {
+			if got := holds(ds, scope); !got[real] || got[linked] || got[marked] {
+				t.Fatalf("%s/%s: %v, want the real response only", ds, scope, got)
+			}
+		}
+		if got := holds(ds, "test"); got[real] || !got[linked] || !got[marked] {
+			t.Fatalf("%s/test: %v, want the two test runs only", ds, got)
+		}
+	}
+	if d, err := r.PMWExport(ctx, "all", "test", ids); err != nil || d.Respondents != 2 || strings.Contains(d.Content, real) {
+		t.Fatalf("json export of the test runs: %d respondents, err %v", d.Respondents, err)
+	}
+	if !strings.Contains(func() string { d, _ := r.PMWExport(ctx, "tasks", "test", ids); return d.Filename }(), "-test-") {
+		t.Fatal("a test export's file name does not say test")
+	}
+
+	listed := func(includeSynthetic, testRuns bool) map[string]bool {
+		t.Helper()
+		rows, _, err := r.PMWList(ctx, "all", includeSynthetic, testRuns)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]bool{}
+		for _, s := range rows {
+			got[s.PublicID] = true
+		}
+		return got
+	}
+	if got := listed(false, false); !got[real] || got[linked] || got[marked] {
+		t.Fatal("the real list shows a test run")
+	}
+	if got := listed(false, true); got[real] || !got[linked] || !got[marked] {
+		t.Fatal("the test-runs list is not the test runs alone")
+	}
+	if got := listed(true, false); !got[real] || !got[linked] || !got[marked] {
+		t.Fatal("include_synthetic does not show both")
+	}
+
+	det, err := r.PMWGet(ctx, marked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !det.Summary.Synthetic || det.Summary.ReviewStatus != "accepted" || len(det.History) != 2 {
+		t.Fatalf("after marking: synthetic %v status %q history %d", det.Summary.Synthetic, det.Summary.ReviewStatus, len(det.History))
+	}
+	if h := det.History[0]; h.Kind != "test" || h.Status != "accepted" || h.Note != "the owner's own check" || h.ReviewerEmail == "" {
+		t.Fatalf("the marking's history entry: %+v", h)
+	}
+	if det.History[1].Kind != "review" {
+		t.Fatalf("a judgement's history entry: %+v", det.History[1])
+	}
+	var after time.Time
+	_ = r.pool.QueryRow(ctx, `SELECT updated_at FROM pmw_respondents WHERE public_id = $1`, marked).Scan(&after)
+	if !after.After(before) {
+		t.Fatalf("updated_at did not move: %v then %v", before, after)
+	}
+
+	if err := r.PMWSetTest(ctx, marked, false, "real after all", f.adminID); err != nil {
+		t.Fatal(err)
+	}
+	if got := holds("respondents", "curated"); !got[marked] {
+		t.Fatal("marked back as real, it is not curated again")
+	}
+	if got := holds("respondents", "test"); got[marked] {
+		t.Fatal("marked back as real, it is still a test run")
+	}
+	if det, _ := r.PMWGet(ctx, marked); det == nil || det.History[0].Kind != "real" || det.Summary.Synthetic {
+		t.Fatal("marking back is not in the history")
 	}
 }

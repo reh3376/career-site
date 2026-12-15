@@ -23,7 +23,8 @@ const BUTTON =
 // Every answer in one response, in the form's order, from the same
 // dataset the builder's "All answers" tab shows. Scope "everything",
 // because the admin asked for this respondent by name: their review
-// status should not hide them. Synthetic responses are never exported.
+// status should not hide them. A test run is exported under the test
+// scope, the only one that holds it, and its file says so.
 export function RespondentCsv({ id, synthetic }: { id: string; synthetic: boolean }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
@@ -31,7 +32,7 @@ export function RespondentCsv({ id, synthetic }: { id: string; synthetic: boolea
   async function download() {
     setBusy(true);
     setMsg("");
-    const r = await exportPmwAction("answers", "everything", [id]);
+    const r = await exportPmwAction("answers", synthetic ? "test" : "everything", [id]);
     setBusy(false);
     if ("error" in r) {
       setMsg(r.error);
@@ -41,11 +42,10 @@ export function RespondentCsv({ id, synthetic }: { id: string; synthetic: boolea
       setMsg("Nothing to export.");
       return;
     }
-    saveFile(r.content, r.contentType, `pm-workflow-${id}.csv`);
+    saveFile(r.content, r.contentType, synthetic ? `pm-workflow-test-${id}.csv` : `pm-workflow-${id}.csv`);
     setMsg(`${r.rows} rows saved.`);
   }
 
-  if (synthetic) return <p className="text-sm text-ink-3">Synthetic responses are never exported.</p>;
   return (
     <span className="flex flex-wrap items-center gap-3">
       <button type="button" disabled={busy} onClick={download} className={BUTTON}>

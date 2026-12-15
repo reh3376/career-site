@@ -94,7 +94,11 @@ export default async function AdminLayout({ children }: { children: ReactNode })
         </p>
       </aside>
 
-      <div>{children}</div>
+      {/* min-w-0: a grid track never shrinks below its widest content
+          otherwise, so one wide table (the PM workflow export builder's)
+          widened the whole column past the window, forms and notices
+          with it, and the table's own scroll box never scrolled. */}
+      <div className="min-w-0">{children}</div>
     </div>
   );
 }
