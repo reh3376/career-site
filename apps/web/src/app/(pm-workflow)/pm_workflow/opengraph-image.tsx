@@ -55,7 +55,7 @@ export default function Image() {
             How does a project manager&apos;s week really go?
           </div>
           <div style={{ fontSize: 32, lineHeight: 1.35, color: INK_2, maxWidth: 980 }}>
-            Mark up a draft of a construction PM&apos;s day, week, month and year until it matches yours. About 20 to 40
+            Mark up a draft of a construction PM&apos;s day, week, month and year until it matches yours. About 30 to 45
             minutes, anonymous.
           </div>
         </div>

@@ -25,6 +25,7 @@ The content comes from the owner's PM Workflow Review worksheet, with every comp
 | 2026-12-15 | Not complete until data collection, data access, storage and backup are tested end to end and the owner has reviewed it live. |
 | 2026-12-15 | The consent text is approved for launch (`pmw-consent-2026-12-15.3`, served with `pmw-2026-12-15.3`). It says raw responses may be read by the people analysing them and the software tools they use, including AI assistants, because the read-only data API planned next lets an AI assistant in the owner's own project read them. |
 | 2026-12-15 | Tests never mix with real data. A test link, `/pm_workflow?test=1`, stores a response as a test run, and the console can mark any response as a test run, or back. Test runs are listed apart and exported only under a scope of their own. |
+| 2026-12-15 | The page opens in the owner's own words: the list is a general starting point and not exhaustive, he is asking so he can build better tools for project managers, and it takes about 30 to 45 minutes. The link preview and card say 30 to 45 minutes too. The questions and the consent are unchanged, so the versions stay at .3. |
 
 ## Respondent flow
 
