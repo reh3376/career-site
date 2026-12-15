@@ -9,15 +9,15 @@
     "botNames": [
       "dependabot[bot]"
     ],
-    "byAssistant": 596,
+    "byAssistant": 598,
     "byBot": 28,
     "byOwner": 47,
-    "commits": 1095,
+    "commits": 1097,
     "days": 89,
     "firstCommit": "2026-09-18",
     "lastCommit": "2026-12-15",
     "merges": 424,
-    "nonMerge": 671,
+    "nonMerge": 673,
     "ownerNames": [
       "Roger Edward Henley II",
       "Roger Henley"
@@ -30,7 +30,7 @@
         {
           "files": 187,
           "language": "Go",
-          "lines": 54322
+          "lines": 54328
         },
         {
           "files": 187,
@@ -68,7 +68,7 @@
           "lines": 268
         }
       ],
-      "lines": 120061
+      "lines": 120067
     },
     "config": {
       "files": 35,
@@ -145,7 +145,7 @@
         {
           "files": 114,
           "language": "Go",
-          "lines": 23487
+          "lines": 23489
         },
         {
           "files": 22,
@@ -158,7 +158,7 @@
           "lines": 807
         }
       ],
-      "lines": 26431
+      "lines": 26433
     }
   },
   "structure": {
