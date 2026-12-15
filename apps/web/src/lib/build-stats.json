@@ -9,15 +9,15 @@
     "botNames": [
       "dependabot[bot]"
     ],
-    "byAssistant": 587,
+    "byAssistant": 596,
     "byBot": 28,
     "byOwner": 47,
-    "commits": 1085,
+    "commits": 1095,
     "days": 89,
     "firstCommit": "2026-09-18",
     "lastCommit": "2026-12-15",
-    "merges": 423,
-    "nonMerge": 662,
+    "merges": 424,
+    "nonMerge": 671,
     "ownerNames": [
       "Roger Edward Henley II",
       "Roger Henley"
@@ -25,27 +25,27 @@
   },
   "lines": {
     "code": {
-      "files": 631,
+      "files": 638,
       "languages": [
         {
           "files": 187,
           "language": "Go",
-          "lines": 54211
+          "lines": 54322
         },
         {
-          "files": 184,
+          "files": 187,
           "language": "TSX",
-          "lines": 34236
+          "lines": 34537
         },
         {
-          "files": 83,
+          "files": 84,
           "language": "SQL",
-          "lines": 10121
+          "lines": 10166
         },
         {
-          "files": 87,
+          "files": 90,
           "language": "TypeScript",
-          "lines": 8674
+          "lines": 8760
         },
         {
           "files": 33,
@@ -55,12 +55,12 @@
         {
           "files": 22,
           "language": "Shell",
-          "lines": 3436
+          "lines": 3452
         },
         {
           "files": 34,
           "language": "Email templates",
-          "lines": 766
+          "lines": 768
         },
         {
           "files": 1,
@@ -68,7 +68,7 @@
           "lines": 268
         }
       ],
-      "lines": 119500
+      "lines": 120061
     },
     "config": {
       "files": 35,
@@ -92,10 +92,10 @@
         {
           "files": 20,
           "language": "Protobuf",
-          "lines": 10606
+          "lines": 10630
         }
       ],
-      "lines": 10606
+      "lines": 10630
     },
     "documentation": {
       "files": 150,
@@ -103,10 +103,10 @@
         {
           "files": 150,
           "language": "Markdown",
-          "lines": 41945
+          "lines": 41953
         }
       ],
-      "lines": 41945
+      "lines": 41953
     },
     "generated": {
       "files": 82,
@@ -114,12 +114,12 @@
         {
           "files": 38,
           "language": "Go",
-          "lines": 59759
+          "lines": 59784
         },
         {
           "files": 20,
           "language": "TypeScript",
-          "lines": 33026
+          "lines": 33050
         },
         {
           "files": 1,
@@ -129,7 +129,7 @@
         {
           "files": 22,
           "language": "Python",
-          "lines": 4131
+          "lines": 4133
         },
         {
           "files": 1,
@@ -137,20 +137,20 @@
           "lines": 183
         }
       ],
-      "lines": 102898
+      "lines": 102949
     },
     "tests": {
-      "files": 136,
+      "files": 142,
       "languages": [
         {
-          "files": 111,
+          "files": 114,
           "language": "Go",
-          "lines": 23105
+          "lines": 23487
         },
         {
-          "files": 19,
+          "files": 22,
           "language": "TypeScript",
-          "lines": 1956
+          "lines": 2137
         },
         {
           "files": 6,
@@ -158,7 +158,7 @@
           "lines": 807
         }
       ],
-      "lines": 25868
+      "lines": 26431
     }
   },
   "structure": {
@@ -166,8 +166,8 @@
     "ciChecks": 15,
     "customChecks": 6,
     "directDependencies": 27,
-    "goTests": 583,
-    "migrations": 80,
+    "goTests": 592,
+    "migrations": 81,
     "pythonTests": 35,
     "requirements": 256,
     "requirementsDeferred": 1,
@@ -178,6 +178,6 @@
     "rpcs": 196,
     "runtimeServices": 9,
     "services": 18,
-    "webTests": 140
+    "webTests": 150
   }
 }
