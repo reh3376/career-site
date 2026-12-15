@@ -18,9 +18,15 @@ import (
 	"strings"
 )
 
+// The versions every response is stamped with, and the key of the
+// instrument row that records what they served. Any change to Current
+// needs a new FormVersion, and a change to the consent text a new
+// ConsentVersion too: instrument_version_test.go fails until both are
+// right. The .2 revisions dropped the owner's email address from the
+// form and the consent text (owner's decision, 2026-12-15).
 const (
-	FormVersion    = "pmw-2026-12-15"
-	ConsentVersion = "pmw-consent-2026-12-15"
+	FormVersion    = "pmw-2026-12-15.2"
+	ConsentVersion = "pmw-consent-2026-12-15.2"
 )
 
 // Section is one workflow section.

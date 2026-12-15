@@ -55,7 +55,7 @@ The bigserial primary key never leaves the database. No IP address, user agent o
 
 | Table | Holds |
 |---|---|
-| `pmw_instruments` | Each instrument version as served (`definition` jsonb) with the consent text. Written on the first submit under that version. Never updated. |
+| `pmw_instruments` | Each instrument version as served (`definition` jsonb) with the consent text. Written on the first submit under that version. Never updated, so any change to the instrument takes a new `FormVersion`, and a change to the consent text a new `ConsentVersion` too; `instrument_version_test.go` pins each version to what it served. |
 | `pmw_respondents` | One row per submission: versions, consent time, timing, the optional profile, notes, the current review verdict. |
 | `pmw_task_answers` | One row per task answered. Draft tasks keep their id (D01, W03, ...); added tasks get X01, X02, ... Each row snapshots the task text, section, group and hours unit. |
 | `pmw_tool_answers` | One row per tools-table row answered; added tools are TX1, TX2, ... |
