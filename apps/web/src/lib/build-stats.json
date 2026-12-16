@@ -9,15 +9,15 @@
     "botNames": [
       "dependabot[bot]"
     ],
-    "byAssistant": 622,
+    "byAssistant": 624,
     "byBot": 28,
     "byOwner": 47,
-    "commits": 1127,
+    "commits": 1129,
     "days": 90,
     "firstCommit": "2026-09-18",
     "lastCommit": "2026-12-16",
     "merges": 430,
-    "nonMerge": 697,
+    "nonMerge": 699,
     "ownerNames": [
       "Roger Edward Henley II",
       "Roger Henley"
