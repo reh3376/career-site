@@ -457,28 +457,80 @@ func (r *Repo) PMWWithdraw(ctx context.Context, publicID, note string, by int64)
 // from a list here, so the file always matches the view's definition.
 // Test runs leave only under the test scope, which holds nothing else.
 func (r *Repo) PMWExport(ctx context.Context, dataset, scope string, userIDs []string) (PMWDataset, error) {
-	var out PMWDataset
 	filter, err := pmworkflow.ScopeFilter(scope)
 	if err != nil {
-		return out, err
+		return PMWDataset{}, err
 	}
 	if scope == "" {
 		scope = "curated"
 	}
+	return r.pmwRender(ctx, dataset, scope, filter, "", userIDs)
+}
+
+// PMWDataExport is PMWExport at one of the PM data API's scopes, with
+// the format chosen: one dataset as CSV or as a JSON array of row
+// objects, or every dataset as the one nested JSON document. It is the
+// same renderer, so a file from the API and a file from the console
+// differ only in which rows the scope let through.
+func (r *Repo) PMWDataExport(ctx context.Context, dataset, scope, format string, userIDs []string) (PMWDataset, error) {
+	name, filter, err := pmworkflow.DataScopeFilter(scope)
+	if err != nil {
+		return PMWDataset{}, err
+	}
+	return r.pmwRender(ctx, dataset, name, filter, format, userIDs)
+}
+
+// pmwRender writes a dataset at a filter. format is "csv", "json", or
+// empty for the dataset's own: CSV for a single dataset, JSON for all.
+func (r *Repo) pmwRender(ctx context.Context, dataset, scope, filter, format string, userIDs []string) (PMWDataset, error) {
+	var out PMWDataset
 	stamp := time.Now().UTC().Format("2006-01-02")
 
 	if dataset == "all" {
-		doc, n, err := r.pmwExportJSON(ctx, filter, userIDs)
+		if format == "csv" {
+			return out, fmt.Errorf("%w: all is one JSON document and has no CSV form; ask for answers to get every answer in one CSV", pmworkflow.ErrInvalid)
+		}
+		docs, err := r.pmwDocs(ctx, filter, userIDs)
 		if err != nil {
 			return out, err
 		}
-		out.Content, out.Rows, out.Respondents = doc, n, n
+		doc, err := json.MarshalIndent(docs, "", "  ")
+		if err != nil {
+			return out, fmt.Errorf("pm workflow: export json: %w", err)
+		}
+		out.Content, out.Rows, out.Respondents = string(doc), len(docs), len(docs)
 		out.ContentType = "application/json"
 		out.Filename = fmt.Sprintf("pm-workflow-%s-%s.json", scope, stamp)
 		return out, nil
 	}
 
-	t, err := r.PMWTable(ctx, dataset, scope, userIDs)
+	view, ok := pmworkflow.Datasets[dataset]
+	if !ok {
+		return out, fmt.Errorf("%w: unknown dataset %q", pmworkflow.ErrInvalid, dataset)
+	}
+	if format == "json" {
+		header, rows, err := r.pmwSelect(ctx, view, filter, userIDs)
+		if err != nil {
+			return out, err
+		}
+		objs := make([]map[string]any, 0, len(rows))
+		ids := map[string]struct{}{}
+		for _, row := range rows {
+			m := rowMap(header, row)
+			ids[fmt.Sprint(m["user_id"])] = struct{}{}
+			objs = append(objs, m)
+		}
+		doc, err := json.MarshalIndent(objs, "", "  ")
+		if err != nil {
+			return out, fmt.Errorf("pm workflow: export json: %w", err)
+		}
+		out.Content, out.Rows, out.Respondents = string(doc), len(objs), len(ids)
+		out.ContentType = "application/json"
+		out.Filename = fmt.Sprintf("pm-workflow-%s-%s-%s.json", dataset, scope, stamp)
+		return out, nil
+	}
+
+	t, err := r.pmwTable(ctx, view, filter, userIDs)
 	if err != nil {
 		return out, err
 	}
@@ -509,15 +561,20 @@ type PMWTable struct {
 // PMWTable reads one dataset view at a scope, optionally limited to
 // some respondents. Test runs appear only under the test scope.
 func (r *Repo) PMWTable(ctx context.Context, dataset, scope string, userIDs []string) (PMWTable, error) {
-	var out PMWTable
 	filter, err := pmworkflow.ScopeFilter(scope)
 	if err != nil {
-		return out, err
+		return PMWTable{}, err
 	}
 	view, ok := pmworkflow.Datasets[dataset]
 	if !ok {
-		return out, fmt.Errorf("%w: unknown dataset %q", pmworkflow.ErrInvalid, dataset)
+		return PMWTable{}, fmt.Errorf("%w: unknown dataset %q", pmworkflow.ErrInvalid, dataset)
 	}
+	return r.pmwTable(ctx, view, filter, userIDs)
+}
+
+// pmwTable reads one view at a filter as rows of CSV cells.
+func (r *Repo) pmwTable(ctx context.Context, view, filter string, userIDs []string) (PMWTable, error) {
+	var out PMWTable
 	header, rows, err := r.pmwSelect(ctx, view, filter, userIDs)
 	if err != nil {
 		return out, err
@@ -540,7 +597,7 @@ func (r *Repo) PMWTable(ctx context.Context, dataset, scope string, userIDs []st
 // pmwSelect reads a view, filtered, with the view's own column names.
 // Every view's first column is user_id.
 func (r *Repo) pmwSelect(ctx context.Context, view, filter string, userIDs []string) ([]string, [][]any, error) {
-	q := "SELECT * FROM " + view + " WHERE " + filter
+	q := "SELECT * FROM " + view + " WHERE (" + filter + ")"
 	var args []any
 	if len(userIDs) > 0 {
 		q += " AND user_id = ANY($1)"
@@ -576,13 +633,15 @@ func (r *Repo) pmwSelect(ctx context.Context, view, filter string, userIDs []str
 	return header, out, rows.Err()
 }
 
-// pmwExportJSON nests every dataset under its user_id:
+// pmwDocs nests every dataset under its user_id:
 // [{"user_id": ..., <respondent columns>, "tasks": [...], "tools": [...],
-// "time_split": [...], "open_answers": [...]}].
-func (r *Repo) pmwExportJSON(ctx context.Context, filter string, userIDs []string) (string, int, error) {
+// "time_split": [...], "open_answers": [...]}]. It is the `all` export
+// before it is written out, and one element of it is what the PM data
+// API returns for one respondent.
+func (r *Repo) pmwDocs(ctx context.Context, filter string, userIDs []string) ([]map[string]any, error) {
 	header, rows, err := r.pmwSelect(ctx, "v_pmw_respondents", filter, userIDs)
 	if err != nil {
-		return "", 0, err
+		return nil, err
 	}
 	docs := make([]map[string]any, 0, len(rows))
 	byID := map[string]map[string]any{}
@@ -595,7 +654,7 @@ func (r *Repo) pmwExportJSON(ctx context.Context, filter string, userIDs []strin
 	for _, name := range []string{"tasks", "tools", "time_split", "open_answers"} {
 		h, rs, err := r.pmwSelect(ctx, pmworkflow.Datasets[name], filter, userIDs)
 		if err != nil {
-			return "", 0, err
+			return nil, err
 		}
 		for _, row := range rs {
 			m := rowMap(h, row)
@@ -612,11 +671,7 @@ func (r *Repo) pmwExportJSON(ctx context.Context, filter string, userIDs []strin
 			parent[name] = append(parent[name].([]any), m)
 		}
 	}
-	b, err := json.MarshalIndent(docs, "", "  ")
-	if err != nil {
-		return "", 0, fmt.Errorf("pm workflow: export json: %w", err)
-	}
-	return string(b), len(docs), nil
+	return docs, nil
 }
 
 func rowMap(header []string, row []any) map[string]any {

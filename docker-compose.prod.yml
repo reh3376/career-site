@@ -114,6 +114,13 @@ services:
       # PM workflow review (/pm_workflow): 1 shows the optional
       # follow-up email box. On by the owner's decision of 2026-12-15.
       PMW_COLLECT_CONTACT: ${PMW_COLLECT_CONTACT:-1}
+      # PM data API (docs/pm-data-api.md): read access to the review's
+      # datasets with a scoped service token. 1 serves it; 0 refuses
+      # every token at once, which is the way to cut them all off. The
+      # two rates are per token, per minute.
+      PMD_API_ENABLED: ${PMD_API_ENABLED:-1}
+      PMD_RATE_PER_MIN: ${PMD_RATE_PER_MIN:-60}
+      PMD_EXPORT_PER_MIN: ${PMD_EXPORT_PER_MIN:-10}
       ADMIN_USERNAME: ${ADMIN_USERNAME}
       CAREER_SITE_ADMIN_PW: ${CAREER_SITE_ADMIN_PW}
       # Corpus reindex reads markdown from here. The bind-mount below

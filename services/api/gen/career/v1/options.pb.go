@@ -15,6 +15,10 @@
 //   rate_limit_per_minute deprecated, declared on none. Rate limiting
 //                         is real but hand-wired in internal/ratelimit
 //   mfa_fresh             deprecated, declared on none, unenforceable
+//   service_scope         required on every SERVICE method and refused
+//                         on any other; enforced by the service gate,
+//                         and the server refuses to start on a scope
+//                         outside the vocabulary (ADR 0034)
 //
 // The lesson this header keeps re-learning is ADR 0031's: a comment
 // describing enforcement is not enforcement. Each line above is now
@@ -78,6 +82,18 @@ const (
 	AuthLevel_AUTH_LEVEL_MEMBER AuthLevel = 2
 	// An admin session with a recent TOTP verification is required.
 	AuthLevel_AUTH_LEVEL_ADMIN AuthLevel = 3
+	// A scoped service token is required, sent as
+	// `Authorization: Bearer cst_...` (ADR 0034). It is the one level a
+	// session does not satisfy: an admin's cookie on a SERVICE method is
+	// refused as unauthenticated, because admins have the console and a
+	// token's scopes are the whole of what a SERVICE method may hand out.
+	// The reverse holds too. A token satisfies only SERVICE methods and
+	// never resolves to an account, so it is ignored everywhere else.
+	//
+	// Every SERVICE method names the scope it needs in `service_scope`
+	// and declares AUDIT_LEVEL_RECORDED; the server refuses to start
+	// otherwise.
+	AuthLevel_AUTH_LEVEL_SERVICE AuthLevel = 4
 )
 
 // Enum value maps for AuthLevel.
@@ -87,12 +103,14 @@ var (
 		1: "AUTH_LEVEL_PUBLIC",
 		2: "AUTH_LEVEL_MEMBER",
 		3: "AUTH_LEVEL_ADMIN",
+		4: "AUTH_LEVEL_SERVICE",
 	}
 	AuthLevel_value = map[string]int32{
 		"AUTH_LEVEL_UNSPECIFIED": 0,
 		"AUTH_LEVEL_PUBLIC":      1,
 		"AUTH_LEVEL_MEMBER":      2,
 		"AUTH_LEVEL_ADMIN":       3,
+		"AUTH_LEVEL_SERVICE":     4,
 	}
 )
 
@@ -239,6 +257,14 @@ var file_career_v1_options_proto_extTypes = []protoimpl.ExtensionInfo{
 		Tag:           "varint,50004,opt,name=audit,enum=career.v1.AuditLevel",
 		Filename:      "career/v1/options.proto",
 	},
+	{
+		ExtendedType:  (*descriptorpb.MethodOptions)(nil),
+		ExtensionType: (*string)(nil),
+		Field:         50005,
+		Name:          "career.v1.service_scope",
+		Tag:           "bytes,50005,opt,name=service_scope",
+		Filename:      "career/v1/options.proto",
+	},
 }
 
 // Extension fields to descriptorpb.MethodOptions.
@@ -330,18 +356,32 @@ var (
 	//
 	// optional career.v1.AuditLevel audit = 50004;
 	E_Audit = &file_career_v1_options_proto_extTypes[4]
+	// The service-token scope a SERVICE method needs, from the closed
+	// vocabulary in internal/servicetoken (`pmw.read.curated` and so on).
+	//
+	// Required with `auth = AUTH_LEVEL_SERVICE` and meaningless anywhere
+	// else, and the server refuses to start on either mistake or on a
+	// scope the vocabulary does not hold. A token without the scope gets
+	// `permission_denied`; the check is made by the service gate, an
+	// interceptor, so a new SERVICE method cannot forget it.
+	//
+	// 50005 because 50003 is taken by the retired `mfa_fresh` above.
+	//
+	// optional string service_scope = 50005;
+	E_ServiceScope = &file_career_v1_options_proto_extTypes[5]
 )
 
 var File_career_v1_options_proto protoreflect.FileDescriptor
 
 const file_career_v1_options_proto_rawDesc = "" +
 	"\n" +
-	"\x17career/v1/options.proto\x12\tcareer.v1\x1a google/protobuf/descriptor.proto*k\n" +
+	"\x17career/v1/options.proto\x12\tcareer.v1\x1a google/protobuf/descriptor.proto*\x83\x01\n" +
 	"\tAuthLevel\x12\x1a\n" +
 	"\x16AUTH_LEVEL_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11AUTH_LEVEL_PUBLIC\x10\x01\x12\x15\n" +
 	"\x11AUTH_LEVEL_MEMBER\x10\x02\x12\x14\n" +
-	"\x10AUTH_LEVEL_ADMIN\x10\x03*Y\n" +
+	"\x10AUTH_LEVEL_ADMIN\x10\x03\x12\x16\n" +
+	"\x12AUTH_LEVEL_SERVICE\x10\x04*Y\n" +
 	"\n" +
 	"AuditLevel\x12\x1b\n" +
 	"\x17AUDIT_LEVEL_UNSPECIFIED\x10\x00\x12\x14\n" +
@@ -351,7 +391,8 @@ const file_career_v1_options_proto_rawDesc = "" +
 	"\x10allow_unverified\x12\x1e.google.protobuf.MethodOptions\x18ц\x03 \x01(\bR\x0fallowUnverified:W\n" +
 	"\x15rate_limit_per_minute\x12\x1e.google.protobuf.MethodOptions\x18҆\x03 \x01(\rB\x02\x18\x01R\x12rateLimitPerMinute:A\n" +
 	"\tmfa_fresh\x12\x1e.google.protobuf.MethodOptions\x18ӆ\x03 \x01(\bB\x02\x18\x01R\bmfaFresh:M\n" +
-	"\x05audit\x12\x1e.google.protobuf.MethodOptions\x18Ԇ\x03 \x01(\x0e2\x15.career.v1.AuditLevelR\x05auditB\xa6\x01\n" +
+	"\x05audit\x12\x1e.google.protobuf.MethodOptions\x18Ԇ\x03 \x01(\x0e2\x15.career.v1.AuditLevelR\x05audit:E\n" +
+	"\rservice_scope\x12\x1e.google.protobuf.MethodOptions\x18Ն\x03 \x01(\tR\fserviceScopeB\xa6\x01\n" +
 	"\rcom.career.v1B\fOptionsProtoP\x01ZBgithub.com/reh3376/career-site/services/api/gen/career/v1;careerv1\xa2\x02\x03CXX\xaa\x02\tCareer.V1\xca\x02\tCareer\\V1\xe2\x02\x15Career\\V1\\GPBMetadata\xea\x02\n" +
 	"Career::V1b\x06proto3"
 
@@ -379,12 +420,13 @@ var file_career_v1_options_proto_depIdxs = []int32{
 	2, // 2: career.v1.rate_limit_per_minute:extendee -> google.protobuf.MethodOptions
 	2, // 3: career.v1.mfa_fresh:extendee -> google.protobuf.MethodOptions
 	2, // 4: career.v1.audit:extendee -> google.protobuf.MethodOptions
-	0, // 5: career.v1.auth:type_name -> career.v1.AuthLevel
-	1, // 6: career.v1.audit:type_name -> career.v1.AuditLevel
-	7, // [7:7] is the sub-list for method output_type
-	7, // [7:7] is the sub-list for method input_type
-	5, // [5:7] is the sub-list for extension type_name
-	0, // [0:5] is the sub-list for extension extendee
+	2, // 5: career.v1.service_scope:extendee -> google.protobuf.MethodOptions
+	0, // 6: career.v1.auth:type_name -> career.v1.AuthLevel
+	1, // 7: career.v1.audit:type_name -> career.v1.AuditLevel
+	8, // [8:8] is the sub-list for method output_type
+	8, // [8:8] is the sub-list for method input_type
+	6, // [6:8] is the sub-list for extension type_name
+	0, // [0:6] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name
 }
 
@@ -400,7 +442,7 @@ func file_career_v1_options_proto_init() {
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_career_v1_options_proto_rawDesc), len(file_career_v1_options_proto_rawDesc)),
 			NumEnums:      2,
 			NumMessages:   0,
-			NumExtensions: 5,
+			NumExtensions: 6,
 			NumServices:   0,
 		},
 		GoTypes:           file_career_v1_options_proto_goTypes,

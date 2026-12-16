@@ -99,3 +99,26 @@ func (l *Limiter) maybeSweep(now time.Time) {
 	}
 	l.lastSweep = now
 }
+
+// Exhausted reports whether key has nothing left, without spending
+// anything, and how long until it has.
+//
+// For a limiter that counts failures: the caller asks this before doing
+// the work, and calls Allow only when the work failed. A caller that
+// succeeds therefore spends nothing, and one that has failed too often
+// is turned away before the work is attempted at all.
+func (l *Limiter) Exhausted(key string) (bool, time.Duration) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	b, exists := l.buckets[key]
+	if !exists {
+		return false, 0
+	}
+	tokens := b.tokens + time.Since(b.updatedAt).Seconds()*l.refillRate
+	if tokens >= 1 {
+		return false, 0
+	}
+	wait := time.Duration((1-tokens)/l.refillRate*float64(time.Second)) + 100*time.Millisecond
+	return true, wait
+}

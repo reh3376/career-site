@@ -83,6 +83,17 @@ type Config struct {
 	// never collects addresses; production sets it to 1 (owner's
 	// decision, 2026-12-15: optional follow-up email). PMW_COLLECT_CONTACT=1.
 	PMWCollectContact bool
+	// PMDAPIEnabled is the PM data API's kill switch (FSD §5.18, ADR
+	// 0034). Off unless set, so a dev stack serves no data to a token;
+	// production sets it to 1. Setting it to 0 and redeploying refuses
+	// every service token at once. PMD_API_ENABLED=1.
+	PMDAPIEnabled bool
+	// PMDRatePerMin is the calls one service token may make in a minute
+	// across the PM data API. PMD_RATE_PER_MIN, default 60.
+	PMDRatePerMin int
+	// PMDExportPerMin is the ExportPmDataset calls one service token may
+	// make in a minute, within the above. PMD_EXPORT_PER_MIN, default 10.
+	PMDExportPerMin int
 	// ResumePDFOwnerPassword locks editing on generated résumé PDFs
 	// (the user password is empty, so they open freely). Empty skips
 	// PDF rendering; never commit the value, the repo is public.
@@ -193,6 +204,9 @@ func Load() (Config, error) {
 		LLMAllowStub:           os.Getenv("LLM_ALLOW_STUB") == "1",
 		DTAllowFixtureBank:     os.Getenv("DT_ALLOW_FIXTURE_BANK") == "1",
 		PMWCollectContact:      os.Getenv("PMW_COLLECT_CONTACT") == "1",
+		PMDAPIEnabled:          os.Getenv("PMD_API_ENABLED") == "1",
+		PMDRatePerMin:          envIntOr("PMD_RATE_PER_MIN", 60),
+		PMDExportPerMin:        envIntOr("PMD_EXPORT_PER_MIN", 10),
 		LLMNumCtx:              envIntOr("LLM_NUM_CTX", 16384),
 		ResumePDFOwnerPassword: os.Getenv("RESUME_PDF_OWNER_PASSWORD"),
 		DatabaseURL:            envOr("DATABASE_URL", "postgres://career:career_dev_only@localhost:5432/career?sslmode=disable"),

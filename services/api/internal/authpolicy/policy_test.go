@@ -30,9 +30,11 @@ func TestBuildCoversEveryDeclaredMethod(t *testing.T) {
 		level v1.AuthLevel
 		want  int
 	}{
-		{v1.AuthLevel_AUTH_LEVEL_ADMIN, 116},
+		{v1.AuthLevel_AUTH_LEVEL_ADMIN, 120},
 		{v1.AuthLevel_AUTH_LEVEL_MEMBER, 53},
 		{v1.AuthLevel_AUTH_LEVEL_PUBLIC, 19},
+		// The PM data API, reached with a service token (ADR 0034).
+		{v1.AuthLevel_AUTH_LEVEL_SERVICE, 6},
 	}
 	total := 0
 	for _, c := range cases {
@@ -45,7 +47,7 @@ func TestBuildCoversEveryDeclaredMethod(t *testing.T) {
 		total += c.want
 	}
 	if len(m) != total {
-		t.Errorf("map holds %d methods but the three levels account for %d: "+
+		t.Errorf("map holds %d methods but the four levels account for %d: "+
 			"some method carries a level this test does not know about",
 			len(m), total)
 	}
@@ -153,7 +155,7 @@ func TestSummaryNamesEveryLevel(t *testing.T) {
 		t.Fatalf("Build: %v", err)
 	}
 	got := m.Summary()
-	for _, want := range []string{"188 methods", "admin=116", "member=53", "public=19"} {
+	for _, want := range []string{"198 methods", "admin=120", "member=53", "public=19", "service=6"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("Summary() = %q, missing %q", got, want)
 		}

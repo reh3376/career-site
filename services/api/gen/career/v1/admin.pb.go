@@ -3396,9 +3396,12 @@ type GetAuditRequest struct {
 	// Range end; optional.
 	To *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=to,proto3" json:"to,omitempty"`
 	// Pagination.
-	Page          *PageRequest `protobuf:"bytes,5,opt,name=page,proto3" json:"page,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Page *PageRequest `protobuf:"bytes,5,opt,name=page,proto3" json:"page,omitempty"`
+	// Restrict to the calls one service token made, by its public id;
+	// empty for all.
+	ServiceTokenId string `protobuf:"bytes,6,opt,name=service_token_id,json=serviceTokenId,proto3" json:"service_token_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *GetAuditRequest) Reset() {
@@ -3466,6 +3469,13 @@ func (x *GetAuditRequest) GetPage() *PageRequest {
 	return nil
 }
 
+func (x *GetAuditRequest) GetServiceTokenId() string {
+	if x != nil {
+		return x.ServiceTokenId
+	}
+	return ""
+}
+
 // An audit-log entry.
 type AuditEntry struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -3494,9 +3504,14 @@ type AuditEntry struct {
 	// Rows are written after the handler returns, so a refused or failed
 	// attempt is recorded as well as a successful one. An audit log that
 	// only holds successes cannot answer "what did they try".
-	Outcome       string `protobuf:"bytes,9,opt,name=outcome,proto3" json:"outcome,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Outcome string `protobuf:"bytes,9,opt,name=outcome,proto3" json:"outcome,omitempty"`
+	// Public id of the service token that made the call, when the actor
+	// was a token and not a person. `actor_id` is then empty.
+	ActorServiceToken string `protobuf:"bytes,10,opt,name=actor_service_token,json=actorServiceToken,proto3" json:"actor_service_token,omitempty"`
+	// The name the owner gave that token.
+	ActorTokenName string `protobuf:"bytes,11,opt,name=actor_token_name,json=actorTokenName,proto3" json:"actor_token_name,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *AuditEntry) Reset() {
@@ -3588,6 +3603,20 @@ func (x *AuditEntry) GetActorName() string {
 func (x *AuditEntry) GetOutcome() string {
 	if x != nil {
 		return x.Outcome
+	}
+	return ""
+}
+
+func (x *AuditEntry) GetActorServiceToken() string {
+	if x != nil {
+		return x.ActorServiceToken
+	}
+	return ""
+}
+
+func (x *AuditEntry) GetActorTokenName() string {
+	if x != nil {
+		return x.ActorTokenName
 	}
 	return ""
 }
@@ -17746,6 +17775,599 @@ func (x *RevokeAgentSessionsResponse) GetRevoked() int32 {
 	return 0
 }
 
+// One service token, without its secret or the secret's hash.
+type ServiceToken struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The public id: the middle part of `cst_<id>_<secret>`. It is what
+	// the audit log and the request log name a token by.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// The owner's name for it, for example `claude-cloud`.
+	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// The scopes it holds, from the closed vocabulary.
+	Scopes []string `protobuf:"bytes,3,rep,name=scopes,proto3" json:"scopes,omitempty"`
+	// live, expired or revoked, computed server-side at read time.
+	State string `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
+	// When the owner created it.
+	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	// Display name of the admin who created it; empty if that account is
+	// gone.
+	CreatedBy string `protobuf:"bytes,6,opt,name=created_by,json=createdBy,proto3" json:"created_by,omitempty"`
+	// Why it was created, in the owner's words.
+	CreateReason string `protobuf:"bytes,7,opt,name=create_reason,json=createReason,proto3" json:"create_reason,omitempty"`
+	// When it stops working.
+	ExpiresAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	// When it last made a call; unset if it never has.
+	LastUsedAt *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=last_used_at,json=lastUsedAt,proto3" json:"last_used_at,omitempty"`
+	// Calls it has made that carried a valid token.
+	UseCount int32 `protobuf:"varint,10,opt,name=use_count,json=useCount,proto3" json:"use_count,omitempty"`
+	// When it was revoked; unset if it has not been.
+	RevokedAt *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=revoked_at,json=revokedAt,proto3" json:"revoked_at,omitempty"`
+	// Display name of the admin who revoked it.
+	RevokedBy string `protobuf:"bytes,12,opt,name=revoked_by,json=revokedBy,proto3" json:"revoked_by,omitempty"`
+	// Why it was revoked.
+	RevokeReason string `protobuf:"bytes,13,opt,name=revoke_reason,json=revokeReason,proto3" json:"revoke_reason,omitempty"`
+	// Whole days until it expires; 0 once it has, or once it is revoked.
+	DaysToExpiry  int32 `protobuf:"varint,14,opt,name=days_to_expiry,json=daysToExpiry,proto3" json:"days_to_expiry,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ServiceToken) Reset() {
+	*x = ServiceToken{}
+	mi := &file_career_v1_admin_proto_msgTypes[229]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ServiceToken) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ServiceToken) ProtoMessage() {}
+
+func (x *ServiceToken) ProtoReflect() protoreflect.Message {
+	mi := &file_career_v1_admin_proto_msgTypes[229]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ServiceToken.ProtoReflect.Descriptor instead.
+func (*ServiceToken) Descriptor() ([]byte, []int) {
+	return file_career_v1_admin_proto_rawDescGZIP(), []int{229}
+}
+
+func (x *ServiceToken) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *ServiceToken) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ServiceToken) GetScopes() []string {
+	if x != nil {
+		return x.Scopes
+	}
+	return nil
+}
+
+func (x *ServiceToken) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *ServiceToken) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *ServiceToken) GetCreatedBy() string {
+	if x != nil {
+		return x.CreatedBy
+	}
+	return ""
+}
+
+func (x *ServiceToken) GetCreateReason() string {
+	if x != nil {
+		return x.CreateReason
+	}
+	return ""
+}
+
+func (x *ServiceToken) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+func (x *ServiceToken) GetLastUsedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastUsedAt
+	}
+	return nil
+}
+
+func (x *ServiceToken) GetUseCount() int32 {
+	if x != nil {
+		return x.UseCount
+	}
+	return 0
+}
+
+func (x *ServiceToken) GetRevokedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.RevokedAt
+	}
+	return nil
+}
+
+func (x *ServiceToken) GetRevokedBy() string {
+	if x != nil {
+		return x.RevokedBy
+	}
+	return ""
+}
+
+func (x *ServiceToken) GetRevokeReason() string {
+	if x != nil {
+		return x.RevokeReason
+	}
+	return ""
+}
+
+func (x *ServiceToken) GetDaysToExpiry() int32 {
+	if x != nil {
+		return x.DaysToExpiry
+	}
+	return 0
+}
+
+// Request to create a service token.
+type CreateServiceTokenRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// A name to know it by, for example `claude-cloud`. Two live tokens
+	// may share a name, which is how one is rotated.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// The scopes to grant. `pmw.read.curated` is required, since no
+	// method can be called without it; `pmw.read.usable` and
+	// `pmw.read.test` are each an explicit choice.
+	Scopes []string `protobuf:"bytes,2,rep,name=scopes,proto3" json:"scopes,omitempty"`
+	// Days until it expires: 30, 90 or 365. 0 means 90.
+	ExpiresInDays int32 `protobuf:"varint,3,opt,name=expires_in_days,json=expiresInDays,proto3" json:"expires_in_days,omitempty"`
+	// Why the token is being made; kept with the row and in the audit log.
+	Reason        string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateServiceTokenRequest) Reset() {
+	*x = CreateServiceTokenRequest{}
+	mi := &file_career_v1_admin_proto_msgTypes[230]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateServiceTokenRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateServiceTokenRequest) ProtoMessage() {}
+
+func (x *CreateServiceTokenRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_career_v1_admin_proto_msgTypes[230]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateServiceTokenRequest.ProtoReflect.Descriptor instead.
+func (*CreateServiceTokenRequest) Descriptor() ([]byte, []int) {
+	return file_career_v1_admin_proto_rawDescGZIP(), []int{230}
+}
+
+func (x *CreateServiceTokenRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *CreateServiceTokenRequest) GetScopes() []string {
+	if x != nil {
+		return x.Scopes
+	}
+	return nil
+}
+
+func (x *CreateServiceTokenRequest) GetExpiresInDays() int32 {
+	if x != nil {
+		return x.ExpiresInDays
+	}
+	return 0
+}
+
+func (x *CreateServiceTokenRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+// The created token. `plaintext` appears here and nowhere else.
+type CreateServiceTokenResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The row as stored, without the secret.
+	Token *ServiceToken `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	// The whole token, `cst_<id>_<secret>`, to be shown once. Not stored;
+	// not logged.
+	Plaintext     string `protobuf:"bytes,2,opt,name=plaintext,proto3" json:"plaintext,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateServiceTokenResponse) Reset() {
+	*x = CreateServiceTokenResponse{}
+	mi := &file_career_v1_admin_proto_msgTypes[231]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateServiceTokenResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateServiceTokenResponse) ProtoMessage() {}
+
+func (x *CreateServiceTokenResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_career_v1_admin_proto_msgTypes[231]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateServiceTokenResponse.ProtoReflect.Descriptor instead.
+func (*CreateServiceTokenResponse) Descriptor() ([]byte, []int) {
+	return file_career_v1_admin_proto_rawDescGZIP(), []int{231}
+}
+
+func (x *CreateServiceTokenResponse) GetToken() *ServiceToken {
+	if x != nil {
+		return x.Token
+	}
+	return nil
+}
+
+func (x *CreateServiceTokenResponse) GetPlaintext() string {
+	if x != nil {
+		return x.Plaintext
+	}
+	return ""
+}
+
+// Request to list service tokens; takes no filters.
+type ListServiceTokensRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListServiceTokensRequest) Reset() {
+	*x = ListServiceTokensRequest{}
+	mi := &file_career_v1_admin_proto_msgTypes[232]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListServiceTokensRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListServiceTokensRequest) ProtoMessage() {}
+
+func (x *ListServiceTokensRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_career_v1_admin_proto_msgTypes[232]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListServiceTokensRequest.ProtoReflect.Descriptor instead.
+func (*ListServiceTokensRequest) Descriptor() ([]byte, []int) {
+	return file_career_v1_admin_proto_rawDescGZIP(), []int{232}
+}
+
+// Every service token, newest first.
+type ListServiceTokensResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The tokens.
+	Tokens []*ServiceToken `protobuf:"bytes,1,rep,name=tokens,proto3" json:"tokens,omitempty"`
+	// Whether the PM data API answers on this server (PMD_API_ENABLED).
+	// When false every token is refused with `unavailable`.
+	ApiEnabled    bool `protobuf:"varint,2,opt,name=api_enabled,json=apiEnabled,proto3" json:"api_enabled,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListServiceTokensResponse) Reset() {
+	*x = ListServiceTokensResponse{}
+	mi := &file_career_v1_admin_proto_msgTypes[233]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListServiceTokensResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListServiceTokensResponse) ProtoMessage() {}
+
+func (x *ListServiceTokensResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_career_v1_admin_proto_msgTypes[233]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListServiceTokensResponse.ProtoReflect.Descriptor instead.
+func (*ListServiceTokensResponse) Descriptor() ([]byte, []int) {
+	return file_career_v1_admin_proto_rawDescGZIP(), []int{233}
+}
+
+func (x *ListServiceTokensResponse) GetTokens() []*ServiceToken {
+	if x != nil {
+		return x.Tokens
+	}
+	return nil
+}
+
+func (x *ListServiceTokensResponse) GetApiEnabled() bool {
+	if x != nil {
+		return x.ApiEnabled
+	}
+	return false
+}
+
+// Request to revoke a service token.
+type RevokeServiceTokenRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The token's public id.
+	TokenId string `protobuf:"bytes,1,opt,name=token_id,json=tokenId,proto3" json:"token_id,omitempty"`
+	// Reason, kept with the row and in the audit log.
+	Reason        string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevokeServiceTokenRequest) Reset() {
+	*x = RevokeServiceTokenRequest{}
+	mi := &file_career_v1_admin_proto_msgTypes[234]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevokeServiceTokenRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevokeServiceTokenRequest) ProtoMessage() {}
+
+func (x *RevokeServiceTokenRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_career_v1_admin_proto_msgTypes[234]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevokeServiceTokenRequest.ProtoReflect.Descriptor instead.
+func (*RevokeServiceTokenRequest) Descriptor() ([]byte, []int) {
+	return file_career_v1_admin_proto_rawDescGZIP(), []int{234}
+}
+
+func (x *RevokeServiceTokenRequest) GetTokenId() string {
+	if x != nil {
+		return x.TokenId
+	}
+	return ""
+}
+
+func (x *RevokeServiceTokenRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+// The token after revocation.
+type RevokeServiceTokenResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The row as it now stands.
+	Token         *ServiceToken `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevokeServiceTokenResponse) Reset() {
+	*x = RevokeServiceTokenResponse{}
+	mi := &file_career_v1_admin_proto_msgTypes[235]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevokeServiceTokenResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevokeServiceTokenResponse) ProtoMessage() {}
+
+func (x *RevokeServiceTokenResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_career_v1_admin_proto_msgTypes[235]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevokeServiceTokenResponse.ProtoReflect.Descriptor instead.
+func (*RevokeServiceTokenResponse) Descriptor() ([]byte, []int) {
+	return file_career_v1_admin_proto_rawDescGZIP(), []int{235}
+}
+
+func (x *RevokeServiceTokenResponse) GetToken() *ServiceToken {
+	if x != nil {
+		return x.Token
+	}
+	return nil
+}
+
+// Request for one token's recent calls.
+type GetServiceTokenUsageRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The token's public id.
+	TokenId       string `protobuf:"bytes,1,opt,name=token_id,json=tokenId,proto3" json:"token_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetServiceTokenUsageRequest) Reset() {
+	*x = GetServiceTokenUsageRequest{}
+	mi := &file_career_v1_admin_proto_msgTypes[236]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetServiceTokenUsageRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetServiceTokenUsageRequest) ProtoMessage() {}
+
+func (x *GetServiceTokenUsageRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_career_v1_admin_proto_msgTypes[236]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetServiceTokenUsageRequest.ProtoReflect.Descriptor instead.
+func (*GetServiceTokenUsageRequest) Descriptor() ([]byte, []int) {
+	return file_career_v1_admin_proto_rawDescGZIP(), []int{236}
+}
+
+func (x *GetServiceTokenUsageRequest) GetTokenId() string {
+	if x != nil {
+		return x.TokenId
+	}
+	return ""
+}
+
+// One token's recent calls.
+type GetServiceTokenUsageResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The token.
+	Token *ServiceToken `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	// Its last hundred audit rows, newest first: every call it made that
+	// carried a valid token, refused or not.
+	Entries       []*AuditEntry `protobuf:"bytes,2,rep,name=entries,proto3" json:"entries,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetServiceTokenUsageResponse) Reset() {
+	*x = GetServiceTokenUsageResponse{}
+	mi := &file_career_v1_admin_proto_msgTypes[237]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetServiceTokenUsageResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetServiceTokenUsageResponse) ProtoMessage() {}
+
+func (x *GetServiceTokenUsageResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_career_v1_admin_proto_msgTypes[237]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetServiceTokenUsageResponse.ProtoReflect.Descriptor instead.
+func (*GetServiceTokenUsageResponse) Descriptor() ([]byte, []int) {
+	return file_career_v1_admin_proto_rawDescGZIP(), []int{237}
+}
+
+func (x *GetServiceTokenUsageResponse) GetToken() *ServiceToken {
+	if x != nil {
+		return x.Token
+	}
+	return nil
+}
+
+func (x *GetServiceTokenUsageResponse) GetEntries() []*AuditEntry {
+	if x != nil {
+		return x.Entries
+	}
+	return nil
+}
+
 // Which account to delete.
 type DeleteMemberRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -17759,7 +18381,7 @@ type DeleteMemberRequest struct {
 
 func (x *DeleteMemberRequest) Reset() {
 	*x = DeleteMemberRequest{}
-	mi := &file_career_v1_admin_proto_msgTypes[229]
+	mi := &file_career_v1_admin_proto_msgTypes[238]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17771,7 +18393,7 @@ func (x *DeleteMemberRequest) String() string {
 func (*DeleteMemberRequest) ProtoMessage() {}
 
 func (x *DeleteMemberRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_career_v1_admin_proto_msgTypes[229]
+	mi := &file_career_v1_admin_proto_msgTypes[238]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17784,7 +18406,7 @@ func (x *DeleteMemberRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteMemberRequest.ProtoReflect.Descriptor instead.
 func (*DeleteMemberRequest) Descriptor() ([]byte, []int) {
-	return file_career_v1_admin_proto_rawDescGZIP(), []int{229}
+	return file_career_v1_admin_proto_rawDescGZIP(), []int{238}
 }
 
 func (x *DeleteMemberRequest) GetMemberId() string {
@@ -17812,7 +18434,7 @@ type DeleteMemberResponse struct {
 
 func (x *DeleteMemberResponse) Reset() {
 	*x = DeleteMemberResponse{}
-	mi := &file_career_v1_admin_proto_msgTypes[230]
+	mi := &file_career_v1_admin_proto_msgTypes[239]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17824,7 +18446,7 @@ func (x *DeleteMemberResponse) String() string {
 func (*DeleteMemberResponse) ProtoMessage() {}
 
 func (x *DeleteMemberResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_career_v1_admin_proto_msgTypes[230]
+	mi := &file_career_v1_admin_proto_msgTypes[239]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17837,7 +18459,7 @@ func (x *DeleteMemberResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteMemberResponse.ProtoReflect.Descriptor instead.
 func (*DeleteMemberResponse) Descriptor() ([]byte, []int) {
-	return file_career_v1_admin_proto_rawDescGZIP(), []int{230}
+	return file_career_v1_admin_proto_rawDescGZIP(), []int{239}
 }
 
 func (x *DeleteMemberResponse) GetEmail() string {
@@ -18071,13 +18693,14 @@ const file_career_v1_admin_proto_rawDesc = "" +
 	"\x10members_by_track\x18\t \x03(\v23.career.v1.GetAnalyticsResponse.MembersByTrackEntryR\x0emembersByTrack\x1aA\n" +
 	"\x13MembersByTrackEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\"\xeb\x01\n" +
+	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\"\x9e\x02\n" +
 	"\x0fGetAuditRequest\x12\"\n" +
 	"\bactor_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18@R\aactorId\x12,\n" +
 	"\raction_prefix\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x18@R\factionPrefix\x12.\n" +
 	"\x04from\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x04from\x12*\n" +
 	"\x02to\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x02to\x12*\n" +
-	"\x04page\x18\x05 \x01(\v2\x16.career.v1.PageRequestR\x04page\"\xa6\x02\n" +
+	"\x04page\x18\x05 \x01(\v2\x16.career.v1.PageRequestR\x04page\x121\n" +
+	"\x10service_token_id\x18\x06 \x01(\tB\a\xbaH\x04r\x02\x18@R\x0eserviceTokenId\"\x80\x03\n" +
 	"\n" +
 	"AuditEntry\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
@@ -18091,7 +18714,10 @@ const file_career_v1_admin_proto_rawDesc = "" +
 	"occurredAt\x12\x1d\n" +
 	"\n" +
 	"actor_name\x18\b \x01(\tR\tactorName\x12\x18\n" +
-	"\aoutcome\x18\t \x01(\tR\aoutcome\"p\n" +
+	"\aoutcome\x18\t \x01(\tR\aoutcome\x12.\n" +
+	"\x13actor_service_token\x18\n" +
+	" \x01(\tR\x11actorServiceToken\x12(\n" +
+	"\x10actor_token_name\x18\v \x01(\tR\x0eactorTokenName\"p\n" +
 	"\x10GetAuditResponse\x12/\n" +
 	"\aentries\x18\x01 \x03(\v2\x15.career.v1.AuditEntryR\aentries\x12+\n" +
 	"\x04page\x18\x02 \x01(\v2\x17.career.v1.PageResponseR\x04page\"\xb7\x05\n" +
@@ -19261,7 +19887,53 @@ const file_career_v1_admin_proto_rawDesc = "" +
 	"\x1aRevokeAgentSessionsRequest\x12 \n" +
 	"\x06reason\x18\x01 \x01(\tB\b\xbaH\x05r\x03\x18\xe8\aR\x06reason\"7\n" +
 	"\x1bRevokeAgentSessionsResponse\x12\x18\n" +
-	"\arevoked\x18\x01 \x01(\x05R\arevoked\"_\n" +
+	"\arevoked\x18\x01 \x01(\x05R\arevoked\"\x9a\x04\n" +
+	"\fServiceToken\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
+	"\x06scopes\x18\x03 \x03(\tR\x06scopes\x12\x14\n" +
+	"\x05state\x18\x04 \x01(\tR\x05state\x129\n" +
+	"\n" +
+	"created_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x1d\n" +
+	"\n" +
+	"created_by\x18\x06 \x01(\tR\tcreatedBy\x12#\n" +
+	"\rcreate_reason\x18\a \x01(\tR\fcreateReason\x129\n" +
+	"\n" +
+	"expires_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12<\n" +
+	"\flast_used_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"lastUsedAt\x12\x1b\n" +
+	"\tuse_count\x18\n" +
+	" \x01(\x05R\buseCount\x129\n" +
+	"\n" +
+	"revoked_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\trevokedAt\x12\x1d\n" +
+	"\n" +
+	"revoked_by\x18\f \x01(\tR\trevokedBy\x12#\n" +
+	"\rrevoke_reason\x18\r \x01(\tR\frevokeReason\x12$\n" +
+	"\x0edays_to_expiry\x18\x0e \x01(\x05R\fdaysToExpiry\"\xbe\x01\n" +
+	"\x19CreateServiceTokenRequest\x12\x1d\n" +
+	"\x04name\x18\x01 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18PR\x04name\x12(\n" +
+	"\x06scopes\x18\x02 \x03(\tB\x10\xbaH\r\x92\x01\n" +
+	"\b\x01\x10\b\"\x04r\x02\x18@R\x06scopes\x126\n" +
+	"\x0fexpires_in_days\x18\x03 \x01(\x05B\x0e\xbaH\v\x1a\t0\x000\x1e0Z0\xed\x02R\rexpiresInDays\x12 \n" +
+	"\x06reason\x18\x04 \x01(\tB\b\xbaH\x05r\x03\x18\xe8\aR\x06reason\"i\n" +
+	"\x1aCreateServiceTokenResponse\x12-\n" +
+	"\x05token\x18\x01 \x01(\v2\x17.career.v1.ServiceTokenR\x05token\x12\x1c\n" +
+	"\tplaintext\x18\x02 \x01(\tR\tplaintext\"\x1a\n" +
+	"\x18ListServiceTokensRequest\"m\n" +
+	"\x19ListServiceTokensResponse\x12/\n" +
+	"\x06tokens\x18\x01 \x03(\v2\x17.career.v1.ServiceTokenR\x06tokens\x12\x1f\n" +
+	"\vapi_enabled\x18\x02 \x01(\bR\n" +
+	"apiEnabled\"c\n" +
+	"\x19RevokeServiceTokenRequest\x12$\n" +
+	"\btoken_id\x18\x01 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18@R\atokenId\x12 \n" +
+	"\x06reason\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\xe8\aR\x06reason\"K\n" +
+	"\x1aRevokeServiceTokenResponse\x12-\n" +
+	"\x05token\x18\x01 \x01(\v2\x17.career.v1.ServiceTokenR\x05token\"C\n" +
+	"\x1bGetServiceTokenUsageRequest\x12$\n" +
+	"\btoken_id\x18\x01 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18@R\atokenId\"~\n" +
+	"\x1cGetServiceTokenUsageResponse\x12-\n" +
+	"\x05token\x18\x01 \x01(\v2\x17.career.v1.ServiceTokenR\x05token\x12/\n" +
+	"\aentries\x18\x02 \x03(\v2\x15.career.v1.AuditEntryR\aentries\"_\n" +
 	"\x13DeleteMemberRequest\x12&\n" +
 	"\tmember_id\x18\x01 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18@R\bmemberId\x12 \n" +
 	"\x06reason\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\xe8\aR\x06reason\",\n" +
@@ -19319,7 +19991,7 @@ const file_career_v1_admin_proto_rawDesc = "" +
 	"\x16DecisionTestReportCopy\x12)\n" +
 	"%DECISION_TEST_REPORT_COPY_UNSPECIFIED\x10\x00\x12)\n" +
 	"%DECISION_TEST_REPORT_COPY_PARTICIPANT\x10\x01\x12#\n" +
-	"\x1fDECISION_TEST_REPORT_COPY_OWNER\x10\x022\xfbF\n" +
+	"\x1fDECISION_TEST_REPORT_COPY_OWNER\x10\x022\xb2J\n" +
 	"\fAdminService\x12V\n" +
 	"\vListMembers\x12\x1d.career.v1.ListMembersRequest\x1a\x1e.career.v1.ListMembersResponse\"\b\x80\xb5\x18\x03\xa0\xb5\x18\x01\x12k\n" +
 	"\x12ResendNotification\x12$.career.v1.ResendNotificationRequest\x1a%.career.v1.ResendNotificationResponse\"\b\x80\xb5\x18\x03\xa0\xb5\x18\x02\x12P\n" +
@@ -19331,7 +20003,11 @@ const file_career_v1_admin_proto_rawDesc = "" +
 	"\x13CreateAgentPassword\x12%.career.v1.CreateAgentPasswordRequest\x1a&.career.v1.CreateAgentPasswordResponse\"\b\x80\xb5\x18\x03\xa0\xb5\x18\x02\x12k\n" +
 	"\x12ListAgentPasswords\x12$.career.v1.ListAgentPasswordsRequest\x1a%.career.v1.ListAgentPasswordsResponse\"\b\x80\xb5\x18\x03\xa0\xb5\x18\x01\x12n\n" +
 	"\x13RevokeAgentPassword\x12%.career.v1.RevokeAgentPasswordRequest\x1a&.career.v1.RevokeAgentPasswordResponse\"\b\x80\xb5\x18\x03\xa0\xb5\x18\x02\x12n\n" +
-	"\x13RevokeAgentSessions\x12%.career.v1.RevokeAgentSessionsRequest\x1a&.career.v1.RevokeAgentSessionsResponse\"\b\x80\xb5\x18\x03\xa0\xb5\x18\x02\x12_\n" +
+	"\x13RevokeAgentSessions\x12%.career.v1.RevokeAgentSessionsRequest\x1a&.career.v1.RevokeAgentSessionsResponse\"\b\x80\xb5\x18\x03\xa0\xb5\x18\x02\x12k\n" +
+	"\x12CreateServiceToken\x12$.career.v1.CreateServiceTokenRequest\x1a%.career.v1.CreateServiceTokenResponse\"\b\x80\xb5\x18\x03\xa0\xb5\x18\x02\x12h\n" +
+	"\x11ListServiceTokens\x12#.career.v1.ListServiceTokensRequest\x1a$.career.v1.ListServiceTokensResponse\"\b\x80\xb5\x18\x03\xa0\xb5\x18\x01\x12k\n" +
+	"\x12RevokeServiceToken\x12$.career.v1.RevokeServiceTokenRequest\x1a%.career.v1.RevokeServiceTokenResponse\"\b\x80\xb5\x18\x03\xa0\xb5\x18\x02\x12q\n" +
+	"\x14GetServiceTokenUsage\x12&.career.v1.GetServiceTokenUsageRequest\x1a'.career.v1.GetServiceTokenUsageResponse\"\b\x80\xb5\x18\x03\xa0\xb5\x18\x01\x12_\n" +
 	"\x0eGetReviewQueue\x12 .career.v1.GetReviewQueueRequest\x1a!.career.v1.GetReviewQueueResponse\"\b\x80\xb5\x18\x03\xa0\xb5\x18\x01\x12h\n" +
 	"\x11ResolveReviewItem\x12#.career.v1.ResolveReviewItemRequest\x1a$.career.v1.ResolveReviewItemResponse\"\b\x80\xb5\x18\x03\xa0\xb5\x18\x02\x12b\n" +
 	"\x0fReplyEscalation\x12!.career.v1.ReplyEscalationRequest\x1a\".career.v1.ReplyEscalationResponse\"\b\x80\xb5\x18\x03\xa0\xb5\x18\x02\x12t\n" +
@@ -19430,7 +20106,7 @@ func file_career_v1_admin_proto_rawDescGZIP() []byte {
 }
 
 var file_career_v1_admin_proto_enumTypes = make([]protoimpl.EnumInfo, 9)
-var file_career_v1_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 235)
+var file_career_v1_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 244)
 var file_career_v1_admin_proto_goTypes = []any{
 	(ReviewKind)(0),                            // 0: career.v1.ReviewKind
 	(ReviewStatus)(0),                          // 1: career.v1.ReviewStatus
@@ -19670,76 +20346,85 @@ var file_career_v1_admin_proto_goTypes = []any{
 	(*RevokeAgentPasswordResponse)(nil),        // 235: career.v1.RevokeAgentPasswordResponse
 	(*RevokeAgentSessionsRequest)(nil),         // 236: career.v1.RevokeAgentSessionsRequest
 	(*RevokeAgentSessionsResponse)(nil),        // 237: career.v1.RevokeAgentSessionsResponse
-	(*DeleteMemberRequest)(nil),                // 238: career.v1.DeleteMemberRequest
-	(*DeleteMemberResponse)(nil),               // 239: career.v1.DeleteMemberResponse
-	nil,                                        // 240: career.v1.GetCorpusStatusResponse.DocumentsByTypeEntry
-	nil,                                        // 241: career.v1.GetAnalyticsResponse.MembersByTrackEntry
-	nil,                                        // 242: career.v1.DecisionLogRow.HumanDimensionsEntry
-	nil,                                        // 243: career.v1.ReviewDecisionRequest.HumanDimensionsEntry
-	(*Me)(nil),                                 // 244: career.v1.Me
-	(*timestamppb.Timestamp)(nil),              // 245: google.protobuf.Timestamp
-	(MemberStatus)(0),                          // 246: career.v1.MemberStatus
-	(*PageRequest)(nil),                        // 247: career.v1.PageRequest
-	(*PageResponse)(nil),                       // 248: career.v1.PageResponse
-	(*ActivityEvent)(nil),                      // 249: career.v1.ActivityEvent
-	(*Conversation)(nil),                       // 250: career.v1.Conversation
-	(*Message)(nil),                            // 251: career.v1.Message
-	(*ContentSummary)(nil),                     // 252: career.v1.ContentSummary
-	(SupportCategory)(0),                       // 253: career.v1.SupportCategory
-	(JdStatus)(0),                              // 254: career.v1.JdStatus
-	(JdSource)(0),                              // 255: career.v1.JdSource
-	(*JdFitBands)(nil),                         // 256: career.v1.JdFitBands
+	(*ServiceToken)(nil),                       // 238: career.v1.ServiceToken
+	(*CreateServiceTokenRequest)(nil),          // 239: career.v1.CreateServiceTokenRequest
+	(*CreateServiceTokenResponse)(nil),         // 240: career.v1.CreateServiceTokenResponse
+	(*ListServiceTokensRequest)(nil),           // 241: career.v1.ListServiceTokensRequest
+	(*ListServiceTokensResponse)(nil),          // 242: career.v1.ListServiceTokensResponse
+	(*RevokeServiceTokenRequest)(nil),          // 243: career.v1.RevokeServiceTokenRequest
+	(*RevokeServiceTokenResponse)(nil),         // 244: career.v1.RevokeServiceTokenResponse
+	(*GetServiceTokenUsageRequest)(nil),        // 245: career.v1.GetServiceTokenUsageRequest
+	(*GetServiceTokenUsageResponse)(nil),       // 246: career.v1.GetServiceTokenUsageResponse
+	(*DeleteMemberRequest)(nil),                // 247: career.v1.DeleteMemberRequest
+	(*DeleteMemberResponse)(nil),               // 248: career.v1.DeleteMemberResponse
+	nil,                                        // 249: career.v1.GetCorpusStatusResponse.DocumentsByTypeEntry
+	nil,                                        // 250: career.v1.GetAnalyticsResponse.MembersByTrackEntry
+	nil,                                        // 251: career.v1.DecisionLogRow.HumanDimensionsEntry
+	nil,                                        // 252: career.v1.ReviewDecisionRequest.HumanDimensionsEntry
+	(*Me)(nil),                                 // 253: career.v1.Me
+	(*timestamppb.Timestamp)(nil),              // 254: google.protobuf.Timestamp
+	(MemberStatus)(0),                          // 255: career.v1.MemberStatus
+	(*PageRequest)(nil),                        // 256: career.v1.PageRequest
+	(*PageResponse)(nil),                       // 257: career.v1.PageResponse
+	(*ActivityEvent)(nil),                      // 258: career.v1.ActivityEvent
+	(*Conversation)(nil),                       // 259: career.v1.Conversation
+	(*Message)(nil),                            // 260: career.v1.Message
+	(*ContentSummary)(nil),                     // 261: career.v1.ContentSummary
+	(SupportCategory)(0),                       // 262: career.v1.SupportCategory
+	(JdStatus)(0),                              // 263: career.v1.JdStatus
+	(JdSource)(0),                              // 264: career.v1.JdSource
+	(*JdFitBands)(nil),                         // 265: career.v1.JdFitBands
 }
 var file_career_v1_admin_proto_depIdxs = []int32{
-	244, // 0: career.v1.MemberRecord.me:type_name -> career.v1.Me
+	253, // 0: career.v1.MemberRecord.me:type_name -> career.v1.Me
 	9,   // 1: career.v1.MemberRecord.counts:type_name -> career.v1.MemberCounts
-	245, // 2: career.v1.MemberRecord.first_seen_at:type_name -> google.protobuf.Timestamp
-	246, // 3: career.v1.ListMembersRequest.status:type_name -> career.v1.MemberStatus
+	254, // 2: career.v1.MemberRecord.first_seen_at:type_name -> google.protobuf.Timestamp
+	255, // 3: career.v1.ListMembersRequest.status:type_name -> career.v1.MemberStatus
 	8,   // 4: career.v1.ListMembersRequest.sort:type_name -> career.v1.ListMembersRequest.Sort
-	247, // 5: career.v1.ListMembersRequest.page:type_name -> career.v1.PageRequest
+	256, // 5: career.v1.ListMembersRequest.page:type_name -> career.v1.PageRequest
 	10,  // 6: career.v1.ListMembersResponse.members:type_name -> career.v1.MemberRecord
-	248, // 7: career.v1.ListMembersResponse.page:type_name -> career.v1.PageResponse
-	245, // 8: career.v1.AdminNote.created_at:type_name -> google.protobuf.Timestamp
-	245, // 9: career.v1.NotificationDelivery.sent_at:type_name -> google.protobuf.Timestamp
+	257, // 7: career.v1.ListMembersResponse.page:type_name -> career.v1.PageResponse
+	254, // 8: career.v1.AdminNote.created_at:type_name -> google.protobuf.Timestamp
+	254, // 9: career.v1.NotificationDelivery.sent_at:type_name -> google.protobuf.Timestamp
 	10,  // 10: career.v1.GetMemberResponse.member:type_name -> career.v1.MemberRecord
-	249, // 11: career.v1.GetMemberResponse.recent_activity:type_name -> career.v1.ActivityEvent
-	250, // 12: career.v1.GetMemberResponse.conversations:type_name -> career.v1.Conversation
+	258, // 11: career.v1.GetMemberResponse.recent_activity:type_name -> career.v1.ActivityEvent
+	259, // 12: career.v1.GetMemberResponse.conversations:type_name -> career.v1.Conversation
 	14,  // 13: career.v1.GetMemberResponse.notes:type_name -> career.v1.AdminNote
 	15,  // 14: career.v1.GetMemberResponse.deliveries:type_name -> career.v1.NotificationDelivery
 	15,  // 15: career.v1.ResendNotificationResponse.delivery:type_name -> career.v1.NotificationDelivery
 	14,  // 16: career.v1.AddMemberNoteResponse.note:type_name -> career.v1.AdminNote
-	246, // 17: career.v1.SetMemberStatusRequest.status:type_name -> career.v1.MemberStatus
+	255, // 17: career.v1.SetMemberStatusRequest.status:type_name -> career.v1.MemberStatus
 	10,  // 18: career.v1.SetMemberStatusResponse.member:type_name -> career.v1.MemberRecord
 	0,   // 19: career.v1.GetReviewQueueRequest.kind:type_name -> career.v1.ReviewKind
 	1,   // 20: career.v1.GetReviewQueueRequest.status:type_name -> career.v1.ReviewStatus
-	247, // 21: career.v1.GetReviewQueueRequest.page:type_name -> career.v1.PageRequest
+	256, // 21: career.v1.GetReviewQueueRequest.page:type_name -> career.v1.PageRequest
 	0,   // 22: career.v1.ReviewItem.kind:type_name -> career.v1.ReviewKind
 	1,   // 23: career.v1.ReviewItem.status:type_name -> career.v1.ReviewStatus
-	244, // 24: career.v1.ReviewItem.member:type_name -> career.v1.Me
-	245, // 25: career.v1.ReviewItem.created_at:type_name -> google.protobuf.Timestamp
+	253, // 24: career.v1.ReviewItem.member:type_name -> career.v1.Me
+	254, // 25: career.v1.ReviewItem.created_at:type_name -> google.protobuf.Timestamp
 	24,  // 26: career.v1.GetReviewQueueResponse.items:type_name -> career.v1.ReviewItem
-	248, // 27: career.v1.GetReviewQueueResponse.page:type_name -> career.v1.PageResponse
+	257, // 27: career.v1.GetReviewQueueResponse.page:type_name -> career.v1.PageResponse
 	1,   // 28: career.v1.ResolveReviewItemRequest.resolution:type_name -> career.v1.ReviewStatus
-	251, // 29: career.v1.ReplyEscalationResponse.message:type_name -> career.v1.Message
-	244, // 30: career.v1.GetMemberConversationResponse.member:type_name -> career.v1.Me
-	250, // 31: career.v1.GetMemberConversationResponse.conversation:type_name -> career.v1.Conversation
-	251, // 32: career.v1.GetMemberConversationResponse.messages:type_name -> career.v1.Message
-	240, // 33: career.v1.GetCorpusStatusResponse.documents_by_type:type_name -> career.v1.GetCorpusStatusResponse.DocumentsByTypeEntry
-	245, // 34: career.v1.GetCorpusStatusResponse.last_ingest_at:type_name -> google.protobuf.Timestamp
+	260, // 29: career.v1.ReplyEscalationResponse.message:type_name -> career.v1.Message
+	253, // 30: career.v1.GetMemberConversationResponse.member:type_name -> career.v1.Me
+	259, // 31: career.v1.GetMemberConversationResponse.conversation:type_name -> career.v1.Conversation
+	260, // 32: career.v1.GetMemberConversationResponse.messages:type_name -> career.v1.Message
+	249, // 33: career.v1.GetCorpusStatusResponse.documents_by_type:type_name -> career.v1.GetCorpusStatusResponse.DocumentsByTypeEntry
+	254, // 34: career.v1.GetCorpusStatusResponse.last_ingest_at:type_name -> google.protobuf.Timestamp
 	35,  // 35: career.v1.TestRetrievalResponse.hits:type_name -> career.v1.RetrievalHit
-	252, // 36: career.v1.TestRetrievalResponse.qa_match:type_name -> career.v1.ContentSummary
+	261, // 36: career.v1.TestRetrievalResponse.qa_match:type_name -> career.v1.ContentSummary
 	2,   // 37: career.v1.RunJobRequest.kind:type_name -> career.v1.JobKind
 	2,   // 38: career.v1.GetJobResponse.kind:type_name -> career.v1.JobKind
 	3,   // 39: career.v1.GetJobResponse.status:type_name -> career.v1.JobStatus
-	245, // 40: career.v1.GetJobResponse.started_at:type_name -> google.protobuf.Timestamp
-	245, // 41: career.v1.GetJobResponse.finished_at:type_name -> google.protobuf.Timestamp
-	245, // 42: career.v1.PersonaVersion.activated_at:type_name -> google.protobuf.Timestamp
+	254, // 40: career.v1.GetJobResponse.started_at:type_name -> google.protobuf.Timestamp
+	254, // 41: career.v1.GetJobResponse.finished_at:type_name -> google.protobuf.Timestamp
+	254, // 42: career.v1.PersonaVersion.activated_at:type_name -> google.protobuf.Timestamp
 	42,  // 43: career.v1.GetPersonaResponse.active:type_name -> career.v1.PersonaVersion
 	42,  // 44: career.v1.GetPersonaResponse.history:type_name -> career.v1.PersonaVersion
-	245, // 45: career.v1.GetAnalyticsRequest.from:type_name -> google.protobuf.Timestamp
-	245, // 46: career.v1.GetAnalyticsRequest.to:type_name -> google.protobuf.Timestamp
-	245, // 47: career.v1.DailyCount.day:type_name -> google.protobuf.Timestamp
-	252, // 48: career.v1.RankedContent.item:type_name -> career.v1.ContentSummary
+	254, // 45: career.v1.GetAnalyticsRequest.from:type_name -> google.protobuf.Timestamp
+	254, // 46: career.v1.GetAnalyticsRequest.to:type_name -> google.protobuf.Timestamp
+	254, // 47: career.v1.DailyCount.day:type_name -> google.protobuf.Timestamp
+	261, // 48: career.v1.RankedContent.item:type_name -> career.v1.ContentSummary
 	45,  // 49: career.v1.GetAnalyticsResponse.registrations:type_name -> career.v1.DailyCount
 	45,  // 50: career.v1.GetAnalyticsResponse.verifications:type_name -> career.v1.DailyCount
 	45,  // 51: career.v1.GetAnalyticsResponse.active_members:type_name -> career.v1.DailyCount
@@ -19748,118 +20433,118 @@ var file_career_v1_admin_proto_depIdxs = []int32{
 	46,  // 54: career.v1.GetAnalyticsResponse.top_downloads:type_name -> career.v1.RankedContent
 	47,  // 55: career.v1.GetAnalyticsResponse.top_questions:type_name -> career.v1.RankedQuestion
 	48,  // 56: career.v1.GetAnalyticsResponse.assistant:type_name -> career.v1.AssistantUsage
-	241, // 57: career.v1.GetAnalyticsResponse.members_by_track:type_name -> career.v1.GetAnalyticsResponse.MembersByTrackEntry
-	245, // 58: career.v1.GetAuditRequest.from:type_name -> google.protobuf.Timestamp
-	245, // 59: career.v1.GetAuditRequest.to:type_name -> google.protobuf.Timestamp
-	247, // 60: career.v1.GetAuditRequest.page:type_name -> career.v1.PageRequest
-	245, // 61: career.v1.AuditEntry.occurred_at:type_name -> google.protobuf.Timestamp
+	250, // 57: career.v1.GetAnalyticsResponse.members_by_track:type_name -> career.v1.GetAnalyticsResponse.MembersByTrackEntry
+	254, // 58: career.v1.GetAuditRequest.from:type_name -> google.protobuf.Timestamp
+	254, // 59: career.v1.GetAuditRequest.to:type_name -> google.protobuf.Timestamp
+	256, // 60: career.v1.GetAuditRequest.page:type_name -> career.v1.PageRequest
+	254, // 61: career.v1.AuditEntry.occurred_at:type_name -> google.protobuf.Timestamp
 	51,  // 62: career.v1.GetAuditResponse.entries:type_name -> career.v1.AuditEntry
-	248, // 63: career.v1.GetAuditResponse.page:type_name -> career.v1.PageResponse
-	253, // 64: career.v1.SupportMessage.category:type_name -> career.v1.SupportCategory
+	257, // 63: career.v1.GetAuditResponse.page:type_name -> career.v1.PageResponse
+	262, // 64: career.v1.SupportMessage.category:type_name -> career.v1.SupportCategory
 	4,   // 65: career.v1.SupportMessage.status:type_name -> career.v1.SupportStatus
-	245, // 66: career.v1.SupportMessage.created_at:type_name -> google.protobuf.Timestamp
-	245, // 67: career.v1.SupportMessage.updated_at:type_name -> google.protobuf.Timestamp
-	245, // 68: career.v1.SupportMessage.resolved_at:type_name -> google.protobuf.Timestamp
+	254, // 66: career.v1.SupportMessage.created_at:type_name -> google.protobuf.Timestamp
+	254, // 67: career.v1.SupportMessage.updated_at:type_name -> google.protobuf.Timestamp
+	254, // 68: career.v1.SupportMessage.resolved_at:type_name -> google.protobuf.Timestamp
 	4,   // 69: career.v1.ListContactMessagesRequest.status:type_name -> career.v1.SupportStatus
-	253, // 70: career.v1.ListContactMessagesRequest.category:type_name -> career.v1.SupportCategory
-	247, // 71: career.v1.ListContactMessagesRequest.page:type_name -> career.v1.PageRequest
+	262, // 70: career.v1.ListContactMessagesRequest.category:type_name -> career.v1.SupportCategory
+	256, // 71: career.v1.ListContactMessagesRequest.page:type_name -> career.v1.PageRequest
 	53,  // 72: career.v1.ListContactMessagesResponse.messages:type_name -> career.v1.SupportMessage
-	248, // 73: career.v1.ListContactMessagesResponse.page:type_name -> career.v1.PageResponse
+	257, // 73: career.v1.ListContactMessagesResponse.page:type_name -> career.v1.PageResponse
 	4,   // 74: career.v1.ResolveContactMessageRequest.status:type_name -> career.v1.SupportStatus
 	53,  // 75: career.v1.ResolveContactMessageResponse.message:type_name -> career.v1.SupportMessage
 	10,  // 76: career.v1.ApproveRegistrationResponse.member:type_name -> career.v1.MemberRecord
 	10,  // 77: career.v1.DeclineRegistrationResponse.member:type_name -> career.v1.MemberRecord
-	245, // 78: career.v1.ExtendAccessRequest.new_expires_at:type_name -> google.protobuf.Timestamp
+	254, // 78: career.v1.ExtendAccessRequest.new_expires_at:type_name -> google.protobuf.Timestamp
 	10,  // 79: career.v1.ExtendAccessResponse.member:type_name -> career.v1.MemberRecord
 	64,  // 80: career.v1.DbTable.columns:type_name -> career.v1.DbColumn
 	65,  // 81: career.v1.ListDbTablesResponse.tables:type_name -> career.v1.DbTable
 	69,  // 82: career.v1.RunDbQueryResponse.rows:type_name -> career.v1.DbRow
 	5,   // 83: career.v1.AccessGrant.default_ttl:type_name -> career.v1.GrantTTL
-	245, // 84: career.v1.AccessGrant.entry_expires_at:type_name -> google.protobuf.Timestamp
-	245, // 85: career.v1.AccessGrant.created_at:type_name -> google.protobuf.Timestamp
-	245, // 86: career.v1.AccessGrant.updated_at:type_name -> google.protobuf.Timestamp
+	254, // 84: career.v1.AccessGrant.entry_expires_at:type_name -> google.protobuf.Timestamp
+	254, // 85: career.v1.AccessGrant.created_at:type_name -> google.protobuf.Timestamp
+	254, // 86: career.v1.AccessGrant.updated_at:type_name -> google.protobuf.Timestamp
 	71,  // 87: career.v1.ListAccessGrantsResponse.grants:type_name -> career.v1.AccessGrant
 	5,   // 88: career.v1.UpsertAccessGrantRequest.default_ttl:type_name -> career.v1.GrantTTL
-	245, // 89: career.v1.UpsertAccessGrantRequest.entry_expires_at:type_name -> google.protobuf.Timestamp
+	254, // 89: career.v1.UpsertAccessGrantRequest.entry_expires_at:type_name -> google.protobuf.Timestamp
 	71,  // 90: career.v1.UpsertAccessGrantResponse.grant:type_name -> career.v1.AccessGrant
-	245, // 91: career.v1.SavedQuery.created_at:type_name -> google.protobuf.Timestamp
-	245, // 92: career.v1.SavedQuery.updated_at:type_name -> google.protobuf.Timestamp
+	254, // 91: career.v1.SavedQuery.created_at:type_name -> google.protobuf.Timestamp
+	254, // 92: career.v1.SavedQuery.updated_at:type_name -> google.protobuf.Timestamp
 	78,  // 93: career.v1.ListSavedQueriesResponse.queries:type_name -> career.v1.SavedQuery
 	78,  // 94: career.v1.UpsertSavedQueryResponse.query:type_name -> career.v1.SavedQuery
-	246, // 95: career.v1.MemberActivitySummary.status:type_name -> career.v1.MemberStatus
-	245, // 96: career.v1.MemberActivitySummary.last_event_at:type_name -> google.protobuf.Timestamp
+	255, // 95: career.v1.MemberActivitySummary.status:type_name -> career.v1.MemberStatus
+	254, // 96: career.v1.MemberActivitySummary.last_event_at:type_name -> google.protobuf.Timestamp
 	6,   // 97: career.v1.ListMemberActivityRequest.sort:type_name -> career.v1.ActivitySort
 	85,  // 98: career.v1.ListMemberActivityResponse.members:type_name -> career.v1.MemberActivitySummary
-	245, // 99: career.v1.CorpusDocumentRow.ingested_at:type_name -> google.protobuf.Timestamp
-	245, // 100: career.v1.CorpusDocumentRow.updated_at:type_name -> google.protobuf.Timestamp
+	254, // 99: career.v1.CorpusDocumentRow.ingested_at:type_name -> google.protobuf.Timestamp
+	254, // 100: career.v1.CorpusDocumentRow.updated_at:type_name -> google.protobuf.Timestamp
 	91,  // 101: career.v1.ListCorpusDocumentsResponse.documents:type_name -> career.v1.CorpusDocumentRow
 	93,  // 102: career.v1.ListCorpusDocumentsResponse.embedder_counts:type_name -> career.v1.EmbedderCount
 	132, // 103: career.v1.GetJdSubmissionResponse.row:type_name -> career.v1.JdSubmissionRow
 	126, // 104: career.v1.GetJdSubmissionResponse.runs:type_name -> career.v1.JdRun
 	98,  // 105: career.v1.GetJdSubmissionResponse.outcome:type_name -> career.v1.JdOutcome
 	99,  // 106: career.v1.GetJdSubmissionResponse.feedback:type_name -> career.v1.JdFeedback
-	245, // 107: career.v1.JdOutcome.updated_at:type_name -> google.protobuf.Timestamp
-	245, // 108: career.v1.JdFeedback.created_at:type_name -> google.protobuf.Timestamp
+	254, // 107: career.v1.JdOutcome.updated_at:type_name -> google.protobuf.Timestamp
+	254, // 108: career.v1.JdFeedback.created_at:type_name -> google.protobuf.Timestamp
 	98,  // 109: career.v1.SetJdOutcomeResponse.outcome:type_name -> career.v1.JdOutcome
-	245, // 110: career.v1.GoldenPosting.last_eval_at:type_name -> google.protobuf.Timestamp
+	254, // 110: career.v1.GoldenPosting.last_eval_at:type_name -> google.protobuf.Timestamp
 	104, // 111: career.v1.ListGoldenPostingsResponse.postings:type_name -> career.v1.GoldenPosting
-	245, // 112: career.v1.EvalRun.started_at:type_name -> google.protobuf.Timestamp
-	245, // 113: career.v1.EvalRun.finished_at:type_name -> google.protobuf.Timestamp
+	254, // 112: career.v1.EvalRun.started_at:type_name -> google.protobuf.Timestamp
+	254, // 113: career.v1.EvalRun.finished_at:type_name -> google.protobuf.Timestamp
 	115, // 114: career.v1.EvalRun.items:type_name -> career.v1.EvalItem
 	114, // 115: career.v1.EvalRun.corpus_documents:type_name -> career.v1.EvalCorpusDoc
 	113, // 116: career.v1.ListEvalRunsResponse.runs:type_name -> career.v1.EvalRun
 	113, // 117: career.v1.GetEvalRunResponse.run:type_name -> career.v1.EvalRun
 	123, // 118: career.v1.GetGateResponse.rows:type_name -> career.v1.GateRow
-	245, // 119: career.v1.GateRow.as_of:type_name -> google.protobuf.Timestamp
+	254, // 119: career.v1.GateRow.as_of:type_name -> google.protobuf.Timestamp
 	113, // 120: career.v1.GetMetricsResponse.latest_eval:type_name -> career.v1.EvalRun
 	124, // 121: career.v1.GetMetricsResponse.outcomes:type_name -> career.v1.OutcomeByFit
-	245, // 122: career.v1.JdRun.started_at:type_name -> google.protobuf.Timestamp
-	245, // 123: career.v1.JdRun.finished_at:type_name -> google.protobuf.Timestamp
-	254, // 124: career.v1.RescoreJdResponse.status:type_name -> career.v1.JdStatus
-	254, // 125: career.v1.JdSubmissionRow.status:type_name -> career.v1.JdStatus
-	255, // 126: career.v1.JdSubmissionRow.source:type_name -> career.v1.JdSource
-	245, // 127: career.v1.JdSubmissionRow.created_at:type_name -> google.protobuf.Timestamp
-	245, // 128: career.v1.JdSubmissionRow.completed_at:type_name -> google.protobuf.Timestamp
+	254, // 122: career.v1.JdRun.started_at:type_name -> google.protobuf.Timestamp
+	254, // 123: career.v1.JdRun.finished_at:type_name -> google.protobuf.Timestamp
+	263, // 124: career.v1.RescoreJdResponse.status:type_name -> career.v1.JdStatus
+	263, // 125: career.v1.JdSubmissionRow.status:type_name -> career.v1.JdStatus
+	264, // 126: career.v1.JdSubmissionRow.source:type_name -> career.v1.JdSource
+	254, // 127: career.v1.JdSubmissionRow.created_at:type_name -> google.protobuf.Timestamp
+	254, // 128: career.v1.JdSubmissionRow.completed_at:type_name -> google.protobuf.Timestamp
 	132, // 129: career.v1.ListJdSubmissionsResponse.submissions:type_name -> career.v1.JdSubmissionRow
-	245, // 130: career.v1.DecisionLogRow.created_at:type_name -> google.protobuf.Timestamp
-	245, // 131: career.v1.DecisionLogRow.reviewed_at:type_name -> google.protobuf.Timestamp
-	242, // 132: career.v1.DecisionLogRow.human_dimensions:type_name -> career.v1.DecisionLogRow.HumanDimensionsEntry
+	254, // 130: career.v1.DecisionLogRow.created_at:type_name -> google.protobuf.Timestamp
+	254, // 131: career.v1.DecisionLogRow.reviewed_at:type_name -> google.protobuf.Timestamp
+	251, // 132: career.v1.DecisionLogRow.human_dimensions:type_name -> career.v1.DecisionLogRow.HumanDimensionsEntry
 	134, // 133: career.v1.ListDecisionLogResponse.decisions:type_name -> career.v1.DecisionLogRow
-	243, // 134: career.v1.ReviewDecisionRequest.human_dimensions:type_name -> career.v1.ReviewDecisionRequest.HumanDimensionsEntry
+	252, // 134: career.v1.ReviewDecisionRequest.human_dimensions:type_name -> career.v1.ReviewDecisionRequest.HumanDimensionsEntry
 	139, // 135: career.v1.QaEntry.sources:type_name -> career.v1.QaSource
-	245, // 136: career.v1.QaEntry.created_at:type_name -> google.protobuf.Timestamp
-	245, // 137: career.v1.QaEntry.updated_at:type_name -> google.protobuf.Timestamp
+	254, // 136: career.v1.QaEntry.created_at:type_name -> google.protobuf.Timestamp
+	254, // 137: career.v1.QaEntry.updated_at:type_name -> google.protobuf.Timestamp
 	140, // 138: career.v1.QaEntry.phrasings:type_name -> career.v1.QaPhrasing
 	141, // 139: career.v1.ListQaEntriesResponse.entries:type_name -> career.v1.QaEntry
 	139, // 140: career.v1.CreateQaEntryRequest.sources:type_name -> career.v1.QaSource
 	139, // 141: career.v1.UpdateQaEntryRequest.sources:type_name -> career.v1.QaSource
-	256, // 142: career.v1.GetJdFitBandsResponse.bands:type_name -> career.v1.JdFitBands
-	256, // 143: career.v1.SetJdFitBandsRequest.bands:type_name -> career.v1.JdFitBands
-	256, // 144: career.v1.SetJdFitBandsResponse.bands:type_name -> career.v1.JdFitBands
+	265, // 142: career.v1.GetJdFitBandsResponse.bands:type_name -> career.v1.JdFitBands
+	265, // 143: career.v1.SetJdFitBandsRequest.bands:type_name -> career.v1.JdFitBands
+	265, // 144: career.v1.SetJdFitBandsResponse.bands:type_name -> career.v1.JdFitBands
 	162, // 145: career.v1.SchedulerSettings.windows:type_name -> career.v1.SchedulerWindow
 	163, // 146: career.v1.GetSchedulerSettingsResponse.settings:type_name -> career.v1.SchedulerSettings
 	163, // 147: career.v1.SetSchedulerSettingsRequest.settings:type_name -> career.v1.SchedulerSettings
 	163, // 148: career.v1.SetSchedulerSettingsResponse.settings:type_name -> career.v1.SchedulerSettings
 	173, // 149: career.v1.ConnectCalendarResponse.status:type_name -> career.v1.CalendarStatus
-	245, // 150: career.v1.CalendarStatus.connected_at:type_name -> google.protobuf.Timestamp
-	245, // 151: career.v1.CalendarStatus.last_ok_at:type_name -> google.protobuf.Timestamp
+	254, // 150: career.v1.CalendarStatus.connected_at:type_name -> google.protobuf.Timestamp
+	254, // 151: career.v1.CalendarStatus.last_ok_at:type_name -> google.protobuf.Timestamp
 	173, // 152: career.v1.GetCalendarStatusResponse.status:type_name -> career.v1.CalendarStatus
 	173, // 153: career.v1.DisconnectCalendarResponse.status:type_name -> career.v1.CalendarStatus
-	245, // 154: career.v1.AdminMeeting.start:type_name -> google.protobuf.Timestamp
-	245, // 155: career.v1.AdminMeeting.end:type_name -> google.protobuf.Timestamp
-	245, // 156: career.v1.AdminMeeting.created_at:type_name -> google.protobuf.Timestamp
-	245, // 157: career.v1.AdminMeeting.cancelled_at:type_name -> google.protobuf.Timestamp
+	254, // 154: career.v1.AdminMeeting.start:type_name -> google.protobuf.Timestamp
+	254, // 155: career.v1.AdminMeeting.end:type_name -> google.protobuf.Timestamp
+	254, // 156: career.v1.AdminMeeting.created_at:type_name -> google.protobuf.Timestamp
+	254, // 157: career.v1.AdminMeeting.cancelled_at:type_name -> google.protobuf.Timestamp
 	177, // 158: career.v1.ListMeetingsResponse.meetings:type_name -> career.v1.AdminMeeting
 	177, // 159: career.v1.CancelMeetingAsAdminResponse.meeting:type_name -> career.v1.AdminMeeting
 	191, // 160: career.v1.GetJobDetailResponse.job:type_name -> career.v1.JobRow
 	189, // 161: career.v1.GetJobDetailResponse.events:type_name -> career.v1.JobEvent
-	245, // 162: career.v1.JobEvent.at:type_name -> google.protobuf.Timestamp
+	254, // 162: career.v1.JobEvent.at:type_name -> google.protobuf.Timestamp
 	191, // 163: career.v1.GetOpsStatusResponse.jobs:type_name -> career.v1.JobRow
 	192, // 164: career.v1.GetOpsStatusResponse.pipeline:type_name -> career.v1.PipelineCount
 	113, // 165: career.v1.GetOpsStatusResponse.latest_eval:type_name -> career.v1.EvalRun
-	245, // 166: career.v1.JobRow.started_at:type_name -> google.protobuf.Timestamp
-	245, // 167: career.v1.JobRow.finished_at:type_name -> google.protobuf.Timestamp
-	245, // 168: career.v1.PipelineCount.oldest:type_name -> google.protobuf.Timestamp
+	254, // 166: career.v1.JobRow.started_at:type_name -> google.protobuf.Timestamp
+	254, // 167: career.v1.JobRow.finished_at:type_name -> google.protobuf.Timestamp
+	254, // 168: career.v1.PipelineCount.oldest:type_name -> google.protobuf.Timestamp
 	223, // 169: career.v1.ListDecisionTestRunsResponse.counts:type_name -> career.v1.DecisionTestReviewCounts
 	199, // 170: career.v1.ListDecisionTestRunsResponse.runs:type_name -> career.v1.DecisionTestRun
 	202, // 171: career.v1.ListDecisionTestRunsResponse.item_pools:type_name -> career.v1.DecisionTestItemPool
@@ -19878,194 +20563,211 @@ var file_career_v1_admin_proto_depIdxs = []int32{
 	212, // 184: career.v1.SendDecisionTestReportResponse.report:type_name -> career.v1.DecisionTestReport
 	199, // 185: career.v1.ReviewDecisionTestRunResponse.run:type_name -> career.v1.DecisionTestRun
 	10,  // 186: career.v1.SetMemberPilotApprovedResponse.member:type_name -> career.v1.MemberRecord
-	245, // 187: career.v1.AgentPassword.created_at:type_name -> google.protobuf.Timestamp
-	245, // 188: career.v1.AgentPassword.expires_at:type_name -> google.protobuf.Timestamp
-	245, // 189: career.v1.AgentPassword.used_at:type_name -> google.protobuf.Timestamp
-	245, // 190: career.v1.AgentPassword.revoked_at:type_name -> google.protobuf.Timestamp
+	254, // 187: career.v1.AgentPassword.created_at:type_name -> google.protobuf.Timestamp
+	254, // 188: career.v1.AgentPassword.expires_at:type_name -> google.protobuf.Timestamp
+	254, // 189: career.v1.AgentPassword.used_at:type_name -> google.protobuf.Timestamp
+	254, // 190: career.v1.AgentPassword.revoked_at:type_name -> google.protobuf.Timestamp
 	229, // 191: career.v1.CreateAgentPasswordResponse.password:type_name -> career.v1.AgentPassword
 	229, // 192: career.v1.ListAgentPasswordsResponse.passwords:type_name -> career.v1.AgentPassword
 	229, // 193: career.v1.RevokeAgentPasswordResponse.password:type_name -> career.v1.AgentPassword
-	11,  // 194: career.v1.AdminService.ListMembers:input_type -> career.v1.ListMembersRequest
-	17,  // 195: career.v1.AdminService.ResendNotification:input_type -> career.v1.ResendNotificationRequest
-	13,  // 196: career.v1.AdminService.GetMember:input_type -> career.v1.GetMemberRequest
-	19,  // 197: career.v1.AdminService.AddMemberNote:input_type -> career.v1.AddMemberNoteRequest
-	21,  // 198: career.v1.AdminService.SetMemberStatus:input_type -> career.v1.SetMemberStatusRequest
-	227, // 199: career.v1.AdminService.SetMemberPilotApproved:input_type -> career.v1.SetMemberPilotApprovedRequest
-	238, // 200: career.v1.AdminService.DeleteMember:input_type -> career.v1.DeleteMemberRequest
-	230, // 201: career.v1.AdminService.CreateAgentPassword:input_type -> career.v1.CreateAgentPasswordRequest
-	232, // 202: career.v1.AdminService.ListAgentPasswords:input_type -> career.v1.ListAgentPasswordsRequest
-	234, // 203: career.v1.AdminService.RevokeAgentPassword:input_type -> career.v1.RevokeAgentPasswordRequest
-	236, // 204: career.v1.AdminService.RevokeAgentSessions:input_type -> career.v1.RevokeAgentSessionsRequest
-	23,  // 205: career.v1.AdminService.GetReviewQueue:input_type -> career.v1.GetReviewQueueRequest
-	26,  // 206: career.v1.AdminService.ResolveReviewItem:input_type -> career.v1.ResolveReviewItemRequest
-	28,  // 207: career.v1.AdminService.ReplyEscalation:input_type -> career.v1.ReplyEscalationRequest
-	30,  // 208: career.v1.AdminService.GetMemberConversation:input_type -> career.v1.GetMemberConversationRequest
-	32,  // 209: career.v1.AdminService.GetCorpusStatus:input_type -> career.v1.GetCorpusStatusRequest
-	34,  // 210: career.v1.AdminService.TestRetrieval:input_type -> career.v1.TestRetrievalRequest
-	37,  // 211: career.v1.AdminService.RunJob:input_type -> career.v1.RunJobRequest
-	39,  // 212: career.v1.AdminService.GetJob:input_type -> career.v1.GetJobRequest
-	41,  // 213: career.v1.AdminService.GetPersona:input_type -> career.v1.GetPersonaRequest
-	44,  // 214: career.v1.AdminService.GetAnalytics:input_type -> career.v1.GetAnalyticsRequest
-	50,  // 215: career.v1.AdminService.GetAudit:input_type -> career.v1.GetAuditRequest
-	54,  // 216: career.v1.AdminService.ListContactMessages:input_type -> career.v1.ListContactMessagesRequest
-	56,  // 217: career.v1.AdminService.ResolveContactMessage:input_type -> career.v1.ResolveContactMessageRequest
-	58,  // 218: career.v1.AdminService.ApproveRegistration:input_type -> career.v1.ApproveRegistrationRequest
-	60,  // 219: career.v1.AdminService.DeclineRegistration:input_type -> career.v1.DeclineRegistrationRequest
-	62,  // 220: career.v1.AdminService.ExtendAccess:input_type -> career.v1.ExtendAccessRequest
-	66,  // 221: career.v1.AdminService.ListDbTables:input_type -> career.v1.ListDbTablesRequest
-	68,  // 222: career.v1.AdminService.RunDbQuery:input_type -> career.v1.RunDbQueryRequest
-	72,  // 223: career.v1.AdminService.ListAccessGrants:input_type -> career.v1.ListAccessGrantsRequest
-	74,  // 224: career.v1.AdminService.UpsertAccessGrant:input_type -> career.v1.UpsertAccessGrantRequest
-	76,  // 225: career.v1.AdminService.DeleteAccessGrant:input_type -> career.v1.DeleteAccessGrantRequest
-	79,  // 226: career.v1.AdminService.ListSavedQueries:input_type -> career.v1.ListSavedQueriesRequest
-	81,  // 227: career.v1.AdminService.UpsertSavedQuery:input_type -> career.v1.UpsertSavedQueryRequest
-	83,  // 228: career.v1.AdminService.DeleteSavedQuery:input_type -> career.v1.DeleteSavedQueryRequest
-	86,  // 229: career.v1.AdminService.ListMemberActivity:input_type -> career.v1.ListMemberActivityRequest
-	88,  // 230: career.v1.AdminService.IngestCorpusText:input_type -> career.v1.IngestCorpusTextRequest
-	90,  // 231: career.v1.AdminService.ListCorpusDocuments:input_type -> career.v1.ListCorpusDocumentsRequest
-	129, // 232: career.v1.AdminService.ReindexCorpus:input_type -> career.v1.ReindexCorpusRequest
-	94,  // 233: career.v1.AdminService.SweepCorpusEmbeddings:input_type -> career.v1.SweepCorpusEmbeddingsRequest
-	131, // 234: career.v1.AdminService.ListJdSubmissions:input_type -> career.v1.ListJdSubmissionsRequest
-	96,  // 235: career.v1.AdminService.GetJdSubmission:input_type -> career.v1.GetJdSubmissionRequest
-	127, // 236: career.v1.AdminService.RescoreJd:input_type -> career.v1.RescoreJdRequest
-	100, // 237: career.v1.AdminService.SetJdOutcome:input_type -> career.v1.SetJdOutcomeRequest
-	102, // 238: career.v1.AdminService.RecordJdFeedback:input_type -> career.v1.RecordJdFeedbackRequest
-	105, // 239: career.v1.AdminService.ListGoldenPostings:input_type -> career.v1.ListGoldenPostingsRequest
-	107, // 240: career.v1.AdminService.UpsertGoldenPosting:input_type -> career.v1.UpsertGoldenPostingRequest
-	109, // 241: career.v1.AdminService.SetGoldenActive:input_type -> career.v1.SetGoldenActiveRequest
-	111, // 242: career.v1.AdminService.LabelGoldenPosting:input_type -> career.v1.LabelGoldenPostingRequest
-	116, // 243: career.v1.AdminService.ListEvalRuns:input_type -> career.v1.ListEvalRunsRequest
-	118, // 244: career.v1.AdminService.GetEvalRun:input_type -> career.v1.GetEvalRunRequest
-	120, // 245: career.v1.AdminService.GetMetrics:input_type -> career.v1.GetMetricsRequest
-	186, // 246: career.v1.AdminService.GetOpsStatus:input_type -> career.v1.GetOpsStatusRequest
-	187, // 247: career.v1.AdminService.GetJobDetail:input_type -> career.v1.GetJobDetailRequest
-	121, // 248: career.v1.AdminService.GetGate:input_type -> career.v1.GetGateRequest
-	135, // 249: career.v1.AdminService.ListDecisionLog:input_type -> career.v1.ListDecisionLogRequest
-	137, // 250: career.v1.AdminService.ReviewDecision:input_type -> career.v1.ReviewDecisionRequest
-	156, // 251: career.v1.AdminService.ExportDecisionLog:input_type -> career.v1.ExportDecisionLogRequest
-	158, // 252: career.v1.AdminService.GetJdFitBands:input_type -> career.v1.GetJdFitBandsRequest
-	160, // 253: career.v1.AdminService.SetJdFitBands:input_type -> career.v1.SetJdFitBandsRequest
-	193, // 254: career.v1.AdminService.GetDecisionTestSettings:input_type -> career.v1.GetDecisionTestSettingsRequest
-	195, // 255: career.v1.AdminService.SetDecisionTestSettings:input_type -> career.v1.SetDecisionTestSettingsRequest
-	197, // 256: career.v1.AdminService.ListDecisionTestRuns:input_type -> career.v1.ListDecisionTestRunsRequest
-	210, // 257: career.v1.AdminService.GetDecisionTestRun:input_type -> career.v1.GetDecisionTestRunRequest
-	219, // 258: career.v1.AdminService.ExportDecisionTestData:input_type -> career.v1.ExportDecisionTestDataRequest
-	203, // 259: career.v1.AdminService.GetDecisionTestAnalysis:input_type -> career.v1.GetDecisionTestAnalysisRequest
-	208, // 260: career.v1.AdminService.ExportDecisionTestRun:input_type -> career.v1.ExportDecisionTestRunRequest
-	220, // 261: career.v1.AdminService.ReviewDecisionTestRun:input_type -> career.v1.ReviewDecisionTestRunRequest
-	213, // 262: career.v1.AdminService.DownloadDecisionTestReport:input_type -> career.v1.DownloadDecisionTestReportRequest
-	215, // 263: career.v1.AdminService.GenerateDecisionTestReport:input_type -> career.v1.GenerateDecisionTestReportRequest
-	217, // 264: career.v1.AdminService.SendDecisionTestReport:input_type -> career.v1.SendDecisionTestReportRequest
-	164, // 265: career.v1.AdminService.GetSchedulerSettings:input_type -> career.v1.GetSchedulerSettingsRequest
-	166, // 266: career.v1.AdminService.SetSchedulerSettings:input_type -> career.v1.SetSchedulerSettingsRequest
-	142, // 267: career.v1.AdminService.ListQaEntries:input_type -> career.v1.ListQaEntriesRequest
-	144, // 268: career.v1.AdminService.CreateQaEntry:input_type -> career.v1.CreateQaEntryRequest
-	146, // 269: career.v1.AdminService.UpdateQaEntry:input_type -> career.v1.UpdateQaEntryRequest
-	148, // 270: career.v1.AdminService.SetQaEntryEnabled:input_type -> career.v1.SetQaEntryEnabledRequest
-	150, // 271: career.v1.AdminService.DeleteQaEntry:input_type -> career.v1.DeleteQaEntryRequest
-	152, // 272: career.v1.AdminService.AddQaPhrasing:input_type -> career.v1.AddQaPhrasingRequest
-	154, // 273: career.v1.AdminService.DeleteQaPhrasing:input_type -> career.v1.DeleteQaPhrasingRequest
-	168, // 274: career.v1.AdminService.GetCalendarConnectURL:input_type -> career.v1.GetCalendarConnectURLRequest
-	170, // 275: career.v1.AdminService.ConnectCalendar:input_type -> career.v1.ConnectCalendarRequest
-	172, // 276: career.v1.AdminService.GetCalendarStatus:input_type -> career.v1.GetCalendarStatusRequest
-	175, // 277: career.v1.AdminService.DisconnectCalendar:input_type -> career.v1.DisconnectCalendarRequest
-	178, // 278: career.v1.AdminService.ListMeetings:input_type -> career.v1.ListMeetingsRequest
-	180, // 279: career.v1.AdminService.CancelMeetingAsAdmin:input_type -> career.v1.CancelMeetingAsAdminRequest
-	182, // 280: career.v1.AdminService.GetJdSubmissionLimit:input_type -> career.v1.GetJdSubmissionLimitRequest
-	184, // 281: career.v1.AdminService.SetJdSubmissionLimit:input_type -> career.v1.SetJdSubmissionLimitRequest
-	12,  // 282: career.v1.AdminService.ListMembers:output_type -> career.v1.ListMembersResponse
-	18,  // 283: career.v1.AdminService.ResendNotification:output_type -> career.v1.ResendNotificationResponse
-	16,  // 284: career.v1.AdminService.GetMember:output_type -> career.v1.GetMemberResponse
-	20,  // 285: career.v1.AdminService.AddMemberNote:output_type -> career.v1.AddMemberNoteResponse
-	22,  // 286: career.v1.AdminService.SetMemberStatus:output_type -> career.v1.SetMemberStatusResponse
-	228, // 287: career.v1.AdminService.SetMemberPilotApproved:output_type -> career.v1.SetMemberPilotApprovedResponse
-	239, // 288: career.v1.AdminService.DeleteMember:output_type -> career.v1.DeleteMemberResponse
-	231, // 289: career.v1.AdminService.CreateAgentPassword:output_type -> career.v1.CreateAgentPasswordResponse
-	233, // 290: career.v1.AdminService.ListAgentPasswords:output_type -> career.v1.ListAgentPasswordsResponse
-	235, // 291: career.v1.AdminService.RevokeAgentPassword:output_type -> career.v1.RevokeAgentPasswordResponse
-	237, // 292: career.v1.AdminService.RevokeAgentSessions:output_type -> career.v1.RevokeAgentSessionsResponse
-	25,  // 293: career.v1.AdminService.GetReviewQueue:output_type -> career.v1.GetReviewQueueResponse
-	27,  // 294: career.v1.AdminService.ResolveReviewItem:output_type -> career.v1.ResolveReviewItemResponse
-	29,  // 295: career.v1.AdminService.ReplyEscalation:output_type -> career.v1.ReplyEscalationResponse
-	31,  // 296: career.v1.AdminService.GetMemberConversation:output_type -> career.v1.GetMemberConversationResponse
-	33,  // 297: career.v1.AdminService.GetCorpusStatus:output_type -> career.v1.GetCorpusStatusResponse
-	36,  // 298: career.v1.AdminService.TestRetrieval:output_type -> career.v1.TestRetrievalResponse
-	38,  // 299: career.v1.AdminService.RunJob:output_type -> career.v1.RunJobResponse
-	40,  // 300: career.v1.AdminService.GetJob:output_type -> career.v1.GetJobResponse
-	43,  // 301: career.v1.AdminService.GetPersona:output_type -> career.v1.GetPersonaResponse
-	49,  // 302: career.v1.AdminService.GetAnalytics:output_type -> career.v1.GetAnalyticsResponse
-	52,  // 303: career.v1.AdminService.GetAudit:output_type -> career.v1.GetAuditResponse
-	55,  // 304: career.v1.AdminService.ListContactMessages:output_type -> career.v1.ListContactMessagesResponse
-	57,  // 305: career.v1.AdminService.ResolveContactMessage:output_type -> career.v1.ResolveContactMessageResponse
-	59,  // 306: career.v1.AdminService.ApproveRegistration:output_type -> career.v1.ApproveRegistrationResponse
-	61,  // 307: career.v1.AdminService.DeclineRegistration:output_type -> career.v1.DeclineRegistrationResponse
-	63,  // 308: career.v1.AdminService.ExtendAccess:output_type -> career.v1.ExtendAccessResponse
-	67,  // 309: career.v1.AdminService.ListDbTables:output_type -> career.v1.ListDbTablesResponse
-	70,  // 310: career.v1.AdminService.RunDbQuery:output_type -> career.v1.RunDbQueryResponse
-	73,  // 311: career.v1.AdminService.ListAccessGrants:output_type -> career.v1.ListAccessGrantsResponse
-	75,  // 312: career.v1.AdminService.UpsertAccessGrant:output_type -> career.v1.UpsertAccessGrantResponse
-	77,  // 313: career.v1.AdminService.DeleteAccessGrant:output_type -> career.v1.DeleteAccessGrantResponse
-	80,  // 314: career.v1.AdminService.ListSavedQueries:output_type -> career.v1.ListSavedQueriesResponse
-	82,  // 315: career.v1.AdminService.UpsertSavedQuery:output_type -> career.v1.UpsertSavedQueryResponse
-	84,  // 316: career.v1.AdminService.DeleteSavedQuery:output_type -> career.v1.DeleteSavedQueryResponse
-	87,  // 317: career.v1.AdminService.ListMemberActivity:output_type -> career.v1.ListMemberActivityResponse
-	89,  // 318: career.v1.AdminService.IngestCorpusText:output_type -> career.v1.IngestCorpusTextResponse
-	92,  // 319: career.v1.AdminService.ListCorpusDocuments:output_type -> career.v1.ListCorpusDocumentsResponse
-	130, // 320: career.v1.AdminService.ReindexCorpus:output_type -> career.v1.ReindexCorpusResponse
-	95,  // 321: career.v1.AdminService.SweepCorpusEmbeddings:output_type -> career.v1.SweepCorpusEmbeddingsResponse
-	133, // 322: career.v1.AdminService.ListJdSubmissions:output_type -> career.v1.ListJdSubmissionsResponse
-	97,  // 323: career.v1.AdminService.GetJdSubmission:output_type -> career.v1.GetJdSubmissionResponse
-	128, // 324: career.v1.AdminService.RescoreJd:output_type -> career.v1.RescoreJdResponse
-	101, // 325: career.v1.AdminService.SetJdOutcome:output_type -> career.v1.SetJdOutcomeResponse
-	103, // 326: career.v1.AdminService.RecordJdFeedback:output_type -> career.v1.RecordJdFeedbackResponse
-	106, // 327: career.v1.AdminService.ListGoldenPostings:output_type -> career.v1.ListGoldenPostingsResponse
-	108, // 328: career.v1.AdminService.UpsertGoldenPosting:output_type -> career.v1.UpsertGoldenPostingResponse
-	110, // 329: career.v1.AdminService.SetGoldenActive:output_type -> career.v1.SetGoldenActiveResponse
-	112, // 330: career.v1.AdminService.LabelGoldenPosting:output_type -> career.v1.LabelGoldenPostingResponse
-	117, // 331: career.v1.AdminService.ListEvalRuns:output_type -> career.v1.ListEvalRunsResponse
-	119, // 332: career.v1.AdminService.GetEvalRun:output_type -> career.v1.GetEvalRunResponse
-	125, // 333: career.v1.AdminService.GetMetrics:output_type -> career.v1.GetMetricsResponse
-	190, // 334: career.v1.AdminService.GetOpsStatus:output_type -> career.v1.GetOpsStatusResponse
-	188, // 335: career.v1.AdminService.GetJobDetail:output_type -> career.v1.GetJobDetailResponse
-	122, // 336: career.v1.AdminService.GetGate:output_type -> career.v1.GetGateResponse
-	136, // 337: career.v1.AdminService.ListDecisionLog:output_type -> career.v1.ListDecisionLogResponse
-	138, // 338: career.v1.AdminService.ReviewDecision:output_type -> career.v1.ReviewDecisionResponse
-	157, // 339: career.v1.AdminService.ExportDecisionLog:output_type -> career.v1.ExportDecisionLogResponse
-	159, // 340: career.v1.AdminService.GetJdFitBands:output_type -> career.v1.GetJdFitBandsResponse
-	161, // 341: career.v1.AdminService.SetJdFitBands:output_type -> career.v1.SetJdFitBandsResponse
-	194, // 342: career.v1.AdminService.GetDecisionTestSettings:output_type -> career.v1.GetDecisionTestSettingsResponse
-	196, // 343: career.v1.AdminService.SetDecisionTestSettings:output_type -> career.v1.SetDecisionTestSettingsResponse
-	198, // 344: career.v1.AdminService.ListDecisionTestRuns:output_type -> career.v1.ListDecisionTestRunsResponse
-	211, // 345: career.v1.AdminService.GetDecisionTestRun:output_type -> career.v1.GetDecisionTestRunResponse
-	222, // 346: career.v1.AdminService.ExportDecisionTestData:output_type -> career.v1.ExportDecisionTestDataResponse
-	204, // 347: career.v1.AdminService.GetDecisionTestAnalysis:output_type -> career.v1.GetDecisionTestAnalysisResponse
-	209, // 348: career.v1.AdminService.ExportDecisionTestRun:output_type -> career.v1.ExportDecisionTestRunResponse
-	221, // 349: career.v1.AdminService.ReviewDecisionTestRun:output_type -> career.v1.ReviewDecisionTestRunResponse
-	214, // 350: career.v1.AdminService.DownloadDecisionTestReport:output_type -> career.v1.DownloadDecisionTestReportResponse
-	216, // 351: career.v1.AdminService.GenerateDecisionTestReport:output_type -> career.v1.GenerateDecisionTestReportResponse
-	218, // 352: career.v1.AdminService.SendDecisionTestReport:output_type -> career.v1.SendDecisionTestReportResponse
-	165, // 353: career.v1.AdminService.GetSchedulerSettings:output_type -> career.v1.GetSchedulerSettingsResponse
-	167, // 354: career.v1.AdminService.SetSchedulerSettings:output_type -> career.v1.SetSchedulerSettingsResponse
-	143, // 355: career.v1.AdminService.ListQaEntries:output_type -> career.v1.ListQaEntriesResponse
-	145, // 356: career.v1.AdminService.CreateQaEntry:output_type -> career.v1.CreateQaEntryResponse
-	147, // 357: career.v1.AdminService.UpdateQaEntry:output_type -> career.v1.UpdateQaEntryResponse
-	149, // 358: career.v1.AdminService.SetQaEntryEnabled:output_type -> career.v1.SetQaEntryEnabledResponse
-	151, // 359: career.v1.AdminService.DeleteQaEntry:output_type -> career.v1.DeleteQaEntryResponse
-	153, // 360: career.v1.AdminService.AddQaPhrasing:output_type -> career.v1.AddQaPhrasingResponse
-	155, // 361: career.v1.AdminService.DeleteQaPhrasing:output_type -> career.v1.DeleteQaPhrasingResponse
-	169, // 362: career.v1.AdminService.GetCalendarConnectURL:output_type -> career.v1.GetCalendarConnectURLResponse
-	171, // 363: career.v1.AdminService.ConnectCalendar:output_type -> career.v1.ConnectCalendarResponse
-	174, // 364: career.v1.AdminService.GetCalendarStatus:output_type -> career.v1.GetCalendarStatusResponse
-	176, // 365: career.v1.AdminService.DisconnectCalendar:output_type -> career.v1.DisconnectCalendarResponse
-	179, // 366: career.v1.AdminService.ListMeetings:output_type -> career.v1.ListMeetingsResponse
-	181, // 367: career.v1.AdminService.CancelMeetingAsAdmin:output_type -> career.v1.CancelMeetingAsAdminResponse
-	183, // 368: career.v1.AdminService.GetJdSubmissionLimit:output_type -> career.v1.GetJdSubmissionLimitResponse
-	185, // 369: career.v1.AdminService.SetJdSubmissionLimit:output_type -> career.v1.SetJdSubmissionLimitResponse
-	282, // [282:370] is the sub-list for method output_type
-	194, // [194:282] is the sub-list for method input_type
-	194, // [194:194] is the sub-list for extension type_name
-	194, // [194:194] is the sub-list for extension extendee
-	0,   // [0:194] is the sub-list for field type_name
+	254, // 194: career.v1.ServiceToken.created_at:type_name -> google.protobuf.Timestamp
+	254, // 195: career.v1.ServiceToken.expires_at:type_name -> google.protobuf.Timestamp
+	254, // 196: career.v1.ServiceToken.last_used_at:type_name -> google.protobuf.Timestamp
+	254, // 197: career.v1.ServiceToken.revoked_at:type_name -> google.protobuf.Timestamp
+	238, // 198: career.v1.CreateServiceTokenResponse.token:type_name -> career.v1.ServiceToken
+	238, // 199: career.v1.ListServiceTokensResponse.tokens:type_name -> career.v1.ServiceToken
+	238, // 200: career.v1.RevokeServiceTokenResponse.token:type_name -> career.v1.ServiceToken
+	238, // 201: career.v1.GetServiceTokenUsageResponse.token:type_name -> career.v1.ServiceToken
+	51,  // 202: career.v1.GetServiceTokenUsageResponse.entries:type_name -> career.v1.AuditEntry
+	11,  // 203: career.v1.AdminService.ListMembers:input_type -> career.v1.ListMembersRequest
+	17,  // 204: career.v1.AdminService.ResendNotification:input_type -> career.v1.ResendNotificationRequest
+	13,  // 205: career.v1.AdminService.GetMember:input_type -> career.v1.GetMemberRequest
+	19,  // 206: career.v1.AdminService.AddMemberNote:input_type -> career.v1.AddMemberNoteRequest
+	21,  // 207: career.v1.AdminService.SetMemberStatus:input_type -> career.v1.SetMemberStatusRequest
+	227, // 208: career.v1.AdminService.SetMemberPilotApproved:input_type -> career.v1.SetMemberPilotApprovedRequest
+	247, // 209: career.v1.AdminService.DeleteMember:input_type -> career.v1.DeleteMemberRequest
+	230, // 210: career.v1.AdminService.CreateAgentPassword:input_type -> career.v1.CreateAgentPasswordRequest
+	232, // 211: career.v1.AdminService.ListAgentPasswords:input_type -> career.v1.ListAgentPasswordsRequest
+	234, // 212: career.v1.AdminService.RevokeAgentPassword:input_type -> career.v1.RevokeAgentPasswordRequest
+	236, // 213: career.v1.AdminService.RevokeAgentSessions:input_type -> career.v1.RevokeAgentSessionsRequest
+	239, // 214: career.v1.AdminService.CreateServiceToken:input_type -> career.v1.CreateServiceTokenRequest
+	241, // 215: career.v1.AdminService.ListServiceTokens:input_type -> career.v1.ListServiceTokensRequest
+	243, // 216: career.v1.AdminService.RevokeServiceToken:input_type -> career.v1.RevokeServiceTokenRequest
+	245, // 217: career.v1.AdminService.GetServiceTokenUsage:input_type -> career.v1.GetServiceTokenUsageRequest
+	23,  // 218: career.v1.AdminService.GetReviewQueue:input_type -> career.v1.GetReviewQueueRequest
+	26,  // 219: career.v1.AdminService.ResolveReviewItem:input_type -> career.v1.ResolveReviewItemRequest
+	28,  // 220: career.v1.AdminService.ReplyEscalation:input_type -> career.v1.ReplyEscalationRequest
+	30,  // 221: career.v1.AdminService.GetMemberConversation:input_type -> career.v1.GetMemberConversationRequest
+	32,  // 222: career.v1.AdminService.GetCorpusStatus:input_type -> career.v1.GetCorpusStatusRequest
+	34,  // 223: career.v1.AdminService.TestRetrieval:input_type -> career.v1.TestRetrievalRequest
+	37,  // 224: career.v1.AdminService.RunJob:input_type -> career.v1.RunJobRequest
+	39,  // 225: career.v1.AdminService.GetJob:input_type -> career.v1.GetJobRequest
+	41,  // 226: career.v1.AdminService.GetPersona:input_type -> career.v1.GetPersonaRequest
+	44,  // 227: career.v1.AdminService.GetAnalytics:input_type -> career.v1.GetAnalyticsRequest
+	50,  // 228: career.v1.AdminService.GetAudit:input_type -> career.v1.GetAuditRequest
+	54,  // 229: career.v1.AdminService.ListContactMessages:input_type -> career.v1.ListContactMessagesRequest
+	56,  // 230: career.v1.AdminService.ResolveContactMessage:input_type -> career.v1.ResolveContactMessageRequest
+	58,  // 231: career.v1.AdminService.ApproveRegistration:input_type -> career.v1.ApproveRegistrationRequest
+	60,  // 232: career.v1.AdminService.DeclineRegistration:input_type -> career.v1.DeclineRegistrationRequest
+	62,  // 233: career.v1.AdminService.ExtendAccess:input_type -> career.v1.ExtendAccessRequest
+	66,  // 234: career.v1.AdminService.ListDbTables:input_type -> career.v1.ListDbTablesRequest
+	68,  // 235: career.v1.AdminService.RunDbQuery:input_type -> career.v1.RunDbQueryRequest
+	72,  // 236: career.v1.AdminService.ListAccessGrants:input_type -> career.v1.ListAccessGrantsRequest
+	74,  // 237: career.v1.AdminService.UpsertAccessGrant:input_type -> career.v1.UpsertAccessGrantRequest
+	76,  // 238: career.v1.AdminService.DeleteAccessGrant:input_type -> career.v1.DeleteAccessGrantRequest
+	79,  // 239: career.v1.AdminService.ListSavedQueries:input_type -> career.v1.ListSavedQueriesRequest
+	81,  // 240: career.v1.AdminService.UpsertSavedQuery:input_type -> career.v1.UpsertSavedQueryRequest
+	83,  // 241: career.v1.AdminService.DeleteSavedQuery:input_type -> career.v1.DeleteSavedQueryRequest
+	86,  // 242: career.v1.AdminService.ListMemberActivity:input_type -> career.v1.ListMemberActivityRequest
+	88,  // 243: career.v1.AdminService.IngestCorpusText:input_type -> career.v1.IngestCorpusTextRequest
+	90,  // 244: career.v1.AdminService.ListCorpusDocuments:input_type -> career.v1.ListCorpusDocumentsRequest
+	129, // 245: career.v1.AdminService.ReindexCorpus:input_type -> career.v1.ReindexCorpusRequest
+	94,  // 246: career.v1.AdminService.SweepCorpusEmbeddings:input_type -> career.v1.SweepCorpusEmbeddingsRequest
+	131, // 247: career.v1.AdminService.ListJdSubmissions:input_type -> career.v1.ListJdSubmissionsRequest
+	96,  // 248: career.v1.AdminService.GetJdSubmission:input_type -> career.v1.GetJdSubmissionRequest
+	127, // 249: career.v1.AdminService.RescoreJd:input_type -> career.v1.RescoreJdRequest
+	100, // 250: career.v1.AdminService.SetJdOutcome:input_type -> career.v1.SetJdOutcomeRequest
+	102, // 251: career.v1.AdminService.RecordJdFeedback:input_type -> career.v1.RecordJdFeedbackRequest
+	105, // 252: career.v1.AdminService.ListGoldenPostings:input_type -> career.v1.ListGoldenPostingsRequest
+	107, // 253: career.v1.AdminService.UpsertGoldenPosting:input_type -> career.v1.UpsertGoldenPostingRequest
+	109, // 254: career.v1.AdminService.SetGoldenActive:input_type -> career.v1.SetGoldenActiveRequest
+	111, // 255: career.v1.AdminService.LabelGoldenPosting:input_type -> career.v1.LabelGoldenPostingRequest
+	116, // 256: career.v1.AdminService.ListEvalRuns:input_type -> career.v1.ListEvalRunsRequest
+	118, // 257: career.v1.AdminService.GetEvalRun:input_type -> career.v1.GetEvalRunRequest
+	120, // 258: career.v1.AdminService.GetMetrics:input_type -> career.v1.GetMetricsRequest
+	186, // 259: career.v1.AdminService.GetOpsStatus:input_type -> career.v1.GetOpsStatusRequest
+	187, // 260: career.v1.AdminService.GetJobDetail:input_type -> career.v1.GetJobDetailRequest
+	121, // 261: career.v1.AdminService.GetGate:input_type -> career.v1.GetGateRequest
+	135, // 262: career.v1.AdminService.ListDecisionLog:input_type -> career.v1.ListDecisionLogRequest
+	137, // 263: career.v1.AdminService.ReviewDecision:input_type -> career.v1.ReviewDecisionRequest
+	156, // 264: career.v1.AdminService.ExportDecisionLog:input_type -> career.v1.ExportDecisionLogRequest
+	158, // 265: career.v1.AdminService.GetJdFitBands:input_type -> career.v1.GetJdFitBandsRequest
+	160, // 266: career.v1.AdminService.SetJdFitBands:input_type -> career.v1.SetJdFitBandsRequest
+	193, // 267: career.v1.AdminService.GetDecisionTestSettings:input_type -> career.v1.GetDecisionTestSettingsRequest
+	195, // 268: career.v1.AdminService.SetDecisionTestSettings:input_type -> career.v1.SetDecisionTestSettingsRequest
+	197, // 269: career.v1.AdminService.ListDecisionTestRuns:input_type -> career.v1.ListDecisionTestRunsRequest
+	210, // 270: career.v1.AdminService.GetDecisionTestRun:input_type -> career.v1.GetDecisionTestRunRequest
+	219, // 271: career.v1.AdminService.ExportDecisionTestData:input_type -> career.v1.ExportDecisionTestDataRequest
+	203, // 272: career.v1.AdminService.GetDecisionTestAnalysis:input_type -> career.v1.GetDecisionTestAnalysisRequest
+	208, // 273: career.v1.AdminService.ExportDecisionTestRun:input_type -> career.v1.ExportDecisionTestRunRequest
+	220, // 274: career.v1.AdminService.ReviewDecisionTestRun:input_type -> career.v1.ReviewDecisionTestRunRequest
+	213, // 275: career.v1.AdminService.DownloadDecisionTestReport:input_type -> career.v1.DownloadDecisionTestReportRequest
+	215, // 276: career.v1.AdminService.GenerateDecisionTestReport:input_type -> career.v1.GenerateDecisionTestReportRequest
+	217, // 277: career.v1.AdminService.SendDecisionTestReport:input_type -> career.v1.SendDecisionTestReportRequest
+	164, // 278: career.v1.AdminService.GetSchedulerSettings:input_type -> career.v1.GetSchedulerSettingsRequest
+	166, // 279: career.v1.AdminService.SetSchedulerSettings:input_type -> career.v1.SetSchedulerSettingsRequest
+	142, // 280: career.v1.AdminService.ListQaEntries:input_type -> career.v1.ListQaEntriesRequest
+	144, // 281: career.v1.AdminService.CreateQaEntry:input_type -> career.v1.CreateQaEntryRequest
+	146, // 282: career.v1.AdminService.UpdateQaEntry:input_type -> career.v1.UpdateQaEntryRequest
+	148, // 283: career.v1.AdminService.SetQaEntryEnabled:input_type -> career.v1.SetQaEntryEnabledRequest
+	150, // 284: career.v1.AdminService.DeleteQaEntry:input_type -> career.v1.DeleteQaEntryRequest
+	152, // 285: career.v1.AdminService.AddQaPhrasing:input_type -> career.v1.AddQaPhrasingRequest
+	154, // 286: career.v1.AdminService.DeleteQaPhrasing:input_type -> career.v1.DeleteQaPhrasingRequest
+	168, // 287: career.v1.AdminService.GetCalendarConnectURL:input_type -> career.v1.GetCalendarConnectURLRequest
+	170, // 288: career.v1.AdminService.ConnectCalendar:input_type -> career.v1.ConnectCalendarRequest
+	172, // 289: career.v1.AdminService.GetCalendarStatus:input_type -> career.v1.GetCalendarStatusRequest
+	175, // 290: career.v1.AdminService.DisconnectCalendar:input_type -> career.v1.DisconnectCalendarRequest
+	178, // 291: career.v1.AdminService.ListMeetings:input_type -> career.v1.ListMeetingsRequest
+	180, // 292: career.v1.AdminService.CancelMeetingAsAdmin:input_type -> career.v1.CancelMeetingAsAdminRequest
+	182, // 293: career.v1.AdminService.GetJdSubmissionLimit:input_type -> career.v1.GetJdSubmissionLimitRequest
+	184, // 294: career.v1.AdminService.SetJdSubmissionLimit:input_type -> career.v1.SetJdSubmissionLimitRequest
+	12,  // 295: career.v1.AdminService.ListMembers:output_type -> career.v1.ListMembersResponse
+	18,  // 296: career.v1.AdminService.ResendNotification:output_type -> career.v1.ResendNotificationResponse
+	16,  // 297: career.v1.AdminService.GetMember:output_type -> career.v1.GetMemberResponse
+	20,  // 298: career.v1.AdminService.AddMemberNote:output_type -> career.v1.AddMemberNoteResponse
+	22,  // 299: career.v1.AdminService.SetMemberStatus:output_type -> career.v1.SetMemberStatusResponse
+	228, // 300: career.v1.AdminService.SetMemberPilotApproved:output_type -> career.v1.SetMemberPilotApprovedResponse
+	248, // 301: career.v1.AdminService.DeleteMember:output_type -> career.v1.DeleteMemberResponse
+	231, // 302: career.v1.AdminService.CreateAgentPassword:output_type -> career.v1.CreateAgentPasswordResponse
+	233, // 303: career.v1.AdminService.ListAgentPasswords:output_type -> career.v1.ListAgentPasswordsResponse
+	235, // 304: career.v1.AdminService.RevokeAgentPassword:output_type -> career.v1.RevokeAgentPasswordResponse
+	237, // 305: career.v1.AdminService.RevokeAgentSessions:output_type -> career.v1.RevokeAgentSessionsResponse
+	240, // 306: career.v1.AdminService.CreateServiceToken:output_type -> career.v1.CreateServiceTokenResponse
+	242, // 307: career.v1.AdminService.ListServiceTokens:output_type -> career.v1.ListServiceTokensResponse
+	244, // 308: career.v1.AdminService.RevokeServiceToken:output_type -> career.v1.RevokeServiceTokenResponse
+	246, // 309: career.v1.AdminService.GetServiceTokenUsage:output_type -> career.v1.GetServiceTokenUsageResponse
+	25,  // 310: career.v1.AdminService.GetReviewQueue:output_type -> career.v1.GetReviewQueueResponse
+	27,  // 311: career.v1.AdminService.ResolveReviewItem:output_type -> career.v1.ResolveReviewItemResponse
+	29,  // 312: career.v1.AdminService.ReplyEscalation:output_type -> career.v1.ReplyEscalationResponse
+	31,  // 313: career.v1.AdminService.GetMemberConversation:output_type -> career.v1.GetMemberConversationResponse
+	33,  // 314: career.v1.AdminService.GetCorpusStatus:output_type -> career.v1.GetCorpusStatusResponse
+	36,  // 315: career.v1.AdminService.TestRetrieval:output_type -> career.v1.TestRetrievalResponse
+	38,  // 316: career.v1.AdminService.RunJob:output_type -> career.v1.RunJobResponse
+	40,  // 317: career.v1.AdminService.GetJob:output_type -> career.v1.GetJobResponse
+	43,  // 318: career.v1.AdminService.GetPersona:output_type -> career.v1.GetPersonaResponse
+	49,  // 319: career.v1.AdminService.GetAnalytics:output_type -> career.v1.GetAnalyticsResponse
+	52,  // 320: career.v1.AdminService.GetAudit:output_type -> career.v1.GetAuditResponse
+	55,  // 321: career.v1.AdminService.ListContactMessages:output_type -> career.v1.ListContactMessagesResponse
+	57,  // 322: career.v1.AdminService.ResolveContactMessage:output_type -> career.v1.ResolveContactMessageResponse
+	59,  // 323: career.v1.AdminService.ApproveRegistration:output_type -> career.v1.ApproveRegistrationResponse
+	61,  // 324: career.v1.AdminService.DeclineRegistration:output_type -> career.v1.DeclineRegistrationResponse
+	63,  // 325: career.v1.AdminService.ExtendAccess:output_type -> career.v1.ExtendAccessResponse
+	67,  // 326: career.v1.AdminService.ListDbTables:output_type -> career.v1.ListDbTablesResponse
+	70,  // 327: career.v1.AdminService.RunDbQuery:output_type -> career.v1.RunDbQueryResponse
+	73,  // 328: career.v1.AdminService.ListAccessGrants:output_type -> career.v1.ListAccessGrantsResponse
+	75,  // 329: career.v1.AdminService.UpsertAccessGrant:output_type -> career.v1.UpsertAccessGrantResponse
+	77,  // 330: career.v1.AdminService.DeleteAccessGrant:output_type -> career.v1.DeleteAccessGrantResponse
+	80,  // 331: career.v1.AdminService.ListSavedQueries:output_type -> career.v1.ListSavedQueriesResponse
+	82,  // 332: career.v1.AdminService.UpsertSavedQuery:output_type -> career.v1.UpsertSavedQueryResponse
+	84,  // 333: career.v1.AdminService.DeleteSavedQuery:output_type -> career.v1.DeleteSavedQueryResponse
+	87,  // 334: career.v1.AdminService.ListMemberActivity:output_type -> career.v1.ListMemberActivityResponse
+	89,  // 335: career.v1.AdminService.IngestCorpusText:output_type -> career.v1.IngestCorpusTextResponse
+	92,  // 336: career.v1.AdminService.ListCorpusDocuments:output_type -> career.v1.ListCorpusDocumentsResponse
+	130, // 337: career.v1.AdminService.ReindexCorpus:output_type -> career.v1.ReindexCorpusResponse
+	95,  // 338: career.v1.AdminService.SweepCorpusEmbeddings:output_type -> career.v1.SweepCorpusEmbeddingsResponse
+	133, // 339: career.v1.AdminService.ListJdSubmissions:output_type -> career.v1.ListJdSubmissionsResponse
+	97,  // 340: career.v1.AdminService.GetJdSubmission:output_type -> career.v1.GetJdSubmissionResponse
+	128, // 341: career.v1.AdminService.RescoreJd:output_type -> career.v1.RescoreJdResponse
+	101, // 342: career.v1.AdminService.SetJdOutcome:output_type -> career.v1.SetJdOutcomeResponse
+	103, // 343: career.v1.AdminService.RecordJdFeedback:output_type -> career.v1.RecordJdFeedbackResponse
+	106, // 344: career.v1.AdminService.ListGoldenPostings:output_type -> career.v1.ListGoldenPostingsResponse
+	108, // 345: career.v1.AdminService.UpsertGoldenPosting:output_type -> career.v1.UpsertGoldenPostingResponse
+	110, // 346: career.v1.AdminService.SetGoldenActive:output_type -> career.v1.SetGoldenActiveResponse
+	112, // 347: career.v1.AdminService.LabelGoldenPosting:output_type -> career.v1.LabelGoldenPostingResponse
+	117, // 348: career.v1.AdminService.ListEvalRuns:output_type -> career.v1.ListEvalRunsResponse
+	119, // 349: career.v1.AdminService.GetEvalRun:output_type -> career.v1.GetEvalRunResponse
+	125, // 350: career.v1.AdminService.GetMetrics:output_type -> career.v1.GetMetricsResponse
+	190, // 351: career.v1.AdminService.GetOpsStatus:output_type -> career.v1.GetOpsStatusResponse
+	188, // 352: career.v1.AdminService.GetJobDetail:output_type -> career.v1.GetJobDetailResponse
+	122, // 353: career.v1.AdminService.GetGate:output_type -> career.v1.GetGateResponse
+	136, // 354: career.v1.AdminService.ListDecisionLog:output_type -> career.v1.ListDecisionLogResponse
+	138, // 355: career.v1.AdminService.ReviewDecision:output_type -> career.v1.ReviewDecisionResponse
+	157, // 356: career.v1.AdminService.ExportDecisionLog:output_type -> career.v1.ExportDecisionLogResponse
+	159, // 357: career.v1.AdminService.GetJdFitBands:output_type -> career.v1.GetJdFitBandsResponse
+	161, // 358: career.v1.AdminService.SetJdFitBands:output_type -> career.v1.SetJdFitBandsResponse
+	194, // 359: career.v1.AdminService.GetDecisionTestSettings:output_type -> career.v1.GetDecisionTestSettingsResponse
+	196, // 360: career.v1.AdminService.SetDecisionTestSettings:output_type -> career.v1.SetDecisionTestSettingsResponse
+	198, // 361: career.v1.AdminService.ListDecisionTestRuns:output_type -> career.v1.ListDecisionTestRunsResponse
+	211, // 362: career.v1.AdminService.GetDecisionTestRun:output_type -> career.v1.GetDecisionTestRunResponse
+	222, // 363: career.v1.AdminService.ExportDecisionTestData:output_type -> career.v1.ExportDecisionTestDataResponse
+	204, // 364: career.v1.AdminService.GetDecisionTestAnalysis:output_type -> career.v1.GetDecisionTestAnalysisResponse
+	209, // 365: career.v1.AdminService.ExportDecisionTestRun:output_type -> career.v1.ExportDecisionTestRunResponse
+	221, // 366: career.v1.AdminService.ReviewDecisionTestRun:output_type -> career.v1.ReviewDecisionTestRunResponse
+	214, // 367: career.v1.AdminService.DownloadDecisionTestReport:output_type -> career.v1.DownloadDecisionTestReportResponse
+	216, // 368: career.v1.AdminService.GenerateDecisionTestReport:output_type -> career.v1.GenerateDecisionTestReportResponse
+	218, // 369: career.v1.AdminService.SendDecisionTestReport:output_type -> career.v1.SendDecisionTestReportResponse
+	165, // 370: career.v1.AdminService.GetSchedulerSettings:output_type -> career.v1.GetSchedulerSettingsResponse
+	167, // 371: career.v1.AdminService.SetSchedulerSettings:output_type -> career.v1.SetSchedulerSettingsResponse
+	143, // 372: career.v1.AdminService.ListQaEntries:output_type -> career.v1.ListQaEntriesResponse
+	145, // 373: career.v1.AdminService.CreateQaEntry:output_type -> career.v1.CreateQaEntryResponse
+	147, // 374: career.v1.AdminService.UpdateQaEntry:output_type -> career.v1.UpdateQaEntryResponse
+	149, // 375: career.v1.AdminService.SetQaEntryEnabled:output_type -> career.v1.SetQaEntryEnabledResponse
+	151, // 376: career.v1.AdminService.DeleteQaEntry:output_type -> career.v1.DeleteQaEntryResponse
+	153, // 377: career.v1.AdminService.AddQaPhrasing:output_type -> career.v1.AddQaPhrasingResponse
+	155, // 378: career.v1.AdminService.DeleteQaPhrasing:output_type -> career.v1.DeleteQaPhrasingResponse
+	169, // 379: career.v1.AdminService.GetCalendarConnectURL:output_type -> career.v1.GetCalendarConnectURLResponse
+	171, // 380: career.v1.AdminService.ConnectCalendar:output_type -> career.v1.ConnectCalendarResponse
+	174, // 381: career.v1.AdminService.GetCalendarStatus:output_type -> career.v1.GetCalendarStatusResponse
+	176, // 382: career.v1.AdminService.DisconnectCalendar:output_type -> career.v1.DisconnectCalendarResponse
+	179, // 383: career.v1.AdminService.ListMeetings:output_type -> career.v1.ListMeetingsResponse
+	181, // 384: career.v1.AdminService.CancelMeetingAsAdmin:output_type -> career.v1.CancelMeetingAsAdminResponse
+	183, // 385: career.v1.AdminService.GetJdSubmissionLimit:output_type -> career.v1.GetJdSubmissionLimitResponse
+	185, // 386: career.v1.AdminService.SetJdSubmissionLimit:output_type -> career.v1.SetJdSubmissionLimitResponse
+	295, // [295:387] is the sub-list for method output_type
+	203, // [203:295] is the sub-list for method input_type
+	203, // [203:203] is the sub-list for extension type_name
+	203, // [203:203] is the sub-list for extension extendee
+	0,   // [0:203] is the sub-list for field type_name
 }
 
 func init() { file_career_v1_admin_proto_init() }
@@ -20093,7 +20795,7 @@ func file_career_v1_admin_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_career_v1_admin_proto_rawDesc), len(file_career_v1_admin_proto_rawDesc)),
 			NumEnums:      9,
-			NumMessages:   235,
+			NumMessages:   244,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

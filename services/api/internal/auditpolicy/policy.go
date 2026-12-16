@@ -86,7 +86,7 @@ func Build() (Map, error) {
 // rather than by running them.
 func BuildFrom(files *protoregistry.Files) (Map, error) {
 	out := Map{}
-	var missing []string
+	var missing, unrecorded []string
 	var sawCareerMethod bool
 
 	files.RangeFiles(func(fd protoreflect.FileDescriptor) bool {
@@ -121,6 +121,15 @@ func BuildFrom(files *protoregistry.Files) (Map, error) {
 					missing = append(missing, procedure)
 					continue
 				}
+				// A SERVICE method hands data to a program holding a
+				// token, with nobody watching (ADR 0034). There is no
+				// such thing as one not worth recording, so the level
+				// is not a choice here.
+				if declaredAuth(m) == v1.AuthLevel_AUTH_LEVEL_SERVICE &&
+					lvl != v1.AuditLevel_AUDIT_LEVEL_RECORDED {
+					unrecorded = append(unrecorded, procedure)
+					continue
+				}
 				out[procedure] = lvl
 			}
 		}
@@ -149,6 +158,14 @@ func BuildFrom(files *protoregistry.Files) (Map, error) {
 				"that changes something or moves member data, and "+
 				"AUDIT_LEVEL_NONE to each that does not.",
 			len(missing), strings.Join(missing, "\n  "))
+	}
+
+	if len(unrecorded) > 0 {
+		sort.Strings(unrecorded)
+		return nil, fmt.Errorf(
+			"%d service method(s) do not declare AUDIT_LEVEL_RECORDED, and "+
+				"every call a service token makes is recorded:\n  %s",
+			len(unrecorded), strings.Join(unrecorded, "\n  "))
 	}
 	return out, nil
 }

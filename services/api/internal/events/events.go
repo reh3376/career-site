@@ -54,6 +54,16 @@ var Registry = map[string]struct {
 	"agent.password_created": {Props: []string{"password_id"}},
 	"agent.password_revoked": {Props: []string{"password_id"}},
 	"agent.sessions_revoked": {Props: []string{"count"}},
+	// Service tokens and the PM data API (ADR 0034, FSD §5.18). What a
+	// token did is in audit_log, one row a call. These are the two
+	// things done to a token, and the one thing an audit row cannot
+	// hold: an attempt that authenticated as nobody. `reason` is which
+	// check failed (missing, malformed, unknown, wrong_secret, expired,
+	// revoked), which the caller is never told; `token_id` is set when
+	// the token had the right shape, and is the public half only.
+	"service_token.created": {Props: []string{"token_id", "scopes", "expires_in_days"}},
+	"service_token.revoked": {Props: []string{"token_id"}},
+	"pmd.auth_failed":       {Props: []string{"token_id", "reason"}},
 	// The employer-side pilot (FSD §5.16)
 	"pilot.consent":           {Props: []string{"user_id"}},
 	"pilot.section_submitted": {Props: []string{"section"}},

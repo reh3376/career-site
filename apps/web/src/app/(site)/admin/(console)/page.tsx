@@ -43,6 +43,11 @@ const GROUPS: { heading: string; note: string; surfaces: Surface[] }[] = [
         body: "One-time passwords for the agent account: fifteen minutes, single use, one live at a time. Create one, see when it was used, and end the session.",
       },
       {
+        href: "/admin/service-tokens",
+        title: "Service tokens",
+        body: "Tokens that let a program read the PM workflow review's data through the data API. Choose what one may read and how long it lasts, see every call it made, and revoke it.",
+      },
+      {
         href: "/admin/contacts",
         title: "Contact messages",
         body: "The support inbox by category, including contributor-access requests. Replies go from your own mailbox.",

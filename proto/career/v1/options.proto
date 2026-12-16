@@ -15,6 +15,10 @@
 //   rate_limit_per_minute deprecated, declared on none. Rate limiting
 //                         is real but hand-wired in internal/ratelimit
 //   mfa_fresh             deprecated, declared on none, unenforceable
+//   service_scope         required on every SERVICE method and refused
+//                         on any other; enforced by the service gate,
+//                         and the server refuses to start on a scope
+//                         outside the vocabulary (ADR 0034)
 //
 // The lesson this header keeps re-learning is ADR 0031's: a comment
 // describing enforcement is not enforcement. Each line above is now
@@ -59,6 +63,18 @@ enum AuthLevel {
   AUTH_LEVEL_MEMBER = 2;
   // An admin session with a recent TOTP verification is required.
   AUTH_LEVEL_ADMIN = 3;
+  // A scoped service token is required, sent as
+  // `Authorization: Bearer cst_...` (ADR 0034). It is the one level a
+  // session does not satisfy: an admin's cookie on a SERVICE method is
+  // refused as unauthenticated, because admins have the console and a
+  // token's scopes are the whole of what a SERVICE method may hand out.
+  // The reverse holds too. A token satisfies only SERVICE methods and
+  // never resolves to an account, so it is ignored everywhere else.
+  //
+  // Every SERVICE method names the scope it needs in `service_scope`
+  // and declares AUDIT_LEVEL_RECORDED; the server refuses to start
+  // otherwise.
+  AUTH_LEVEL_SERVICE = 4;
 }
 
 // Whether a call is recorded in `audit_log`.
@@ -167,4 +183,15 @@ extend google.protobuf.MethodOptions {
   // the requirement a property of the contract instead of a promise
   // somebody has to remember at every new RPC.
   AuditLevel audit = 50004;
+  // The service-token scope a SERVICE method needs, from the closed
+  // vocabulary in internal/servicetoken (`pmw.read.curated` and so on).
+  //
+  // Required with `auth = AUTH_LEVEL_SERVICE` and meaningless anywhere
+  // else, and the server refuses to start on either mistake or on a
+  // scope the vocabulary does not hold. A token without the scope gets
+  // `permission_denied`; the check is made by the service gate, an
+  // interceptor, so a new SERVICE method cannot forget it.
+  //
+  // 50005 because 50003 is taken by the retired `mfa_fresh` above.
+  string service_scope = 50005;
 }

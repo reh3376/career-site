@@ -440,3 +440,49 @@ func ScopeFilter(scope string) (string, error) {
 	}
 	return "", invalid("unknown scope %q", scope)
 }
+
+// The PM data API's scopes (FSD §5.18). A program reads at these, never
+// at "everything": an excluded response may hold identifying content,
+// and no service token reaches one.
+const (
+	DataScopeCurated = "curated"
+	DataScopeUsable  = "usable"
+	DataScopeTest    = "test"
+)
+
+// DataScopes is every scope the PM data API reads at.
+var DataScopes = []string{DataScopeCurated, DataScopeUsable, DataScopeTest}
+
+// DataScopeFilter is ScopeFilter for the PM data API. It returns the
+// scope by its one name with the view filter for it.
+//
+// curated and usable are ScopeFilter's own, so the admin export and the
+// API cannot come to mean different things by them. test differs in
+// one way: the admin sees every test run, and the API never sees an
+// excluded row at any scope, a test run included. synthetic is test's
+// old name, which callers were first told.
+func DataScopeFilter(scope string) (name, filter string, err error) {
+	switch scope {
+	case "", DataScopeCurated:
+		name = DataScopeCurated
+	case DataScopeUsable:
+		name = DataScopeUsable
+	case DataScopeTest, "synthetic":
+		filter, err = ScopeFilter(DataScopeTest)
+		return DataScopeTest, filter + " AND review_status <> 'excluded'", err
+	default:
+		return "", "", invalid("unknown scope %q", scope)
+	}
+	filter, err = ScopeFilter(name)
+	return name, filter, err
+}
+
+// RemovalColumn is the v_pmw_removals column that says an id has left a
+// data scope.
+func RemovalColumn(scope string) (string, error) {
+	name, _, err := DataScopeFilter(scope)
+	if err != nil {
+		return "", err
+	}
+	return "left_" + name, nil
+}

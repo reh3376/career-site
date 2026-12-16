@@ -1,0 +1,329 @@
+// The PM data API (FSD §5.18, docs/pm-data-api.md): read access to the
+// PM workflow review's datasets for a program, not a person.
+//
+// The caller is an automated client with no browser, working for the
+// owner. It cannot solve a bot check, receive email or hold a session,
+// and it needs to read five datasets, not to hold the admin role. So it
+// presents a scoped service token, `Authorization: Bearer cst_...`
+// (ADR 0034), and every method here is AUTH_LEVEL_SERVICE: a session,
+// an admin's included, does not satisfy it.
+//
+// Everything is read-only, and everything is read from the `v_pmw_*`
+// views and the stored instrument, never from a table. What a token can
+// see is therefore one SQL definition, the same one the admin export
+// uses. No scope reaches an excluded response, a follow-up address, a
+// curator's note, the review history, or any other part of the site.
+//
+// "Users" here are survey respondents, known only by the random id
+// issued when they submitted (`pmw_` and twelve characters). A request
+// names one as `respondent_id`; every row carries it as `user_id`, the
+// column the datasets have always had.
+//
+// Rows are `google.protobuf.Struct`, keyed by the dataset's own column
+// names (`user_id`, `form_version`, ...), so a row here, a CSV header
+// and the manifest's column list all say the same thing. The envelope
+// around them is ordinary protobuf JSON (`nextPageToken`, `rowCount`).
+syntax = "proto3";
+
+package career.v1;
+
+import "buf/validate/validate.proto";
+import "career/v1/options.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/reh3376/career-site/services/api/gen/career/v1;careerv1";
+
+// Reads the PM workflow review's curated datasets with a service token.
+service PmDataService {
+  // Says what there is to read: the token's own name, scopes and
+  // expiry, the datasets and their columns, how many respondents each
+  // of the token's scopes holds, when anything last changed, and the
+  // limits. The call to make first, and the one that confirms a new
+  // token works.
+  rpc GetPmDataManifest(GetPmDataManifestRequest) returns (GetPmDataManifestResponse) {
+    option (career.v1.auth) = AUTH_LEVEL_SERVICE;
+    option (career.v1.audit) = AUDIT_LEVEL_RECORDED;
+    option (career.v1.service_scope) = "pmw.read.curated";
+  }
+  // Lists respondents at one scope, oldest change first, a page at a
+  // time, optionally only those changed since a moment.
+  rpc ListPmRespondents(ListPmRespondentsRequest) returns (ListPmRespondentsResponse) {
+    option (career.v1.auth) = AUTH_LEVEL_SERVICE;
+    option (career.v1.audit) = AUDIT_LEVEL_RECORDED;
+    option (career.v1.service_scope) = "pmw.read.curated";
+  }
+  // One respondent with every dataset nested under it. Not found when
+  // the respondent is outside the token's scopes, so an excluded or
+  // withdrawn id looks the same as one that never existed.
+  rpc GetPmRespondent(GetPmRespondentRequest) returns (GetPmRespondentResponse) {
+    option (career.v1.auth) = AUTH_LEVEL_SERVICE;
+    option (career.v1.audit) = AUDIT_LEVEL_RECORDED;
+    option (career.v1.service_scope) = "pmw.read.curated";
+  }
+  // One dataset as CSV or JSON, or every dataset as one JSON document,
+  // at one scope, optionally limited to some respondents.
+  rpc ExportPmDataset(ExportPmDatasetRequest) returns (ExportPmDatasetResponse) {
+    option (career.v1.auth) = AUTH_LEVEL_SERVICE;
+    option (career.v1.audit) = AUDIT_LEVEL_RECORDED;
+    option (career.v1.service_scope) = "pmw.read.curated";
+  }
+  // The instrument a form version served, as stored, so a task id such
+  // as W07 can be read back as the text the respondent saw.
+  rpc GetPmInstrument(GetPmInstrumentRequest) returns (GetPmInstrumentResponse) {
+    option (career.v1.auth) = AUTH_LEVEL_SERVICE;
+    option (career.v1.audit) = AUDIT_LEVEL_RECORDED;
+    option (career.v1.service_scope) = "pmw.read.curated";
+  }
+  // The ids a holder of copies must drop: responses withdrawn at the
+  // respondent's request, and responses that were readable at a scope
+  // and no longer are. An id and a time, nothing else.
+  rpc ListPmRemovals(ListPmRemovalsRequest) returns (ListPmRemovalsResponse) {
+    option (career.v1.auth) = AUTH_LEVEL_SERVICE;
+    option (career.v1.audit) = AUDIT_LEVEL_RECORDED;
+    option (career.v1.service_scope) = "pmw.read.curated";
+  }
+}
+
+// Asks for the manifest; takes nothing.
+message GetPmDataManifestRequest {}
+
+// What the calling token can read, and how.
+message GetPmDataManifestResponse {
+  // The token making this call.
+  PmDataToken token = 1;
+  // The form version the survey serves today.
+  string current_form_version = 2;
+  // The consent version the survey serves today.
+  string current_consent_version = 3;
+  // Every form version among the respondents the token can read.
+  repeated string form_versions = 4;
+  // Every consent version among the respondents the token can read.
+  repeated string consent_versions = 5;
+  // The datasets and their columns, in the order a row carries them.
+  repeated PmDataDataset datasets = 6;
+  // Respondents by scope and review status, for the token's scopes only.
+  repeated PmDataCount counts = 7;
+  // When a respondent the token can read last changed; unset when it
+  // can read none. Pass it as `updated_since` next time.
+  google.protobuf.Timestamp max_updated_at = 8;
+  // The limits this API holds a caller to.
+  PmDataLimits limits = 9;
+}
+
+// The calling token, without its secret.
+message PmDataToken {
+  // The public id, the middle part of `cst_<id>_<secret>`.
+  string id = 1;
+  // The name the owner gave it.
+  string name = 2;
+  // The scopes it holds.
+  repeated string scopes = 3;
+  // When it stops working. A caller should tell the owner in advance.
+  google.protobuf.Timestamp expires_at = 4;
+}
+
+// One dataset and its columns.
+message PmDataDataset {
+  // respondents, tasks, tools, time_split, open_answers or answers.
+  string name = 1;
+  // Column names, from the dataset's view, in order; user_id first.
+  repeated string columns = 2;
+}
+
+// How many respondents a scope holds at one review status.
+message PmDataCount {
+  // curated, usable or test.
+  string scope = 1;
+  // accepted, hold, or unreviewed.
+  string status = 2;
+  // Respondents at that scope and status.
+  int32 respondents = 3;
+}
+
+// The limits a caller is held to.
+message PmDataLimits {
+  // Rows in a page when page_size is not given.
+  int32 default_page_size = 1;
+  // The largest page_size accepted.
+  int32 max_page_size = 2;
+  // Calls a token may make in a minute, across every method.
+  int32 requests_per_minute = 3;
+  // ExportPmDataset calls a token may make in a minute, within the above.
+  int32 exports_per_minute = 4;
+  // The most respondent_ids one request may name.
+  int32 max_respondent_ids = 5;
+  // The largest response body, in bytes; past it, page or filter.
+  int32 max_response_bytes = 6;
+}
+
+// Asks for a page of respondents.
+message ListPmRespondentsRequest {
+  // curated (accepted responses, the default), usable (also unreviewed
+  // and held ones) or test (test runs only, and the one scope that
+  // holds them; `synthetic` is accepted as its old name). Refused with
+  // permission_denied when the token lacks the scope.
+  string scope = 1 [(buf.validate.field).string = {
+    in: [
+      "",
+      "curated",
+      "usable",
+      "test",
+      "synthetic"
+    ]
+  }];
+  // Only respondents changed after this moment; unset for all of them.
+  // A response changes when the owner judges it or moves it between
+  // the real and test lanes.
+  google.protobuf.Timestamp updated_since = 2;
+  // Only respondents who answered this form version; empty for all.
+  string form_version = 3 [(buf.validate.field).string.max_len = 64];
+  // Rows wanted, up to 500; 0 means 100.
+  int32 page_size = 4 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 500
+  }];
+  // `next_page_token` from the page before; empty for the first page.
+  string page_token = 5 [(buf.validate.field).string.max_len = 256];
+}
+
+// A page of respondents.
+message ListPmRespondentsResponse {
+  // One object per respondent, keyed by the respondents dataset's
+  // column names, oldest change first.
+  repeated google.protobuf.Struct rows = 1;
+  // Pass back as `page_token` for the next page; empty on the last.
+  string next_page_token = 2;
+  // Rows in this page.
+  int32 row_count = 3;
+}
+
+// Asks for one respondent.
+message GetPmRespondentRequest {
+  // The respondent's id, as every dataset's user_id column carries it.
+  string respondent_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 40
+  }];
+}
+
+// One respondent in full.
+message GetPmRespondentResponse {
+  // The respondents row with `tasks`, `tools`, `time_split` and
+  // `open_answers` nested under it: one element of the `all` export.
+  // A task the respondent added themselves has `is_added` true.
+  google.protobuf.Struct respondent = 1;
+}
+
+// Asks for a dataset as a file.
+message ExportPmDatasetRequest {
+  // respondents, tasks, tools, time_split, open_answers, answers (every
+  // part of a response, one row per answer), or all (one JSON document,
+  // one object per respondent with every dataset nested).
+  string dataset = 1 [(buf.validate.field).string = {
+    in: [
+      "respondents",
+      "tasks",
+      "tools",
+      "time_split",
+      "open_answers",
+      "answers",
+      "all"
+    ]
+  }];
+  // curated (the default), usable or test, as in ListPmRespondents.
+  string scope = 2 [(buf.validate.field).string = {
+    in: [
+      "",
+      "curated",
+      "usable",
+      "test",
+      "synthetic"
+    ]
+  }];
+  // Limit to these respondents, up to 1,000; empty for all of them.
+  repeated string respondent_ids = 3 [(buf.validate.field).repeated = {
+    max_items: 1000
+    items: {
+      string: {max_len: 40}
+    }
+  }];
+  // csv or json. Empty means csv, or json for `all`, which has no CSV
+  // form. A CSV cell of free text that starts with = + - or @ is given
+  // a leading apostrophe so a spreadsheet does not run it; JSON carries
+  // every value exactly.
+  string format = 4 [(buf.validate.field).string = {
+    in: [
+      "",
+      "csv",
+      "json"
+    ]
+  }];
+}
+
+// A dataset as a file.
+message ExportPmDatasetResponse {
+  // text/csv or application/json.
+  string content_type = 1;
+  // A suggested file name.
+  string filename = 2;
+  // The file's bytes; base64 in a JSON response.
+  bytes data = 3;
+  // Data rows in the file (CSV), or objects in the array (JSON).
+  int32 row_count = 4;
+}
+
+// Asks for a stored instrument.
+message GetPmInstrumentRequest {
+  // The form version; empty for the newest one stored.
+  string form_version = 1 [(buf.validate.field).string.max_len = 64];
+}
+
+// An instrument as it was served.
+message GetPmInstrumentResponse {
+  // The form version this is.
+  string form_version = 1;
+  // The consent version served with it.
+  string consent_version = 2;
+  // The whole instrument as the survey page was given it: sections,
+  // tasks, tools, the time split, questions and the consent text.
+  google.protobuf.Struct definition = 3;
+  // When a response was first stored under this version.
+  google.protobuf.Timestamp first_served_at = 4;
+}
+
+// Asks which ids have left a scope.
+message ListPmRemovalsRequest {
+  // curated (the default), usable or test: the scope the caller holds
+  // copies from. Refused with permission_denied when the token lacks it.
+  string scope = 1 [(buf.validate.field).string = {
+    in: [
+      "",
+      "curated",
+      "usable",
+      "test",
+      "synthetic"
+    ]
+  }];
+  // Only removals after this moment; unset for all of them.
+  google.protobuf.Timestamp since = 2;
+  // Rows wanted, up to 500; 0 means 100.
+  int32 page_size = 3 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 500
+  }];
+  // `next_page_token` from the page before; empty for the first page.
+  string page_token = 4 [(buf.validate.field).string.max_len = 256];
+}
+
+// A page of removals.
+message ListPmRemovalsResponse {
+  // One object per id: `user_id`, `removed_at`, and `reason`, which is
+  // `withdrawn` (deleted at the respondent's request) or `out_of_scope`
+  // (still stored, no longer readable at this scope). Oldest first.
+  repeated google.protobuf.Struct rows = 1;
+  // Pass back as `page_token` for the next page; empty on the last.
+  string next_page_token = 2;
+  // Rows in this page.
+  int32 row_count = 3;
+}

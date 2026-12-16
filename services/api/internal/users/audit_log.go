@@ -26,6 +26,12 @@ type AuditEntry struct {
 	// person: the action still happened.
 	ActorUserID *int64
 	ActorName   string
+	// ActorServiceToken is the public id of the service token that made
+	// the call, when the actor was a program and not a person (ADR
+	// 0034). Empty otherwise; a row has one kind of actor or none.
+	ActorServiceToken string
+	// ActorTokenName is that token's name, joined in on read.
+	ActorTokenName string
 	// Action is the Connect procedure, e.g.
 	// "/career.v1.AdminService/SetMemberStatus". Stored whole rather
 	// than prettified so it can be matched back to the contract without
@@ -60,11 +66,11 @@ func (r *Repo) WriteAuditEntry(ctx context.Context, e AuditEntry) error {
 	}
 	const q = `
     INSERT INTO audit_log
-      (actor_user_id, action, target_type, target_id, payload_json, ip_hash)
-    VALUES ($1, $2, $3, $4, $5, $6)
+      (actor_user_id, action, target_type, target_id, payload_json, ip_hash, actor_service_token)
+    VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''))
   `
 	if _, err := r.pool.Exec(ctx, q,
-		e.ActorUserID, e.Action, e.TargetType, e.TargetID, blob, e.IPHash,
+		e.ActorUserID, e.Action, e.TargetType, e.TargetID, blob, e.IPHash, e.ActorServiceToken,
 	); err != nil {
 		return fmt.Errorf("insert audit_log: %w", err)
 	}
@@ -73,13 +79,15 @@ func (r *Repo) WriteAuditEntry(ctx context.Context, e AuditEntry) error {
 
 // AuditQuery filters ListAuditEntries.
 type AuditQuery struct {
-	ActorUserID  *int64
-	ActionPrefix string
-	TargetID     string
-	From         *time.Time
-	To           *time.Time
-	Limit        int
-	Offset       int
+	ActorUserID *int64
+	// ServiceTokenID restricts to the calls one service token made.
+	ServiceTokenID string
+	ActionPrefix   string
+	TargetID       string
+	From           *time.Time
+	To             *time.Time
+	Limit          int
+	Offset         int
 }
 
 // ListAuditEntries returns rows newest first, with the actor's name
@@ -91,13 +99,15 @@ func (r *Repo) ListAuditEntries(ctx context.Context, q AuditQuery) ([]AuditEntry
 	const base = `
     FROM audit_log a
     LEFT JOIN users u ON u.id = a.actor_user_id
+    LEFT JOIN service_tokens st ON st.id = a.actor_service_token
     WHERE ($1::bigint IS NULL OR a.actor_user_id = $1)
+      AND ($6 = '' OR a.actor_service_token = $6)
       AND ($2 = '' OR a.action LIKE $2 || '%')
       AND ($3 = '' OR a.target_id = $3)
       AND ($4::timestamptz IS NULL OR a.occurred_at >= $4)
       AND ($5::timestamptz IS NULL OR a.occurred_at <= $5)
   `
-	args := []any{q.ActorUserID, q.ActionPrefix, q.TargetID, q.From, q.To}
+	args := []any{q.ActorUserID, q.ActionPrefix, q.TargetID, q.From, q.To, q.ServiceTokenID}
 
 	var total int
 	if err := r.pool.QueryRow(ctx, `SELECT count(*) `+base, args...).Scan(&total); err != nil {
@@ -106,8 +116,9 @@ func (r *Repo) ListAuditEntries(ctx context.Context, q AuditQuery) ([]AuditEntry
 
 	rows, err := r.pool.Query(ctx, `
     SELECT a.id, a.actor_user_id, COALESCE(u.name, ''), a.action,
-           a.target_type, a.target_id, a.payload_json, a.occurred_at `+
-		base+` ORDER BY a.occurred_at DESC, a.id DESC LIMIT $6 OFFSET $7`,
+           a.target_type, a.target_id, a.payload_json, a.occurred_at,
+           COALESCE(a.actor_service_token, ''), COALESCE(st.name, '') `+
+		base+` ORDER BY a.occurred_at DESC, a.id DESC LIMIT $7 OFFSET $8`,
 		append(args, q.Limit, q.Offset)...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("select audit_log: %w", err)
@@ -119,7 +130,8 @@ func (r *Repo) ListAuditEntries(ctx context.Context, q AuditQuery) ([]AuditEntry
 		var e AuditEntry
 		var blob []byte
 		if err := rows.Scan(&e.ID, &e.ActorUserID, &e.ActorName, &e.Action,
-			&e.TargetType, &e.TargetID, &blob, &e.OccurredAt); err != nil {
+			&e.TargetType, &e.TargetID, &blob, &e.OccurredAt,
+			&e.ActorServiceToken, &e.ActorTokenName); err != nil {
 			return nil, 0, fmt.Errorf("scan audit_log: %w", err)
 		}
 		if len(blob) > 0 {

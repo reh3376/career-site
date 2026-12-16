@@ -417,6 +417,7 @@ func receiverType(fn *ast.FuncDecl) string {
 var receiverService = map[string]string{
 	"Pilot":        "PilotService",
 	"PmWorkflow":   "PmWorkflowService",
+	"PmData":       "PmDataService",
 	"Hiring":       "HiringService",
 	"Activity":     "ActivityService",
 	"Admin":        "AdminService",

@@ -81,6 +81,9 @@ type Admin struct {
 	// agentUsername names the agent account for /admin/agent
 	// (FR-ADM-24); empty disables the surface. Set by SetAgentAccess.
 	agentUsername string
+	// serviceAPIEnabled is PMD_API_ENABLED, shown on the service-token
+	// page (SetServiceAPIEnabled).
+	serviceAPIEnabled bool
 	// jdScorer and jdTimeout back RescoreJd; nil scorer disables it.
 	jdScorer  *jd.Scorer
 	jdTimeout time.Duration

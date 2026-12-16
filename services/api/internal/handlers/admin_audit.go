@@ -6,11 +6,13 @@ import (
 	"errors"
 	"log/slog"
 	"strconv"
+	"strings"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	v1 "github.com/reh3376/career-site/services/api/gen/career/v1"
+	"github.com/reh3376/career-site/services/api/internal/servicetoken"
 	"github.com/reh3376/career-site/services/api/internal/users"
 )
 
@@ -40,6 +42,17 @@ func (a *Admin) GetAudit(
 				errors.New("actor_id must be a member id"))
 		}
 		q.ActorUserID = &id
+	}
+	// The calls one service token made (ADR 0034). The id is public and
+	// has one shape; anything else matches nothing, so it is refused
+	// here and not left to return an empty page that looks like "this
+	// token did nothing".
+	if tok := strings.TrimSpace(msg.ServiceTokenId); tok != "" {
+		if !servicetoken.ValidID(tok) {
+			return nil, connect.NewError(connect.CodeInvalidArgument,
+				errors.New("service_token_id is not a token id"))
+		}
+		q.ServiceTokenID = tok
 	}
 	if msg.From != nil {
 		t := msg.From.AsTime()
@@ -74,34 +87,43 @@ func (a *Admin) GetAudit(
 		Page:    &v1.PageResponse{TotalCount: int32(total)},
 	}
 	for _, r := range rows {
-		e := &v1.AuditEntry{
-			Id:         strconv.FormatInt(r.ID, 10),
-			Action:     r.Action,
-			TargetType: r.TargetType,
-			TargetId:   r.TargetID,
-			ActorName:  r.ActorName,
-			OccurredAt: timestamppb.New(r.OccurredAt.UTC()),
-		}
-		if r.ActorUserID != nil {
-			e.ActorId = strconv.FormatInt(*r.ActorUserID, 10)
-		}
-		if len(r.Payload) > 0 {
-			if blob, mErr := json.Marshal(r.Payload); mErr == nil {
-				e.PayloadJson = string(blob)
-			}
-			// outcome is stored inside the payload rather than in its own
-			// column, so the table needed no migration. It is lifted onto
-			// its own field here because every row has one and a reader
-			// should not have to parse JSON to see whether the action
-			// succeeded.
-			if v, ok := r.Payload["outcome"].(string); ok {
-				e.Outcome = v
-			}
-		}
-		out.Entries = append(out.Entries, e)
+		out.Entries = append(out.Entries, auditEntryToProto(r))
 	}
 	if q.Offset+len(rows) < total {
 		out.Page.NextPageToken = strconv.Itoa(q.Offset + len(rows))
 	}
 	return connect.NewResponse(out), nil
+}
+
+// auditEntryToProto renders one audit row. The actor is a person or a
+// service token; whichever it was, its id and name ride along so the
+// console does not look either up again.
+func auditEntryToProto(r users.AuditEntry) *v1.AuditEntry {
+	e := &v1.AuditEntry{
+		Id:                strconv.FormatInt(r.ID, 10),
+		Action:            r.Action,
+		TargetType:        r.TargetType,
+		TargetId:          r.TargetID,
+		ActorName:         r.ActorName,
+		ActorServiceToken: r.ActorServiceToken,
+		ActorTokenName:    r.ActorTokenName,
+		OccurredAt:        timestamppb.New(r.OccurredAt.UTC()),
+	}
+	if r.ActorUserID != nil {
+		e.ActorId = strconv.FormatInt(*r.ActorUserID, 10)
+	}
+	if len(r.Payload) > 0 {
+		if blob, mErr := json.Marshal(r.Payload); mErr == nil {
+			e.PayloadJson = string(blob)
+		}
+		// outcome is stored inside the payload rather than in its own
+		// column, so the table needed no migration. It is lifted onto
+		// its own field here because every row has one and a reader
+		// should not have to parse JSON to see whether the action
+		// succeeded.
+		if v, ok := r.Payload["outcome"].(string); ok {
+			e.Outcome = v
+		}
+	}
+	return e
 }

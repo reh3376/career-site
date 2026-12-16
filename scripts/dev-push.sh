@@ -110,6 +110,24 @@ if [ "$SKIP_WEB" = false ]; then
   ok "web"
 fi
 
+# ─── Secrets (gitleaks) ───────────────────────────────────────────────────
+# CI's security workflow scans the whole tree and fails the push on one
+# finding. It was missing here, so an example value in a document that
+# the generic rule read as a key went out green locally and failed there
+# (PR 446, 2026-12-15). The scan runs over a copy of the commit, not the
+# working directory, so a local .env or a build output cannot hide or
+# cause a finding: what is scanned is what is pushed.
+if command -v gitleaks >/dev/null 2>&1; then
+  log "secrets: gitleaks over the commit being pushed"
+  SCAN_DIR="$(mktemp -d)"
+  trap 'rm -rf "$SCAN_DIR"' EXIT
+  git archive HEAD | tar -x -C "$SCAN_DIR"
+  (cd "$SCAN_DIR" && gitleaks detect --source . --no-git --redact --exit-code=1 --no-banner)
+  ok "secrets"
+else
+  echo "  (gitleaks not on PATH; CI enforces it. Install: brew install gitleaks)"
+fi
+
 # ─── Push ─────────────────────────────────────────────────────────────────
 log "push $BRANCH -> origin/$BRANCH"
 if [ "$DRY_RUN" = true ]; then

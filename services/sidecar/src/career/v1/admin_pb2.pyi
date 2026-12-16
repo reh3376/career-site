@@ -594,20 +594,22 @@ class GetAnalyticsResponse(_message.Message):
     def __init__(self, registrations: _Optional[_Iterable[_Union[DailyCount, _Mapping]]] = ..., verifications: _Optional[_Iterable[_Union[DailyCount, _Mapping]]] = ..., active_members: _Optional[_Iterable[_Union[DailyCount, _Mapping]]] = ..., questionnaires_completed: _Optional[_Iterable[_Union[DailyCount, _Mapping]]] = ..., top_content: _Optional[_Iterable[_Union[RankedContent, _Mapping]]] = ..., top_downloads: _Optional[_Iterable[_Union[RankedContent, _Mapping]]] = ..., top_questions: _Optional[_Iterable[_Union[RankedQuestion, _Mapping]]] = ..., assistant: _Optional[_Union[AssistantUsage, _Mapping]] = ..., members_by_track: _Optional[_Mapping[str, int]] = ...) -> None: ...
 
 class GetAuditRequest(_message.Message):
-    __slots__ = ("actor_id", "action_prefix", "to", "page")
+    __slots__ = ("actor_id", "action_prefix", "to", "page", "service_token_id")
     ACTOR_ID_FIELD_NUMBER: _ClassVar[int]
     ACTION_PREFIX_FIELD_NUMBER: _ClassVar[int]
     FROM_FIELD_NUMBER: _ClassVar[int]
     TO_FIELD_NUMBER: _ClassVar[int]
     PAGE_FIELD_NUMBER: _ClassVar[int]
+    SERVICE_TOKEN_ID_FIELD_NUMBER: _ClassVar[int]
     actor_id: str
     action_prefix: str
     to: _timestamp_pb2.Timestamp
     page: _common_pb2.PageRequest
-    def __init__(self, actor_id: _Optional[str] = ..., action_prefix: _Optional[str] = ..., to: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., page: _Optional[_Union[_common_pb2.PageRequest, _Mapping]] = ..., **kwargs) -> None: ...
+    service_token_id: str
+    def __init__(self, actor_id: _Optional[str] = ..., action_prefix: _Optional[str] = ..., to: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., page: _Optional[_Union[_common_pb2.PageRequest, _Mapping]] = ..., service_token_id: _Optional[str] = ..., **kwargs) -> None: ...
 
 class AuditEntry(_message.Message):
-    __slots__ = ("id", "actor_id", "action", "target_type", "target_id", "payload_json", "occurred_at", "actor_name", "outcome")
+    __slots__ = ("id", "actor_id", "action", "target_type", "target_id", "payload_json", "occurred_at", "actor_name", "outcome", "actor_service_token", "actor_token_name")
     ID_FIELD_NUMBER: _ClassVar[int]
     ACTOR_ID_FIELD_NUMBER: _ClassVar[int]
     ACTION_FIELD_NUMBER: _ClassVar[int]
@@ -617,6 +619,8 @@ class AuditEntry(_message.Message):
     OCCURRED_AT_FIELD_NUMBER: _ClassVar[int]
     ACTOR_NAME_FIELD_NUMBER: _ClassVar[int]
     OUTCOME_FIELD_NUMBER: _ClassVar[int]
+    ACTOR_SERVICE_TOKEN_FIELD_NUMBER: _ClassVar[int]
+    ACTOR_TOKEN_NAME_FIELD_NUMBER: _ClassVar[int]
     id: str
     actor_id: str
     action: str
@@ -626,7 +630,9 @@ class AuditEntry(_message.Message):
     occurred_at: _timestamp_pb2.Timestamp
     actor_name: str
     outcome: str
-    def __init__(self, id: _Optional[str] = ..., actor_id: _Optional[str] = ..., action: _Optional[str] = ..., target_type: _Optional[str] = ..., target_id: _Optional[str] = ..., payload_json: _Optional[str] = ..., occurred_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., actor_name: _Optional[str] = ..., outcome: _Optional[str] = ...) -> None: ...
+    actor_service_token: str
+    actor_token_name: str
+    def __init__(self, id: _Optional[str] = ..., actor_id: _Optional[str] = ..., action: _Optional[str] = ..., target_type: _Optional[str] = ..., target_id: _Optional[str] = ..., payload_json: _Optional[str] = ..., occurred_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., actor_name: _Optional[str] = ..., outcome: _Optional[str] = ..., actor_service_token: _Optional[str] = ..., actor_token_name: _Optional[str] = ...) -> None: ...
 
 class GetAuditResponse(_message.Message):
     __slots__ = ("entries", "page")
@@ -2912,6 +2918,98 @@ class RevokeAgentSessionsResponse(_message.Message):
     REVOKED_FIELD_NUMBER: _ClassVar[int]
     revoked: int
     def __init__(self, revoked: _Optional[int] = ...) -> None: ...
+
+class ServiceToken(_message.Message):
+    __slots__ = ("id", "name", "scopes", "state", "created_at", "created_by", "create_reason", "expires_at", "last_used_at", "use_count", "revoked_at", "revoked_by", "revoke_reason", "days_to_expiry")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    SCOPES_FIELD_NUMBER: _ClassVar[int]
+    STATE_FIELD_NUMBER: _ClassVar[int]
+    CREATED_AT_FIELD_NUMBER: _ClassVar[int]
+    CREATED_BY_FIELD_NUMBER: _ClassVar[int]
+    CREATE_REASON_FIELD_NUMBER: _ClassVar[int]
+    EXPIRES_AT_FIELD_NUMBER: _ClassVar[int]
+    LAST_USED_AT_FIELD_NUMBER: _ClassVar[int]
+    USE_COUNT_FIELD_NUMBER: _ClassVar[int]
+    REVOKED_AT_FIELD_NUMBER: _ClassVar[int]
+    REVOKED_BY_FIELD_NUMBER: _ClassVar[int]
+    REVOKE_REASON_FIELD_NUMBER: _ClassVar[int]
+    DAYS_TO_EXPIRY_FIELD_NUMBER: _ClassVar[int]
+    id: str
+    name: str
+    scopes: _containers.RepeatedScalarFieldContainer[str]
+    state: str
+    created_at: _timestamp_pb2.Timestamp
+    created_by: str
+    create_reason: str
+    expires_at: _timestamp_pb2.Timestamp
+    last_used_at: _timestamp_pb2.Timestamp
+    use_count: int
+    revoked_at: _timestamp_pb2.Timestamp
+    revoked_by: str
+    revoke_reason: str
+    days_to_expiry: int
+    def __init__(self, id: _Optional[str] = ..., name: _Optional[str] = ..., scopes: _Optional[_Iterable[str]] = ..., state: _Optional[str] = ..., created_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., created_by: _Optional[str] = ..., create_reason: _Optional[str] = ..., expires_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., last_used_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., use_count: _Optional[int] = ..., revoked_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., revoked_by: _Optional[str] = ..., revoke_reason: _Optional[str] = ..., days_to_expiry: _Optional[int] = ...) -> None: ...
+
+class CreateServiceTokenRequest(_message.Message):
+    __slots__ = ("name", "scopes", "expires_in_days", "reason")
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    SCOPES_FIELD_NUMBER: _ClassVar[int]
+    EXPIRES_IN_DAYS_FIELD_NUMBER: _ClassVar[int]
+    REASON_FIELD_NUMBER: _ClassVar[int]
+    name: str
+    scopes: _containers.RepeatedScalarFieldContainer[str]
+    expires_in_days: int
+    reason: str
+    def __init__(self, name: _Optional[str] = ..., scopes: _Optional[_Iterable[str]] = ..., expires_in_days: _Optional[int] = ..., reason: _Optional[str] = ...) -> None: ...
+
+class CreateServiceTokenResponse(_message.Message):
+    __slots__ = ("token", "plaintext")
+    TOKEN_FIELD_NUMBER: _ClassVar[int]
+    PLAINTEXT_FIELD_NUMBER: _ClassVar[int]
+    token: ServiceToken
+    plaintext: str
+    def __init__(self, token: _Optional[_Union[ServiceToken, _Mapping]] = ..., plaintext: _Optional[str] = ...) -> None: ...
+
+class ListServiceTokensRequest(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
+class ListServiceTokensResponse(_message.Message):
+    __slots__ = ("tokens", "api_enabled")
+    TOKENS_FIELD_NUMBER: _ClassVar[int]
+    API_ENABLED_FIELD_NUMBER: _ClassVar[int]
+    tokens: _containers.RepeatedCompositeFieldContainer[ServiceToken]
+    api_enabled: bool
+    def __init__(self, tokens: _Optional[_Iterable[_Union[ServiceToken, _Mapping]]] = ..., api_enabled: _Optional[bool] = ...) -> None: ...
+
+class RevokeServiceTokenRequest(_message.Message):
+    __slots__ = ("token_id", "reason")
+    TOKEN_ID_FIELD_NUMBER: _ClassVar[int]
+    REASON_FIELD_NUMBER: _ClassVar[int]
+    token_id: str
+    reason: str
+    def __init__(self, token_id: _Optional[str] = ..., reason: _Optional[str] = ...) -> None: ...
+
+class RevokeServiceTokenResponse(_message.Message):
+    __slots__ = ("token",)
+    TOKEN_FIELD_NUMBER: _ClassVar[int]
+    token: ServiceToken
+    def __init__(self, token: _Optional[_Union[ServiceToken, _Mapping]] = ...) -> None: ...
+
+class GetServiceTokenUsageRequest(_message.Message):
+    __slots__ = ("token_id",)
+    TOKEN_ID_FIELD_NUMBER: _ClassVar[int]
+    token_id: str
+    def __init__(self, token_id: _Optional[str] = ...) -> None: ...
+
+class GetServiceTokenUsageResponse(_message.Message):
+    __slots__ = ("token", "entries")
+    TOKEN_FIELD_NUMBER: _ClassVar[int]
+    ENTRIES_FIELD_NUMBER: _ClassVar[int]
+    token: ServiceToken
+    entries: _containers.RepeatedCompositeFieldContainer[AuditEntry]
+    def __init__(self, token: _Optional[_Union[ServiceToken, _Mapping]] = ..., entries: _Optional[_Iterable[_Union[AuditEntry, _Mapping]]] = ...) -> None: ...
 
 class DeleteMemberRequest(_message.Message):
     __slots__ = ("member_id", "reason")

@@ -16,6 +16,9 @@ type Entry = {
   actorId?: string;
   actor_name?: string;
   actorName?: string;
+  // Set when a service token made the call, in place of a person.
+  actorServiceToken?: string;
+  actorTokenName?: string;
   action?: string;
   target_type?: string;
   targetType?: string;
@@ -37,7 +40,7 @@ type FetchResult = { ok: true; data: Resp } | { ok: false; error: string };
 
 const PAGE_SIZE = 50;
 
-async function fetchAudit(target: string, page: number): Promise<FetchResult> {
+async function fetchAudit(target: string, token: string, page: number): Promise<FetchResult> {
   const cookie = await getSessionCookie();
   if (!cookie) return { ok: false, error: "Not signed in" };
   const resp = await callApi({
@@ -49,6 +52,7 @@ async function fetchAudit(target: string, page: number): Promise<FetchResult> {
         pageToken: page > 0 ? String(page * PAGE_SIZE) : "",
       },
       ...(target ? { actorId: target } : {}),
+      ...(token ? { serviceTokenId: token } : {}),
     },
     cookie,
   });
@@ -83,12 +87,15 @@ function detailsOf(payloadJson: string): Array<[string, string]> {
 export default async function AdminAuditPage({
   searchParams,
 }: {
-  searchParams: Promise<{ actor?: string; page?: string }>;
+  searchParams: Promise<{ actor?: string; token?: string; page?: string }>;
 }) {
   const params = await searchParams;
   const actor = (params.actor ?? "").trim();
+  // A service token's public id, from the link on /admin/service-tokens.
+  const token = /^[a-z2-7]{12}$/.test(params.token ?? "") ? (params.token as string) : "";
   const page = Math.max(0, Number(params.page ?? "0") || 0);
-  const result = await fetchAudit(actor, page);
+  const result = await fetchAudit(actor, token, page);
+  const filter = `${actor ? `&actor=${actor}` : ""}${token ? `&token=${token}` : ""}`;
 
   const entries = result.ok ? (result.data.entries ?? []) : [];
   const total = result.ok
@@ -108,9 +115,10 @@ export default async function AdminAuditPage({
       </h1>
       <p className="mt-6 max-w-2xl text-sm leading-relaxed text-ink-3">
         One row per admin action that changes something or moves member data,
-        written by the server rather than by each handler, so a new admin
-        endpoint cannot ship without appearing here. Refused attempts are
-        recorded too: the outcome column says which.
+        and one per call a service token makes to the data API, written by
+        the server rather than by each handler, so a new endpoint cannot
+        ship without appearing here. Refused attempts are recorded too: the
+        outcome column says which.
       </p>
 
       {!result.ok ? (
@@ -122,15 +130,29 @@ export default async function AdminAuditPage({
         </p>
       ) : entries.length === 0 ? (
         <p className="mt-8 text-sm text-ink-3">
-          {actor
-            ? "No actions recorded for that actor."
-            : "No actions recorded yet."}
+          {token
+            ? "No calls recorded for that service token."
+            : actor
+              ? "No actions recorded for that actor."
+              : "No actions recorded yet."}
         </p>
       ) : (
         <>
           <p className="mt-8 font-mono text-[11px] uppercase tracking-[0.14em] text-ink-3">
             {total} action{total === 1 ? "" : "s"} recorded
             {actor ? ` by actor ${actor}` : ""}
+            {token ? ` by service token ${token}` : ""}
+            {token || actor ? (
+              <>
+                {" · "}
+                <Link
+                  href="/admin/audit"
+                  className="text-accent underline decoration-accent/40 underline-offset-4"
+                >
+                  show all
+                </Link>
+              </>
+            ) : null}
           </p>
 
           <div className="mt-4 overflow-x-auto">
@@ -150,6 +172,7 @@ export default async function AdminAuditPage({
                   const occurred = pick(e.occurred_at, e.occurredAt);
                   const actorId = pick(e.actor_id, e.actorId);
                   const actorName = pick(e.actor_name, e.actorName);
+                  const tokenId = e.actorServiceToken ?? "";
                   const action = pick(e.action, e.action);
                   const targetType = pick(e.target_type, e.targetType);
                   const targetId = pick(e.target_id, e.targetId);
@@ -171,7 +194,17 @@ export default async function AdminAuditPage({
                           : ""}
                       </td>
                       <td className="py-3 pr-4 whitespace-nowrap">
-                        {actorName || (actorId ? `#${actorId}` : "system")}
+                        {tokenId ? (
+                          <Link
+                            href={`/admin/audit?token=${tokenId}`}
+                            title={`service token cst_${tokenId}_…`}
+                            className="text-accent underline decoration-accent/40 underline-offset-4"
+                          >
+                            token · {e.actorTokenName || tokenId}
+                          </Link>
+                        ) : (
+                          actorName || (actorId ? `#${actorId}` : "system")
+                        )}
                       </td>
                       <td
                         className="py-3 pr-4 font-mono text-xs"
@@ -219,7 +252,7 @@ export default async function AdminAuditPage({
           >
             {page > 0 ? (
               <Link
-                href={`/admin/audit?page=${page - 1}${actor ? `&actor=${actor}` : ""}`}
+                href={`/admin/audit?page=${page - 1}${filter}`}
                 className="text-accent underline decoration-accent/40 underline-offset-4"
               >
                 newer
@@ -236,7 +269,7 @@ export default async function AdminAuditPage({
             </span>
             {(page + 1) * PAGE_SIZE < total ? (
               <Link
-                href={`/admin/audit?page=${page + 1}${actor ? `&actor=${actor}` : ""}`}
+                href={`/admin/audit?page=${page + 1}${filter}`}
                 className="text-accent underline decoration-accent/40 underline-offset-4"
               >
                 older

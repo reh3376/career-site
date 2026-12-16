@@ -126,11 +126,12 @@ curl -sS -X POST https://<host>/api/career.v1.SystemService/GetVersion \
 | [`ChatService`](#chatservice) | Conversations with the assistant. | 11 |
 | [`ActivityService`](#activityservice) | Batched, fire-and-forget activity reporting. | 1 |
 | [`EventService`](#eventservice) | Accepts browser-minted events. | 1 |
-| [`AdminService`](#adminservice) | Owner console. | 88 |
+| [`AdminService`](#adminservice) | Owner console. | 92 |
 | [`SystemService`](#systemservice) | Version and governance status. | 3 |
 | [`DecisionTestService`](#decisiontestservice) | Runs one sitting of the decision test. | 5 |
 | [`HiringService`](#hiringservice) | Requirements as editable, versioned rows, the match record a run produced, the override of a judgment, the follow-up questions to the candidate, and the settings the framework reads. | 14 |
 | [`PilotService`](#pilotservice) | The pilot: one sitting per participant per instrument version. | 15 |
+| [`PmDataService`](#pmdataservice) | Reads the PM workflow review's curated datasets with a service token. | 6 |
 | [`PmWorkflowService`](#pmworkflowservice) | Collects, curates and exports PM workflow review responses. | 9 |
 | [`SidecarService`](#sidecarservice) | Embedding, reranking, classification, and batch jobs. _(internal)_ | 9 |
 
@@ -2134,6 +2135,10 @@ Owner console.
 | [`ListAgentPasswords`](#adminservice-listagentpasswords) | `/api/career.v1.AdminService/ListAgentPasswords` | Admin | default | `ListAgentPasswordsRequest` → `ListAgentPasswordsResponse` | Lists recent agent passwords by state (hashes never leave the server) with the agent account's live session count. |
 | [`RevokeAgentPassword`](#adminservice-revokeagentpassword) | `/api/career.v1.AdminService/RevokeAgentPassword` | Admin | default | `RevokeAgentPasswordRequest` → `RevokeAgentPasswordResponse` | Revokes a live agent password before it is used or expires. |
 | [`RevokeAgentSessions`](#adminservice-revokeagentsessions) | `/api/career.v1.AdminService/RevokeAgentSessions` | Admin | default | `RevokeAgentSessionsRequest` → `RevokeAgentSessionsResponse` | Ends every live session of the agent account. |
+| [`CreateServiceToken`](#adminservice-createservicetoken) | `/api/career.v1.AdminService/CreateServiceToken` | Admin | default | `CreateServiceTokenRequest` → `CreateServiceTokenResponse` | Creates a scoped service token for a program that reads the PM data API (FR-PMD-02, ADR 0034). |
+| [`ListServiceTokens`](#adminservice-listservicetokens) | `/api/career.v1.AdminService/ListServiceTokens` | Admin | default | `ListServiceTokensRequest` → `ListServiceTokensResponse` | Lists every service token by state, with its scopes and its use. |
+| [`RevokeServiceToken`](#adminservice-revokeservicetoken) | `/api/career.v1.AdminService/RevokeServiceToken` | Admin | default | `RevokeServiceTokenRequest` → `RevokeServiceTokenResponse` | Revokes a service token. |
+| [`GetServiceTokenUsage`](#adminservice-getservicetokenusage) | `/api/career.v1.AdminService/GetServiceTokenUsage` | Admin | default | `GetServiceTokenUsageRequest` → `GetServiceTokenUsageResponse` | The last hundred calls one service token made, from the audit log. |
 | [`GetReviewQueue`](#adminservice-getreviewqueue) | `/api/career.v1.AdminService/GetReviewQueue` | Admin | default | `GetReviewQueueRequest` → `GetReviewQueueResponse` | Lists items needing the owner's attention: negative feedback, "I don't know" answers, escalations, and out-of-scope refusals. |
 | [`ResolveReviewItem`](#adminservice-resolvereviewitem) | `/api/career.v1.AdminService/ResolveReviewItem` | Admin | default | `ResolveReviewItemRequest` → `ResolveReviewItemResponse` | Resolves a review item, optionally recording that it was converted into a Q&A-bank entry (the entry itself is authored in `content/qa/`). |
 | [`ReplyEscalation`](#adminservice-replyescalation) | `/api/career.v1.AdminService/ReplyEscalation` | Admin | default | `ReplyEscalationRequest` → `ReplyEscalationResponse` | Replies to an escalation. |
@@ -2566,6 +2571,131 @@ Ends every live session of the agent account.
 
 </details>
 
+### AdminService.CreateServiceToken
+
+`POST /api/career.v1.AdminService/CreateServiceToken` · **Auth:** Admin · **Rate limit:** default/min
+
+Creates a scoped service token for a program that reads the PM data
+API (FR-PMD-02, ADR 0034). The token is returned once, here, and
+only the SHA-256 of its secret is stored.
+
+**Request** — [`CreateServiceTokenRequest`](#createservicetokenrequest)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `name` | `string` | string | `string: min_len: 1 max_len: 80` | A name to know it by, for example `claude-cloud`. Two live tokens may share a name, which is how one is rotated. |
+| `scopes` | `string`[] | array of string | `repeated: min_items: 1 max_items: 8 items: string: max_len: 64` | The scopes to grant. `pmw.read.curated` is required, since no method can be called without it; `pmw.read.usable` and `pmw.read.test` are each an explicit choice. |
+| `expiresInDays` | `int32` | number | `int32: in: 0 in: 30 in: 90 in: 365` | Days until it expires: 30, 90 or 365. 0 means 90. |
+| `reason` | `string` | string | `string: max_len: 1000` | Why the token is being made; kept with the row and in the audit log. |
+
+**Response** — [`CreateServiceTokenResponse`](#createservicetokenresponse)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `token` | [`ServiceToken`](#servicetoken) | object |  | The row as stored, without the secret. |
+| `plaintext` | `string` | string |  | The whole token, `cst_<id>_<secret>`, to be shown once. Not stored; not logged. |
+
+<details><summary>Example request body</summary>
+
+```json
+{
+  "name": "string",
+  "scopes": [
+    "string"
+  ],
+  "expiresInDays": 0,
+  "reason": "string"
+}
+```
+
+</details>
+
+### AdminService.ListServiceTokens
+
+`POST /api/career.v1.AdminService/ListServiceTokens` · **Auth:** Admin · **Rate limit:** default/min
+
+Lists every service token by state, with its scopes and its use.
+Secrets and their hashes never leave the server.
+
+**Request** — [`ListServiceTokensRequest`](#listservicetokensrequest)
+
+_No fields; send `{}`._
+
+**Response** — [`ListServiceTokensResponse`](#listservicetokensresponse)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `tokens` | [`ServiceToken`](#servicetoken)[] | array of object |  | The tokens. |
+| `apiEnabled` | `bool` | boolean |  | Whether the PM data API answers on this server (PMD_API_ENABLED). When false every token is refused with `unavailable`. |
+
+<details><summary>Example request body</summary>
+
+```json
+{}
+```
+
+</details>
+
+### AdminService.RevokeServiceToken
+
+`POST /api/career.v1.AdminService/RevokeServiceToken` · **Auth:** Admin · **Rate limit:** default/min
+
+Revokes a service token. It is refused from the next request on;
+nothing caches a token.
+
+**Request** — [`RevokeServiceTokenRequest`](#revokeservicetokenrequest)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `tokenId` | `string` | string | `string: min_len: 1 max_len: 64` | The token's public id. |
+| `reason` | `string` | string | `string: max_len: 1000` | Reason, kept with the row and in the audit log. |
+
+**Response** — [`RevokeServiceTokenResponse`](#revokeservicetokenresponse)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `token` | [`ServiceToken`](#servicetoken) | object |  | The row as it now stands. |
+
+<details><summary>Example request body</summary>
+
+```json
+{
+  "tokenId": "string",
+  "reason": "string"
+}
+```
+
+</details>
+
+### AdminService.GetServiceTokenUsage
+
+`POST /api/career.v1.AdminService/GetServiceTokenUsage` · **Auth:** Admin · **Rate limit:** default/min
+
+The last hundred calls one service token made, from the audit log.
+
+**Request** — [`GetServiceTokenUsageRequest`](#getservicetokenusagerequest)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `tokenId` | `string` | string | `string: min_len: 1 max_len: 64` | The token's public id. |
+
+**Response** — [`GetServiceTokenUsageResponse`](#getservicetokenusageresponse)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `token` | [`ServiceToken`](#servicetoken) | object |  | The token. |
+| `entries` | [`AuditEntry`](#auditentry)[] | array of object |  | Its last hundred audit rows, newest first: every call it made that carried a valid token, refused or not. |
+
+<details><summary>Example request body</summary>
+
+```json
+{
+  "tokenId": "string"
+}
+```
+
+</details>
+
 ### AdminService.GetReviewQueue
 
 `POST /api/career.v1.AdminService/GetReviewQueue` · **Auth:** Admin · **Rate limit:** default/min
@@ -2915,6 +3045,7 @@ Lists audit-log entries.
 | `from` | `Timestamp` | string (RFC 3339, UTC) |  | Range start; optional. |
 | `to` | `Timestamp` | string (RFC 3339, UTC) |  | Range end; optional. |
 | `page` | [`PageRequest`](#pagerequest) | object |  | Pagination. |
+| `serviceTokenId` | `string` | string | `string: max_len: 64` | Restrict to the calls one service token made, by its public id; empty for all. |
 
 **Response** — [`GetAuditResponse`](#getauditresponse)
 
@@ -2934,7 +3065,8 @@ Lists audit-log entries.
   "page": {
     "pageSize": 0,
     "pageToken": "string"
-  }
+  },
+  "serviceTokenId": "string"
 }
 ```
 
@@ -6589,6 +6721,234 @@ vouched for.
 
 </details>
 
+## PmDataService
+
+Reads the PM workflow review's curated datasets with a service token.
+
+| Method | Path | Auth | Rate limit /min | Request → Response | Summary |
+|---|---|---|---|---|---|
+| [`GetPmDataManifest`](#pmdataservice-getpmdatamanifest) | `/api/career.v1.PmDataService/GetPmDataManifest` | Unspecified | default | `GetPmDataManifestRequest` → `GetPmDataManifestResponse` | Says what there is to read: the token's own name, scopes and expiry, the datasets and their columns, how many respondents each of the token's scopes holds, when anything last changed, and the limits. |
+| [`ListPmRespondents`](#pmdataservice-listpmrespondents) | `/api/career.v1.PmDataService/ListPmRespondents` | Unspecified | default | `ListPmRespondentsRequest` → `ListPmRespondentsResponse` | Lists respondents at one scope, oldest change first, a page at a time, optionally only those changed since a moment. |
+| [`GetPmRespondent`](#pmdataservice-getpmrespondent) | `/api/career.v1.PmDataService/GetPmRespondent` | Unspecified | default | `GetPmRespondentRequest` → `GetPmRespondentResponse` | One respondent with every dataset nested under it. |
+| [`ExportPmDataset`](#pmdataservice-exportpmdataset) | `/api/career.v1.PmDataService/ExportPmDataset` | Unspecified | default | `ExportPmDatasetRequest` → `ExportPmDatasetResponse` | One dataset as CSV or JSON, or every dataset as one JSON document, at one scope, optionally limited to some respondents. |
+| [`GetPmInstrument`](#pmdataservice-getpminstrument) | `/api/career.v1.PmDataService/GetPmInstrument` | Unspecified | default | `GetPmInstrumentRequest` → `GetPmInstrumentResponse` | The instrument a form version served, as stored, so a task id such as W07 can be read back as the text the respondent saw. |
+| [`ListPmRemovals`](#pmdataservice-listpmremovals) | `/api/career.v1.PmDataService/ListPmRemovals` | Unspecified | default | `ListPmRemovalsRequest` → `ListPmRemovalsResponse` | The ids a holder of copies must drop: responses withdrawn at the respondent's request, and responses that were readable at a scope and no longer are. |
+
+### PmDataService.GetPmDataManifest
+
+`POST /api/career.v1.PmDataService/GetPmDataManifest` · **Auth:** Unspecified · **Rate limit:** default/min
+
+Says what there is to read: the token's own name, scopes and
+expiry, the datasets and their columns, how many respondents each
+of the token's scopes holds, when anything last changed, and the
+limits. The call to make first, and the one that confirms a new
+token works.
+
+**Request** — [`GetPmDataManifestRequest`](#getpmdatamanifestrequest)
+
+_No fields; send `{}`._
+
+**Response** — [`GetPmDataManifestResponse`](#getpmdatamanifestresponse)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `token` | [`PmDataToken`](#pmdatatoken) | object |  | The token making this call. |
+| `currentFormVersion` | `string` | string |  | The form version the survey serves today. |
+| `currentConsentVersion` | `string` | string |  | The consent version the survey serves today. |
+| `formVersions` | `string`[] | array of string |  | Every form version among the respondents the token can read. |
+| `consentVersions` | `string`[] | array of string |  | Every consent version among the respondents the token can read. |
+| `datasets` | [`PmDataDataset`](#pmdatadataset)[] | array of object |  | The datasets and their columns, in the order a row carries them. |
+| `counts` | [`PmDataCount`](#pmdatacount)[] | array of object |  | Respondents by scope and review status, for the token's scopes only. |
+| `maxUpdatedAt` | `Timestamp` | string (RFC 3339, UTC) |  | When a respondent the token can read last changed; unset when it can read none. Pass it as `updated_since` next time. |
+| `limits` | [`PmDataLimits`](#pmdatalimits) | object |  | The limits this API holds a caller to. |
+
+<details><summary>Example request body</summary>
+
+```json
+{}
+```
+
+</details>
+
+### PmDataService.ListPmRespondents
+
+`POST /api/career.v1.PmDataService/ListPmRespondents` · **Auth:** Unspecified · **Rate limit:** default/min
+
+Lists respondents at one scope, oldest change first, a page at a
+time, optionally only those changed since a moment.
+
+**Request** — [`ListPmRespondentsRequest`](#listpmrespondentsrequest)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `scope` | `string` | string | `string: in: "" in: "curated" in: "usable" in: "test" in: "synthetic"` | curated (accepted responses, the default), usable (also unreviewed and held ones) or test (test runs only, and the one scope that holds them; `synthetic` is accepted as its old name). Refused with permission_denied when the token lacks the scope. |
+| `updatedSince` | `Timestamp` | string (RFC 3339, UTC) |  | Only respondents changed after this moment; unset for all of them. A response changes when the owner judges it or moves it between the real and test lanes. |
+| `formVersion` | `string` | string | `string: max_len: 64` | Only respondents who answered this form version; empty for all. |
+| `pageSize` | `int32` | number | `int32: lte: 500 gte: 0` | Rows wanted, up to 500; 0 means 100. |
+| `pageToken` | `string` | string | `string: max_len: 256` | `next_page_token` from the page before; empty for the first page. |
+
+**Response** — [`ListPmRespondentsResponse`](#listpmrespondentsresponse)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `rows` | [`google.protobuf.Struct`](#googleprotobufstruct)[] | array of object |  | One object per respondent, keyed by the respondents dataset's column names, oldest change first. |
+| `nextPageToken` | `string` | string |  | Pass back as `page_token` for the next page; empty on the last. |
+| `rowCount` | `int32` | number |  | Rows in this page. |
+
+<details><summary>Example request body</summary>
+
+```json
+{
+  "scope": "string",
+  "updatedSince": "2026-09-18T12:00:00Z",
+  "formVersion": "string",
+  "pageSize": 0,
+  "pageToken": "string"
+}
+```
+
+</details>
+
+### PmDataService.GetPmRespondent
+
+`POST /api/career.v1.PmDataService/GetPmRespondent` · **Auth:** Unspecified · **Rate limit:** default/min
+
+One respondent with every dataset nested under it. Not found when
+the respondent is outside the token's scopes, so an excluded or
+withdrawn id looks the same as one that never existed.
+
+**Request** — [`GetPmRespondentRequest`](#getpmrespondentrequest)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `respondentId` | `string` | string | `string: min_len: 1 max_len: 40` | The respondent's id, as every dataset's user_id column carries it. |
+
+**Response** — [`GetPmRespondentResponse`](#getpmrespondentresponse)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `respondent` | [`google.protobuf.Struct`](#googleprotobufstruct) | object |  | The respondents row with `tasks`, `tools`, `time_split` and `open_answers` nested under it: one element of the `all` export. A task the respondent added themselves has `is_added` true. |
+
+<details><summary>Example request body</summary>
+
+```json
+{
+  "respondentId": "string"
+}
+```
+
+</details>
+
+### PmDataService.ExportPmDataset
+
+`POST /api/career.v1.PmDataService/ExportPmDataset` · **Auth:** Unspecified · **Rate limit:** default/min
+
+One dataset as CSV or JSON, or every dataset as one JSON document,
+at one scope, optionally limited to some respondents.
+
+**Request** — [`ExportPmDatasetRequest`](#exportpmdatasetrequest)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `dataset` | `string` | string | `string: in: "respondents" in: "tasks" in: "tools" in: "time_split" in: "open_answers" in: "answers" in: "all"` | respondents, tasks, tools, time_split, open_answers, answers (every part of a response, one row per answer), or all (one JSON document, one object per respondent with every dataset nested). |
+| `scope` | `string` | string | `string: in: "" in: "curated" in: "usable" in: "test" in: "synthetic"` | curated (the default), usable or test, as in ListPmRespondents. |
+| `respondentIds` | `string`[] | array of string | `repeated: max_items: 1000 items: string: max_len: 40` | Limit to these respondents, up to 1,000; empty for all of them. |
+| `format` | `string` | string | `string: in: "" in: "csv" in: "json"` | csv or json. Empty means csv, or json for `all`, which has no CSV form. A CSV cell of free text that starts with = + - or @ is given a leading apostrophe so a spreadsheet does not run it; JSON carries every value exactly. |
+
+**Response** — [`ExportPmDatasetResponse`](#exportpmdatasetresponse)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `contentType` | `string` | string |  | text/csv or application/json. |
+| `filename` | `string` | string |  | A suggested file name. |
+| `data` | `bytes` | string (base64) |  | The file's bytes; base64 in a JSON response. |
+| `rowCount` | `int32` | number |  | Data rows in the file (CSV), or objects in the array (JSON). |
+
+<details><summary>Example request body</summary>
+
+```json
+{
+  "dataset": "string",
+  "scope": "string",
+  "respondentIds": [
+    "string"
+  ],
+  "format": "string"
+}
+```
+
+</details>
+
+### PmDataService.GetPmInstrument
+
+`POST /api/career.v1.PmDataService/GetPmInstrument` · **Auth:** Unspecified · **Rate limit:** default/min
+
+The instrument a form version served, as stored, so a task id such
+as W07 can be read back as the text the respondent saw.
+
+**Request** — [`GetPmInstrumentRequest`](#getpminstrumentrequest)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `formVersion` | `string` | string | `string: max_len: 64` | The form version; empty for the newest one stored. |
+
+**Response** — [`GetPmInstrumentResponse`](#getpminstrumentresponse)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `formVersion` | `string` | string |  | The form version this is. |
+| `consentVersion` | `string` | string |  | The consent version served with it. |
+| `definition` | [`google.protobuf.Struct`](#googleprotobufstruct) | object |  | The whole instrument as the survey page was given it: sections, tasks, tools, the time split, questions and the consent text. |
+| `firstServedAt` | `Timestamp` | string (RFC 3339, UTC) |  | When a response was first stored under this version. |
+
+<details><summary>Example request body</summary>
+
+```json
+{
+  "formVersion": "string"
+}
+```
+
+</details>
+
+### PmDataService.ListPmRemovals
+
+`POST /api/career.v1.PmDataService/ListPmRemovals` · **Auth:** Unspecified · **Rate limit:** default/min
+
+The ids a holder of copies must drop: responses withdrawn at the
+respondent's request, and responses that were readable at a scope
+and no longer are. An id and a time, nothing else.
+
+**Request** — [`ListPmRemovalsRequest`](#listpmremovalsrequest)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `scope` | `string` | string | `string: in: "" in: "curated" in: "usable" in: "test" in: "synthetic"` | curated (the default), usable or test: the scope the caller holds copies from. Refused with permission_denied when the token lacks it. |
+| `since` | `Timestamp` | string (RFC 3339, UTC) |  | Only removals after this moment; unset for all of them. |
+| `pageSize` | `int32` | number | `int32: lte: 500 gte: 0` | Rows wanted, up to 500; 0 means 100. |
+| `pageToken` | `string` | string | `string: max_len: 256` | `next_page_token` from the page before; empty for the first page. |
+
+**Response** — [`ListPmRemovalsResponse`](#listpmremovalsresponse)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `rows` | [`google.protobuf.Struct`](#googleprotobufstruct)[] | array of object |  | One object per id: `user_id`, `removed_at`, and `reason`, which is `withdrawn` (deleted at the respondent's request) or `out_of_scope` (still stored, no longer readable at this scope). Oldest first. |
+| `nextPageToken` | `string` | string |  | Pass back as `page_token` for the next page; empty on the last. |
+| `rowCount` | `int32` | number |  | Rows in this page. |
+
+<details><summary>Example request body</summary>
+
+```json
+{
+  "scope": "string",
+  "since": "2026-09-18T12:00:00Z",
+  "pageSize": 0,
+  "pageToken": "string"
+}
+```
+
+</details>
+
 ## PmWorkflowService
 
 Collects, curates and exports PM workflow review responses.
@@ -8710,6 +9070,7 @@ Audit filters.
 | `from` | `Timestamp` | string (RFC 3339, UTC) |  | Range start; optional. |
 | `to` | `Timestamp` | string (RFC 3339, UTC) |  | Range end; optional. |
 | `page` | [`PageRequest`](#pagerequest) | object |  | Pagination. |
+| `serviceTokenId` | `string` | string | `string: max_len: 64` | Restrict to the calls one service token made, by its public id; empty for all. |
 
 ### AuditEntry
 
@@ -8726,6 +9087,8 @@ An audit-log entry.
 | `occurredAt` | `Timestamp` | string (RFC 3339, UTC) |  | When it happened. |
 | `actorName` | `string` | string |  | Display name of the actor, resolved from `actor_id`. Empty for a system action, or for an actor whose user row has since been deleted: `audit_log.actor_user_id` is ON DELETE SET NULL, so the row survives the person. Carried here so the console does not have to join every page against the member list. |
 | `outcome` | `string` | string |  | Connect status code of the call, e.g. `ok`, `permission_denied`. Rows are written after the handler returns, so a refused or failed attempt is recorded as well as a successful one. An audit log that only holds successes cannot answer "what did they try". |
+| `actorServiceToken` | `string` | string |  | Public id of the service token that made the call, when the actor was a token and not a person. `actor_id` is then empty. |
+| `actorTokenName` | `string` | string |  | The name the owner gave that token. |
 
 ### GetAuditResponse
 
@@ -10822,6 +11185,96 @@ How many sessions were ended.
 | Field (JSON) | Type | JSON encoding | Rules | Description |
 |---|---|---|---|---|
 | `revoked` | `int32` | number |  | Sessions revoked by this call. |
+
+### ServiceToken
+
+One service token, without its secret or the secret's hash.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `id` | `string` | string |  | The public id: the middle part of `cst_<id>_<secret>`. It is what the audit log and the request log name a token by. |
+| `name` | `string` | string |  | The owner's name for it, for example `claude-cloud`. |
+| `scopes` | `string`[] | array of string |  | The scopes it holds, from the closed vocabulary. |
+| `state` | `string` | string |  | live, expired or revoked, computed server-side at read time. |
+| `createdAt` | `Timestamp` | string (RFC 3339, UTC) |  | When the owner created it. |
+| `createdBy` | `string` | string |  | Display name of the admin who created it; empty if that account is gone. |
+| `createReason` | `string` | string |  | Why it was created, in the owner's words. |
+| `expiresAt` | `Timestamp` | string (RFC 3339, UTC) |  | When it stops working. |
+| `lastUsedAt` | `Timestamp` | string (RFC 3339, UTC) |  | When it last made a call; unset if it never has. |
+| `useCount` | `int32` | number |  | Calls it has made that carried a valid token. |
+| `revokedAt` | `Timestamp` | string (RFC 3339, UTC) |  | When it was revoked; unset if it has not been. |
+| `revokedBy` | `string` | string |  | Display name of the admin who revoked it. |
+| `revokeReason` | `string` | string |  | Why it was revoked. |
+| `daysToExpiry` | `int32` | number |  | Whole days until it expires; 0 once it has, or once it is revoked. |
+
+### CreateServiceTokenRequest
+
+Request to create a service token.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `name` | `string` | string | `string: min_len: 1 max_len: 80` | A name to know it by, for example `claude-cloud`. Two live tokens may share a name, which is how one is rotated. |
+| `scopes` | `string`[] | array of string | `repeated: min_items: 1 max_items: 8 items: string: max_len: 64` | The scopes to grant. `pmw.read.curated` is required, since no method can be called without it; `pmw.read.usable` and `pmw.read.test` are each an explicit choice. |
+| `expiresInDays` | `int32` | number | `int32: in: 0 in: 30 in: 90 in: 365` | Days until it expires: 30, 90 or 365. 0 means 90. |
+| `reason` | `string` | string | `string: max_len: 1000` | Why the token is being made; kept with the row and in the audit log. |
+
+### CreateServiceTokenResponse
+
+The created token. `plaintext` appears here and nowhere else.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `token` | [`ServiceToken`](#servicetoken) | object |  | The row as stored, without the secret. |
+| `plaintext` | `string` | string |  | The whole token, `cst_<id>_<secret>`, to be shown once. Not stored; not logged. |
+
+### ListServiceTokensRequest
+
+Request to list service tokens; takes no filters.
+
+_No fields._
+
+### ListServiceTokensResponse
+
+Every service token, newest first.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `tokens` | [`ServiceToken`](#servicetoken)[] | array of object |  | The tokens. |
+| `apiEnabled` | `bool` | boolean |  | Whether the PM data API answers on this server (PMD_API_ENABLED). When false every token is refused with `unavailable`. |
+
+### RevokeServiceTokenRequest
+
+Request to revoke a service token.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `tokenId` | `string` | string | `string: min_len: 1 max_len: 64` | The token's public id. |
+| `reason` | `string` | string | `string: max_len: 1000` | Reason, kept with the row and in the audit log. |
+
+### RevokeServiceTokenResponse
+
+The token after revocation.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `token` | [`ServiceToken`](#servicetoken) | object |  | The row as it now stands. |
+
+### GetServiceTokenUsageRequest
+
+Request for one token's recent calls.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `tokenId` | `string` | string | `string: min_len: 1 max_len: 64` | The token's public id. |
+
+### GetServiceTokenUsageResponse
+
+One token's recent calls.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `token` | [`ServiceToken`](#servicetoken) | object |  | The token. |
+| `entries` | [`AuditEntry`](#auditentry)[] | array of object |  | Its last hundred audit rows, newest first: every call it made that carried a valid token, refused or not. |
 
 ### DeleteMemberRequest
 
@@ -13047,6 +13500,171 @@ The session after the judgement.
 |---|---|---|---|---|
 | `summary` | [`PilotSessionSummary`](#pilotsessionsummary) | object |  | The summary row as it now reads. |
 
+### GetPmDataManifestRequest
+
+Asks for the manifest; takes nothing.
+
+_No fields._
+
+### GetPmDataManifestResponse
+
+What the calling token can read, and how.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `token` | [`PmDataToken`](#pmdatatoken) | object |  | The token making this call. |
+| `currentFormVersion` | `string` | string |  | The form version the survey serves today. |
+| `currentConsentVersion` | `string` | string |  | The consent version the survey serves today. |
+| `formVersions` | `string`[] | array of string |  | Every form version among the respondents the token can read. |
+| `consentVersions` | `string`[] | array of string |  | Every consent version among the respondents the token can read. |
+| `datasets` | [`PmDataDataset`](#pmdatadataset)[] | array of object |  | The datasets and their columns, in the order a row carries them. |
+| `counts` | [`PmDataCount`](#pmdatacount)[] | array of object |  | Respondents by scope and review status, for the token's scopes only. |
+| `maxUpdatedAt` | `Timestamp` | string (RFC 3339, UTC) |  | When a respondent the token can read last changed; unset when it can read none. Pass it as `updated_since` next time. |
+| `limits` | [`PmDataLimits`](#pmdatalimits) | object |  | The limits this API holds a caller to. |
+
+### PmDataToken
+
+The calling token, without its secret.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `id` | `string` | string |  | The public id, the middle part of `cst_<id>_<secret>`. |
+| `name` | `string` | string |  | The name the owner gave it. |
+| `scopes` | `string`[] | array of string |  | The scopes it holds. |
+| `expiresAt` | `Timestamp` | string (RFC 3339, UTC) |  | When it stops working. A caller should tell the owner in advance. |
+
+### PmDataDataset
+
+One dataset and its columns.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `name` | `string` | string |  | respondents, tasks, tools, time_split, open_answers or answers. |
+| `columns` | `string`[] | array of string |  | Column names, from the dataset's view, in order; user_id first. |
+
+### PmDataCount
+
+How many respondents a scope holds at one review status.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `scope` | `string` | string |  | curated, usable or test. |
+| `status` | `string` | string |  | accepted, hold, or unreviewed. |
+| `respondents` | `int32` | number |  | Respondents at that scope and status. |
+
+### PmDataLimits
+
+The limits a caller is held to.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `defaultPageSize` | `int32` | number |  | Rows in a page when page_size is not given. |
+| `maxPageSize` | `int32` | number |  | The largest page_size accepted. |
+| `requestsPerMinute` | `int32` | number |  | Calls a token may make in a minute, across every method. |
+| `exportsPerMinute` | `int32` | number |  | ExportPmDataset calls a token may make in a minute, within the above. |
+| `maxRespondentIds` | `int32` | number |  | The most respondent_ids one request may name. |
+| `maxResponseBytes` | `int32` | number |  | The largest response body, in bytes; past it, page or filter. |
+
+### ListPmRespondentsRequest
+
+Asks for a page of respondents.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `scope` | `string` | string | `string: in: "" in: "curated" in: "usable" in: "test" in: "synthetic"` | curated (accepted responses, the default), usable (also unreviewed and held ones) or test (test runs only, and the one scope that holds them; `synthetic` is accepted as its old name). Refused with permission_denied when the token lacks the scope. |
+| `updatedSince` | `Timestamp` | string (RFC 3339, UTC) |  | Only respondents changed after this moment; unset for all of them. A response changes when the owner judges it or moves it between the real and test lanes. |
+| `formVersion` | `string` | string | `string: max_len: 64` | Only respondents who answered this form version; empty for all. |
+| `pageSize` | `int32` | number | `int32: lte: 500 gte: 0` | Rows wanted, up to 500; 0 means 100. |
+| `pageToken` | `string` | string | `string: max_len: 256` | `next_page_token` from the page before; empty for the first page. |
+
+### ListPmRespondentsResponse
+
+A page of respondents.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `rows` | [`google.protobuf.Struct`](#googleprotobufstruct)[] | array of object |  | One object per respondent, keyed by the respondents dataset's column names, oldest change first. |
+| `nextPageToken` | `string` | string |  | Pass back as `page_token` for the next page; empty on the last. |
+| `rowCount` | `int32` | number |  | Rows in this page. |
+
+### GetPmRespondentRequest
+
+Asks for one respondent.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `respondentId` | `string` | string | `string: min_len: 1 max_len: 40` | The respondent's id, as every dataset's user_id column carries it. |
+
+### GetPmRespondentResponse
+
+One respondent in full.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `respondent` | [`google.protobuf.Struct`](#googleprotobufstruct) | object |  | The respondents row with `tasks`, `tools`, `time_split` and `open_answers` nested under it: one element of the `all` export. A task the respondent added themselves has `is_added` true. |
+
+### ExportPmDatasetRequest
+
+Asks for a dataset as a file.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `dataset` | `string` | string | `string: in: "respondents" in: "tasks" in: "tools" in: "time_split" in: "open_answers" in: "answers" in: "all"` | respondents, tasks, tools, time_split, open_answers, answers (every part of a response, one row per answer), or all (one JSON document, one object per respondent with every dataset nested). |
+| `scope` | `string` | string | `string: in: "" in: "curated" in: "usable" in: "test" in: "synthetic"` | curated (the default), usable or test, as in ListPmRespondents. |
+| `respondentIds` | `string`[] | array of string | `repeated: max_items: 1000 items: string: max_len: 40` | Limit to these respondents, up to 1,000; empty for all of them. |
+| `format` | `string` | string | `string: in: "" in: "csv" in: "json"` | csv or json. Empty means csv, or json for `all`, which has no CSV form. A CSV cell of free text that starts with = + - or @ is given a leading apostrophe so a spreadsheet does not run it; JSON carries every value exactly. |
+
+### ExportPmDatasetResponse
+
+A dataset as a file.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `contentType` | `string` | string |  | text/csv or application/json. |
+| `filename` | `string` | string |  | A suggested file name. |
+| `data` | `bytes` | string (base64) |  | The file's bytes; base64 in a JSON response. |
+| `rowCount` | `int32` | number |  | Data rows in the file (CSV), or objects in the array (JSON). |
+
+### GetPmInstrumentRequest
+
+Asks for a stored instrument.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `formVersion` | `string` | string | `string: max_len: 64` | The form version; empty for the newest one stored. |
+
+### GetPmInstrumentResponse
+
+An instrument as it was served.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `formVersion` | `string` | string |  | The form version this is. |
+| `consentVersion` | `string` | string |  | The consent version served with it. |
+| `definition` | [`google.protobuf.Struct`](#googleprotobufstruct) | object |  | The whole instrument as the survey page was given it: sections, tasks, tools, the time split, questions and the consent text. |
+| `firstServedAt` | `Timestamp` | string (RFC 3339, UTC) |  | When a response was first stored under this version. |
+
+### ListPmRemovalsRequest
+
+Asks which ids have left a scope.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `scope` | `string` | string | `string: in: "" in: "curated" in: "usable" in: "test" in: "synthetic"` | curated (the default), usable or test: the scope the caller holds copies from. Refused with permission_denied when the token lacks it. |
+| `since` | `Timestamp` | string (RFC 3339, UTC) |  | Only removals after this moment; unset for all of them. |
+| `pageSize` | `int32` | number | `int32: lte: 500 gte: 0` | Rows wanted, up to 500; 0 means 100. |
+| `pageToken` | `string` | string | `string: max_len: 256` | `next_page_token` from the page before; empty for the first page. |
+
+### ListPmRemovalsResponse
+
+A page of removals.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `rows` | [`google.protobuf.Struct`](#googleprotobufstruct)[] | array of object |  | One object per id: `user_id`, `removed_at`, and `reason`, which is `withdrawn` (deleted at the respondent's request) or `out_of_scope` (still stored, no longer readable at this scope). Oldest first. |
+| `nextPageToken` | `string` | string |  | Pass back as `page_token` for the next page; empty on the last. |
+| `rowCount` | `int32` | number |  | Rows in this page. |
+
 ### GetPmWorkflowFormRequest
 
 Asks for the current instrument.
@@ -13721,6 +14339,7 @@ decision out of them.
 | `AUTH_LEVEL_PUBLIC` | 1 | No session required. |
 | `AUTH_LEVEL_MEMBER` | 2 | A verified member session is required (status ACTIVE). Methods that an unverified member may call additionally set `allow_unverified`. |
 | `AUTH_LEVEL_ADMIN` | 3 | An admin session with a recent TOTP verification is required. |
+| `AUTH_LEVEL_SERVICE` | 4 | A scoped service token is required, sent as `Authorization: Bearer cst_...` (ADR 0034). It is the one level a session does not satisfy: an admin's cookie on a SERVICE method is refused as unauthenticated, because admins have the console and a token's scopes are the whole of what a SERVICE method may hand out. The reverse holds too. A token satisfies only SERVICE methods and never resolves to an account, so it is ignored everywhere else. Every SERVICE method names the scope it needs in `service_scope` and declares AUDIT_LEVEL_RECORDED; the server refuses to start otherwise. |
 
 ### AuditLevel
 

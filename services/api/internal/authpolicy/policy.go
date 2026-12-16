@@ -25,6 +25,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoregistry"
 
 	v1 "github.com/reh3376/career-site/services/api/gen/career/v1"
+	"github.com/reh3376/career-site/services/api/internal/servicetoken"
 )
 
 // protoPackage is the only package this validates. The registry also
@@ -48,6 +49,10 @@ type Policy struct {
 	// session requirement in place. Only meaningful with MEMBER, which
 	// BuildFrom enforces.
 	AllowUnverified bool
+	// ServiceScope is the service-token scope the method needs. Set on
+	// every SERVICE method and on no other, which BuildFrom enforces,
+	// and always one of the vocabulary in internal/servicetoken.
+	ServiceScope string
 }
 
 // Lookup returns the policy for a procedure.
@@ -97,7 +102,7 @@ func Build() (Map, error) {
 // it rather than by running it.
 func BuildFrom(files *protoregistry.Files) (Map, error) {
 	out := Map{}
-	var missing, misplaced []string
+	var missing, misplaced, badScope []string
 
 	files.RangeFiles(func(fd protoreflect.FileDescriptor) bool {
 		if fd.Package() != protoPackage {
@@ -132,7 +137,29 @@ func BuildFrom(files *protoregistry.Files) (Map, error) {
 					continue
 				}
 
-				out[procedure] = Policy{Level: lvl, AllowUnverified: unverified}
+				// A SERVICE method is reached with a scoped token, so it
+				// has to say which scope, and the scope has to be one a
+				// token can hold. A scope on any other level would read
+				// as a restriction and restrict nothing: a session is
+				// not checked against scopes. All three are contract
+				// mistakes, and a boot failure like the ones above.
+				scope := declaredServiceScope(m)
+				switch {
+				case lvl == v1.AuthLevel_AUTH_LEVEL_SERVICE && scope == "":
+					badScope = append(badScope, procedure+" (SERVICE with no service_scope)")
+					continue
+				case lvl == v1.AuthLevel_AUTH_LEVEL_SERVICE && !servicetoken.ValidScope(scope):
+					badScope = append(badScope, fmt.Sprintf(
+						"%s (service_scope %q is not in the vocabulary)", procedure, scope))
+					continue
+				case lvl != v1.AuthLevel_AUTH_LEVEL_SERVICE && scope != "":
+					badScope = append(badScope, fmt.Sprintf(
+						"%s (service_scope on a %s method)", procedure,
+						strings.TrimPrefix(lvl.String(), "AUTH_LEVEL_")))
+					continue
+				}
+
+				out[procedure] = Policy{Level: lvl, AllowUnverified: unverified, ServiceScope: scope}
 			}
 		}
 		return true
@@ -151,7 +178,7 @@ func BuildFrom(files *protoregistry.Files) (Map, error) {
 	// guard firing first would report "the descriptors are not linked
 	// in" for what is really a one-line contract mistake, which is a
 	// worse diagnosis than no diagnosis.
-	if len(out) == 0 && len(missing) == 0 && len(misplaced) == 0 {
+	if len(out) == 0 && len(missing) == 0 && len(misplaced) == 0 && len(badScope) == 0 {
 		return nil, fmt.Errorf(
 			"no %s methods found in the proto registry: the descriptors are "+
 				"not linked in, or the package name has changed", protoPackage)
@@ -173,7 +200,27 @@ func BuildFrom(files *protoregistry.Files) (Map, error) {
 			len(misplaced), strings.Join(misplaced, "\n  "))
 	}
 
+	if len(badScope) > 0 {
+		sort.Strings(badScope)
+		return nil, fmt.Errorf(
+			"%d method(s) declare career.v1.service_scope wrongly: a SERVICE "+
+				"method needs one from the vocabulary (%s), and no other "+
+				"method may carry one:\n  %s",
+			len(badScope), strings.Join(servicetoken.Scopes, ", "),
+			strings.Join(badScope, "\n  "))
+	}
+
 	return out, nil
+}
+
+// declaredServiceScope reads the service_scope option.
+func declaredServiceScope(m protoreflect.MethodDescriptor) string {
+	opts := m.Options()
+	if opts == nil {
+		return ""
+	}
+	v, _ := proto.GetExtension(opts, v1.E_ServiceScope).(string)
+	return v
 }
 
 // declaredAllowUnverified reads the allow_unverified option.
@@ -215,14 +262,16 @@ func (m Map) Distribution() map[v1.AuthLevel]int {
 	return out
 }
 
-// Summary renders the distribution as one short line, strongest first.
+// Summary renders the distribution as one short line: the session
+// levels strongest first, then SERVICE, which is not on that ladder.
 func (m Map) Summary() string {
 	d := m.Distribution()
-	parts := make([]string, 0, 3)
+	parts := make([]string, 0, 4)
 	for _, lvl := range []v1.AuthLevel{
 		v1.AuthLevel_AUTH_LEVEL_ADMIN,
 		v1.AuthLevel_AUTH_LEVEL_MEMBER,
 		v1.AuthLevel_AUTH_LEVEL_PUBLIC,
+		v1.AuthLevel_AUTH_LEVEL_SERVICE,
 	} {
 		parts = append(parts, fmt.Sprintf("%s=%d",
 			strings.ToLower(strings.TrimPrefix(lvl.String(), "AUTH_LEVEL_")),

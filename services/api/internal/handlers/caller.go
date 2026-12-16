@@ -68,9 +68,20 @@ func CallerFromContext(ctx context.Context) *users.User {
 // this point the request has passed the policy, so no session here means
 // the server is misconfigured, not that the caller did anything wrong,
 // and it should read as a fault rather than as a sign-in prompt.
+//
+// One case is the caller's doing and says so. A service token never
+// resolves to an account (ADR 0034), so a request carrying one has no
+// caller by design; if such a request ever reached a handler that wants
+// an account, it is refused as unauthenticated, not reported as a
+// fault. The policy makes that unreachable today, since a token
+// satisfies only SERVICE methods and none of those asks for an account.
 func RequireCaller(ctx context.Context) (*users.User, error) {
 	u := CallerFromContext(ctx)
 	if u == nil {
+		if ServiceCallerFromContext(ctx) != nil {
+			return nil, connect.NewError(connect.CodeUnauthenticated,
+				errors.New("a service token is not an account"))
+		}
 		return nil, connect.NewError(connect.CodeInternal,
 			errors.New("no resolved caller on the request"))
 	}

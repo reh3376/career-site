@@ -1,0 +1,18 @@
+# Secret scanning for this repository (the gitleaks job in
+# .github/workflows/security.yml). Everything gitleaks ships with, plus
+# the one secret this site mints itself.
+
+[extend]
+useDefault = true
+
+# A service token for the PM data API (docs/pm-data-api.md, ADR 0034).
+# The site stores only a hash of one, so a token in the repository is a
+# token someone pasted: into a script, a test, a document or a log. The
+# pattern is the whole token, which is the only form that can be used;
+# the documents write `cst_<id>_<secret>` and the tests build theirs
+# from parts, so neither matches.
+[[rules]]
+id = "career-site-service-token"
+description = "career-site service token (cst_<id>_<secret>)"
+regex = '''\bcst_[a-z2-7]{12}_[a-z2-7]{52}\b'''
+keywords = ["cst_"]
