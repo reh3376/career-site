@@ -205,7 +205,7 @@ One page of respondents at a scope, one row each, oldest change first.
 | Response field | Type | |
 |---|---|---|
 | `rows[]` | object | One object per respondent, keyed by the `respondents` dataset's columns (section 6). |
-| `nextPageToken` | string | Present when there is another page. |
+| `nextPageToken` | string | Present when there is another page. An opaque string of fewer than 256 characters: send it back unchanged as `pageToken`, and do not parse it or build one. |
 | `rowCount` | int | Rows on this page. |
 
 ```json
@@ -221,7 +221,7 @@ One page of respondents at a scope, one row each, oldest change first.
     "answered_tasks": 1, "added_tasks": 0, "tools_used": 1, "time_split_total": 100,
     "updated_at": "2026-12-16T00:28:23Z"
   }],
-  "nextPageToken": "eyJ0IjoiMjAyNi0xMi0xNlQwMDoyODoyMy44MjQ0ODVaIiwiaSI6InBtd183aGl6dzV4Y2t1azQifQ",
+  "nextPageToken": "<opaque cursor>",
   "rowCount": 1
 }
 ```
