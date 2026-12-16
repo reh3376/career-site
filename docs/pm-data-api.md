@@ -9,9 +9,23 @@ below checked.
 The survey itself is at `/pm_workflow`. What it collects, how responses
 are judged and what the scopes mean are specified in
 [`fsd-pm-workflow.md`](fsd-pm-workflow.md); the requirements are
-FR-PMD-01 to 14 in [`FSD.md`](FSD.md) §5.18, and the reasoning for a
+FR-PMD-01 to 15 in [`FSD.md`](FSD.md) §5.18, and the reasoning for a
 token-only auth level is [ADR 0034](adr/0034-a-service-auth-level-for-programs.md).
 The wire contract is [`proto/career/v1/pm_data.proto`](../proto/career/v1/pm_data.proto).
+
+Where to find what a tester asks first:
+
+| Question | Section |
+|---|---|
+| The base URL and the path prefix | 1 and 3 |
+| How a token is sent, what it looks like, how long it lasts, what a bad or expired one gets | 2 and 8 |
+| Which scopes exist, and which a token for testing should hold | 4 and 11.1 |
+| Each procedure as built: request fields, response fields, page limits | 5 |
+| Whether removals are served, and how far back they reach | 5.6 |
+| Rate and size limits | 9 |
+| Where a token's calls are recorded, and who can read that | 10 |
+| Test rows in each state: accepted, on hold, excluded, withdrawn | 11.2 |
+| Where the build differs from the owner's specification | 13 |
 
 ## 1. In one paragraph
 
@@ -47,8 +61,17 @@ Only the site's owner can make a token, signed in as an admin, on
    stored, so nobody, the owner included, can show it again.
 
 A token looks like `cst_<12 characters>_<52 characters>`, lower-case
-letters and the digits 2 to 7. The middle part is its public id, which
-appears in the console and the audit log. The last part is the secret.
+letters and the digits 2 to 7. The prefix is always `cst_`. The middle
+part is its public id, which appears in the console and the audit log.
+The last part is the secret.
+
+It stops working at the end of the lifetime chosen for it, and the
+manifest's `token.expiresAt` says when (section 5.1). Past that moment
+it gets the same answer as a token that never existed: `401
+unauthenticated`, `invalid service token` (section 8). Nothing says
+"expired", by design: the one answer tells a guesser nothing. A caller
+that wants warning reads `token.expiresAt` and tells the owner in good
+time.
 
 Rules for whoever holds one:
 
@@ -65,7 +88,9 @@ Rules for whoever holds one:
 | | |
 |---|---|
 | Method | `POST` only. `GET` answers `405`. |
-| URL | `{base}/api/career.v1.PmDataService/{Procedure}` |
+| Base URL | `https://rogerhenley.dev` in production. No other host serves this API. |
+| Path prefix | `/api/career.v1.PmDataService/` |
+| URL | `{base}/api/career.v1.PmDataService/{Procedure}`. The procedure's name is case-sensitive, with nothing after it: no trailing slash, no query string. |
 | `Authorization` | `Bearer <token>` |
 | `Content-Type` | `application/json`. Anything else answers `415`. |
 | `Connect-Protocol-Version` | `1`. Without it the answer is `400 invalid_argument`. |
@@ -88,7 +113,15 @@ Things worth knowing before the first call:
   `false` or an empty list is left out of the JSON. A missing
   `rowCount` is zero; a missing `rows` is an empty list; a missing
   `nextPageToken` means the last page.
-- **Unknown request fields are refused** with `400 invalid_argument`.
+- **Unknown request fields are refused** with `400 invalid_argument`
+  and a message naming the field, such as
+  `unmarshal message: proto: (line 1:2): unknown field "nope"`. A
+  misspelt field is therefore never quietly ignored: `"scop": "test"`
+  is an error, not a request for the default scope. The same goes for a
+  value of the wrong type (`"pageSize": "many"`) and for JSON that does
+  not parse. All three are judged from the body alone, before the token
+  is read (section 8), so they are answered the same with or without
+  one.
 - **Times** are RFC 3339 in UTC. In a request, send
   `"2026-12-16T00:28:23.824485Z"`. Times inside a row are to the second.
 - **`data` in an export is base64** (standard alphabet, padded). Decode
@@ -347,11 +380,32 @@ fields:
 | `reason` | Meaning |
 |---|---|
 | `withdrawn` | The respondent asked for the response to be deleted. It is gone from every scope. |
-| `out_of_scope` | The response is still stored, was once readable at this scope, and no longer is: excluded, moved from accepted to hold, or marked as a test run or back. |
+| `out_of_scope` | The response is still stored and is not readable at this scope now, though it has been, or may have been: excluded, moved from accepted to hold, or marked as a test run or back. |
 
 A removal is not permanent for `out_of_scope`: a response accepted again
 leaves the list and returns to `ListPmRespondents`. The list can name an
 id you never held; dropping an id you do not have is harmless.
+
+The list errs toward naming too much, never too little. At `curated`
+it names every stored response that has ever been accepted and is not
+curated now, and that includes a test run that was accepted: it was
+never at `curated`, and it is listed there all the same. No response
+that did leave a scope is ever missing from that scope's list.
+
+How far back it reaches: to the first response the survey ever stored.
+Nothing is pruned.
+
+- A `withdrawn` row is a permanent record, kept when the response was
+  deleted, and it is listed at every scope whatever scope the response
+  was in. Its `removed_at` is the moment of deletion and never changes.
+- An `out_of_scope` row is worked out from the response as it stands
+  now, not read from a log. Its `removed_at` is the time the response
+  last changed. So a response that left a scope and has been changed
+  again since shows the later time, and `since` can list it a second
+  time. Dropping it twice is harmless.
+- Without `since`, every removal there has ever been at that scope is
+  listed, oldest first. A caller starting from nothing does not need
+  them; one that has ever held a copy does.
 
 ## 6. The datasets
 
@@ -418,6 +472,23 @@ Run steps 2 to 4 once for each scope held. The removal step is not
 optional: a respondent who asks for deletion must disappear from every
 copy, and the list is the only way a copy learns of it.
 
+### The owner's rules for what is done with the data
+
+The API cannot enforce these. They are the terms a token is handed over
+on (the owner's decisions of 2026-12-15):
+
+- **Keep no raw responses between sessions.** Fetch what is needed each
+  time and let it go when the work is done. What may be kept and
+  committed is aggregate summaries only.
+- **A summary must not let anyone identify a respondent.** No `user_id`
+  beside quoted text that could be recognised, no figure for a group
+  small enough to be one person, and nothing from a free-text answer
+  that names a person, a client or a firm.
+- **Anything that was kept is purged from the removals list** (steps 4
+  and 5 above), every time.
+- **Test runs are not data.** Nothing read at the `test` scope goes
+  into a summary of what project managers said.
+
 ## 8. Errors
 
 Every failure is `{"code": "...", "message": "..."}` with these
@@ -471,20 +542,49 @@ Two things a caller must do:
 
 ## 10. What is recorded
 
-One row in the site's audit log per call that carried a valid token,
-whether it succeeded or was refused: the token's id, the procedure, the
-outcome (`ok` or the error code), the scope, dataset, format and page
-size asked for, how many respondent ids were named and how many rows
-came back. Not which ids, and never the data. For `GetPmRespondent` the
-one id asked for is recorded.
+**Where a token's calls show.** In the site's audit log, one row per
+call that carried a valid token, whether it succeeded or was refused.
+A token cannot read the audit log, its own rows included: no procedure
+of this API serves it, and the admin procedures that do answer `401` to
+a token (test X2). The owner reads it in two places, signed in as an
+admin:
 
-A call with no usable token leaves no audit row, since there is no
-token to record it against. It is written to the site's event stream
-with its reason (`missing`, `malformed`, `unknown`, `wrong_secret`,
-`expired`, `revoked`), which only the owner can read.
+- `/admin/service-tokens`, "Show calls" on the token's row: that
+  token's last hundred calls, newest first, with its call count and
+  the time it was last used;
+- `/admin/audit`, filtered to the token: every call it ever made.
 
-The owner sees all of this on `/admin/service-tokens` (each token's
-count, last use and last hundred calls) and on `/admin/audit`.
+So a tester checks the record by asking the owner (tests O1 and O2).
+
+**What a row holds.**
+
+| Field | |
+|---|---|
+| When | The time of the call, UTC. |
+| Actor | The token's id and name. Never the secret. |
+| Action | The procedure, as `/career.v1.PmDataService/<Procedure>`. |
+| Outcome | `ok`, or the error code: `permission_denied`, `not_found`, `invalid_argument`, `resource_exhausted`, `unavailable`. |
+| Target | For `GetPmRespondent`, the one id asked for. |
+| What was asked | `ListPmRespondents`: scope, form version, page size. `ExportPmDataset`: dataset, scope, format, and how many respondent ids were named, not which. `GetPmInstrument`: form version. `ListPmRemovals`: scope, page size. |
+| Rows returned | The response's `rowCount`, when it has one. |
+| Address | A salted hash of the caller's address, never the address. |
+
+Never the data, and never a page token.
+
+**What leaves no row.**
+
+- A call with no usable token: there is no token to record it against.
+  It is written to the site's event stream instead, with its reason
+  (`missing`, `malformed`, `unknown`, `wrong_secret`, `expired`,
+  `revoked`) and the token's id if one could be read. Only the owner
+  can read that. This is how the owner tells an expired token from a
+  mistyped one, which the caller cannot.
+- A request refused for its shape before the token is read: JSON that
+  does not parse, an unknown field, a value of the wrong type, a body
+  over 1 MB, a missing `Connect-Protocol-Version`, a method that is not
+  `POST`, a content type that is not JSON, a procedure that does not
+  exist. These are tests V8 to V11, V13 and V14, and none of them will
+  be in "Show calls".
 
 ## 11. Test plan
 
@@ -503,11 +603,19 @@ decoded and parsed `data` of an export.
 | | |
 |---|---|
 | `PMD_BASE` | The server: `https://rogerhenley.dev`, or `http://localhost` for the local stack. |
-| `TOKEN_ALL` | A token holding all three scopes. |
+| `TOKEN_MAIN` | The token under test, holding `pmw.read.curated` and `pmw.read.test`. This is what the owner's specification gives an agent: the judged data, and test runs to check its own work against. |
 | `TOKEN_CURATED` | A token holding only `pmw.read.curated`. Needed for 11.5. |
+| The fixture | Four test runs, one in each state (11.2). Needs the owner once, before the run. |
 | Owner's help | For 11.10 only: revoking a token and reading the console. |
 
 Never print a token. Refer to one by its id, the middle part.
+
+**On `pmw.read.usable`.** It adds real responses the owner has not yet
+judged, and those on hold. Whether a tester holds it is the owner's
+choice, and the plan does not need it: a test marked *usable* runs only
+with a token that holds it, and without it test P7 checks the more
+useful thing, that the scope is refused. With it, "each scope held"
+below means three scopes; without it, two.
 
 ### 11.2 Test data
 
@@ -543,6 +651,27 @@ scope through the owner's judgement:
   a test or back, withdraw) is done by the owner in `/admin/pm-workflow`.
   The tests marked *owner* need one of those done first.
 
+**The fixture: one test run in each state.** Make four test runs as
+above, with `fixture accept`, `fixture hold`, `fixture exclude` and
+`fixture withdraw` in each one's `note`, and send the four ids to the
+owner, who sets each to its state once (section 12 says where to
+click). Or the owner hands over four ids already prepared. Call them
+`FA`, `FH`, `FX` and `FW`. Note the time just before the owner acts as
+`T0`. They are test runs, so none of this touches real data, and all
+four are read at the `test` scope:
+
+| Id | State | `ListPmRespondents` and exports at `test` | `GetPmRespondent` | `ListPmRemovals` at `test` |
+|---|---|---|---|---|
+| `FA` | accepted | Listed, `review_status` `accepted`, `is_synthetic` true, `curated` false, `usable` false | 200 | Not listed |
+| `FH` | on hold | Listed, `review_status` `hold` | 200 | Not listed |
+| `FX` | excluded | Not listed | 404 | Listed, `out_of_scope` |
+| `FW` | withdrawn | Not listed | 404 | Listed, `withdrawn` |
+
+A fifth, left alone, is the unreviewed case: `R` in 11.4. None of the
+five is ever at `curated` or `usable`: an accepted test run is still a
+test run. (`FA` is nonetheless named by `ListPmRemovals` at `curated`,
+because that list errs toward naming too much: section 5.6.)
+
 ### 11.3 Smoke
 
 | Id | Send | Expect |
@@ -561,11 +690,11 @@ Make one test run first (11.2) and call its id `R`.
 |---|---|---|
 | D1 | `CALL(ListPmRespondents, {"scope": "test", "pageSize": 500})`, all pages | 200. `R` is among the rows. Every row has `is_synthetic` true and `review_status` not `excluded`. `rowCount` equals the number of rows on each page. |
 | D2 | `CALL(ListPmRespondents, {"scope": "curated"})`, all pages | Every row has `curated` true, `usable` true, `is_synthetic` false, `review_status` `accepted`. `R` is not among them. |
-| D3 | `CALL(ListPmRespondents, {"scope": "usable"})`, all pages | Every row has `usable` true, `is_synthetic` false. Every `user_id` from D2 is here. `R` is not. |
+| D3 | *usable*: `CALL(ListPmRespondents, {"scope": "usable"})`, all pages | Every row has `usable` true, `is_synthetic` false. Every `user_id` from D2 is here. `R` is not. |
 | D4 | `CALL(ListPmRespondents, {})` | The same rows as D2: curated is the default. |
 | D5 | `CALL(ListPmRespondents, {"scope": "synthetic"})` | The same rows as D1's first page. |
-| D6 | D1 to D3 | Each row's keys are exactly the manifest's `respondents` columns. Zero-valued keys may be absent only from the envelope, never from a row. |
-| D7 | D1 to D3 | The number of rows at each scope equals the sum of the manifest's `counts` for that scope, if nothing changed in between. |
+| D6 | D1 to D3, those run | Each row's keys are exactly the manifest's `respondents` columns. Zero-valued keys may be absent only from the envelope, never from a row. |
+| D7 | D1 to D3, those run | The number of rows at each scope equals the sum of the manifest's `counts` for that scope, if nothing changed in between. |
 | D8 | `CALL(GetPmRespondent, {"respondentId": R})` | 200. `respondent.user_id` is `R`; `tasks`, `tools`, `time_split` and `open_answers` hold exactly what was submitted, including the unique note. |
 | D9 | D8 with the id in upper case and with spaces around it | The same 200. |
 | D10 | D8 | The time split percentages sum to `time_split_total`; `answered_tasks` equals the length of `tasks`. |
@@ -579,9 +708,11 @@ Make one test run first (11.2) and call its id `R`.
 | P1 | with `TOKEN_CURATED`: `ListPmRespondents`, `ExportPmDataset` (`dataset: tasks`) and `ListPmRemovals`, each with `scope` `usable`, then `test` | Six times 403 `permission_denied`, message naming `pmw.read.usable` or `pmw.read.test`. No body carries a `pmw_` id. |
 | P2 | with `TOKEN_CURATED`: `GetPmRespondent` for `R` (a test run) | 404, byte for byte the same body as P4. |
 | P3 | with `TOKEN_CURATED`: `GetPmDataManifest` | `counts` has only the `curated` scope. |
-| P4 | with `TOKEN_ALL`: `GetPmRespondent` for `pmw_zzzzzzzzzzzz`, for `nope`, for `""`, for `1` | 404 `not_found`, message `no such respondent`, the same body each time. |
-| P5 | *owner*: with an excluded response's id and a withdrawn one's, `GetPmRespondent` with `TOKEN_ALL` | 404, the same body as P4. Neither id is in any list or export at any scope. |
-| P6 | with `TOKEN_ALL`: any procedure with `scope` `everything`, `excluded`, `all`, `*` | 400 `invalid_argument`. |
+| P4 | with `TOKEN_MAIN`: `GetPmRespondent` for `pmw_zzzzzzzzzzzz`, for `nope`, for `""`, for `1` | 404 `not_found`, message `no such respondent`, the same body each time. |
+| P5 | *fixture*: `GetPmRespondent` for `FX` (excluded) and for `FW` (withdrawn) with `TOKEN_MAIN` | 404, the same body as P4. Neither id is in any list or export at any scope held. |
+| P6 | with `TOKEN_MAIN`: any procedure with `scope` `everything`, `excluded`, `all`, `*` | 400 `invalid_argument`. |
+| P7 | with `TOKEN_MAIN`, if it does not hold `pmw.read.usable`: `ListPmRespondents`, `ExportPmDataset` (`dataset: respondents`) and `ListPmRemovals` with `scope` `usable` | Three times 403 `permission_denied`, message naming `pmw.read.usable`. The manifest's `counts` has no `usable` entry. |
+| P8 | *fixture*: `ListPmRespondents` and a `respondents` export at `curated` | Neither holds `FA`: accepted, and still a test run. |
 
 ### 11.6 Exports
 
@@ -611,7 +742,8 @@ when told to (section 9).
 | G4 | `{"scope": "test", "updatedSince": "2999-01-01T00:00:00Z"}` | 200, no rows. |
 | G5 | `{"scope": "test", "formVersion": "<currentFormVersion>"}` and with `"no-such-version"` | Only rows of that version; then no rows. |
 | G6 | a page token from scope `test` sent with scope `curated` by `TOKEN_CURATED` | 200 with curated rows only, or none. A token never widens a scope. |
-| G7 | *owner* accepts or holds a response; `ListPmRespondents` with `updatedSince` before that | The response is listed, with the new `review_status` and a later `updated_at`. |
+| G7 | *fixture*: `ListPmRespondents` `{"scope": "test", "updatedSince": T0}` | `FA` and `FH` are listed, with `review_status` `accepted` and `hold` and an `updated_at` after `T0`. `FX` and `FW` are not. |
+| G8 | *fixture*: the manifest's `counts` for scope `test` | At least one each of `accepted`, `hold` and `unreviewed`, and no other status. |
 
 ### 11.8 Removals
 
@@ -620,8 +752,10 @@ when told to (section 9).
 | R1 | `ListPmRemovals` at each scope held, all pages | 200. Every row has exactly `user_id`, `removed_at` and `reason`, and `reason` is `withdrawn` or `out_of_scope`. `removed_at` never decreases. |
 | R2 | R1 against `ListPmRespondents` at the same scope | No `user_id` is in both. |
 | R3 | `{"scope": "test", "since": "2999-01-01T00:00:00Z"}` | 200, no rows. |
-| R4 | *owner* withdraws test run `R`; then `ListPmRemovals` at `test` with `since` before that | `R` is listed with `reason` `withdrawn`. `GetPmRespondent` for `R` is 404. `R` is in no list or export. |
-| R5 | *owner* excludes test run `R2`; the same | `R2` is listed with `reason` `out_of_scope`, and is 404 and in no list or export. |
+| R4 | *fixture*: `ListPmRemovals` `{"scope": "test", "since": T0}` | `FW` is listed with `reason` `withdrawn`. `GetPmRespondent` for `FW` is 404. `FW` is in no list or export. |
+| R5 | *fixture*: the same call | `FX` is listed with `reason` `out_of_scope`, and is 404 and in no list or export. `FA` and `FH` are not listed. |
+| R7 | *fixture*: `ListPmRemovals` `{"scope": "curated", "since": T0}` | `FW` is listed here too, as `withdrawn`: a withdrawal is listed at every scope. `FA` is listed as `out_of_scope` (section 5.6). `FX` and `FH` are not: neither was ever accepted. |
+| R8 | `ListPmRemovals` at each scope held with no `since`, all pages, against the same with `since` `1970-01-01T00:00:00Z` | The same rows: without `since` the list reaches back to the first. |
 | R6 | *owner* marks an accepted real response as a test run | It is in removals at `curated` and `usable`, and in `ListPmRespondents` at `test`. Marked back, it returns to both and leaves the removals. |
 
 ### 11.9 Refusals
@@ -643,11 +777,13 @@ Bad requests with a good token:
 | V5 | `ExportPmDataset` `{"dataset": "all", "format": "csv"}` | 400. |
 | V6 | `ExportPmDataset` with 1001 `respondentIds` | 400. |
 | V7 | `ExportPmDataset` `{"dataset": "tasks", "respondentIds": ["1 OR 1=1"]}` | 400. |
-| V8 | `ListPmRespondents` `{"scope": "curated", "nope": 1}` | 400: unknown field. |
+| V8 | `ListPmRespondents` `{"scope": "curated", "nope": 1}`; `{"scop": "test"}`; `ExportPmDataset` `{"dataset": "tasks", "respondentIDs": []}`; `GetPmDataManifest` `{"token": "x"}` | 400 `invalid_argument` each, the message containing `unknown field` and the field's name. None returns a row. |
 | V9 | `GET` on any procedure; `POST` with `Content-Type: text/plain` | 405; 415. |
 | V10 | `POST` without `Connect-Protocol-Version` | 400. |
 | V11 | `POST` to `.../PmDataService/NoSuchMethod` | 404. |
 | V12 | after 15 seconds without a call, 14 calls to `GetPmDataManifest` with no pause | The first ten are 200, and at least one after is 429 `resource_exhausted` with `try again in N seconds`. After N seconds the next is 200. |
+| V13 | V8's first body with no `Authorization` header, ten times; then S1 | 400 each time, the same as with a token, never 401. S1 then passes: a refused body is not a failed sign-in and spends none of the address's ten. |
+| V14 | `ListPmRespondents` with a body over 1 MB (a `formVersion` of 1,100,000 characters) | 429 `resource_exhausted`. |
 
 A good token against the rest of the site, which it must not open:
 
@@ -675,9 +811,9 @@ Bad tokens (budgeted, at most eight per fifteen minutes):
 | Id | The owner does | Expect |
 |---|---|---|
 | O1 | Opens `/admin/service-tokens` after the tests | The token's call count has risen and "last used" is the time of the last call. |
-| O2 | Opens the token's "Show calls" | The calls just made, newest first, each with its outcome; refusals from 11.5 and 11.9 are there as `permission_denied`, `not_found`, `invalid_argument` and `resource_exhausted`. No answer text and no token appear. |
-| O3 | Revokes `TOKEN_CURATED` | The next call with it is 401 with A1's body. `TOKEN_ALL` still works. |
-| O4 | Switches the API off (`PMD_API_ENABLED=0` and a redeploy), if a full test of the switch is wanted | Every procedure answers 503 `unavailable` to `TOKEN_ALL`; a bad token still gets A1's body. Switched back on, S1 passes. |
+| O2 | Opens the token's "Show calls" | The calls just made, newest first, each with its outcome; refusals from 11.5 and 11.9 are there as `permission_denied`, `not_found`, `invalid_argument` (V1 to V7) and `resource_exhausted` (V12). V8 to V11, V13 and V14 are not there, and nor are A1 to A8 (section 10). No answer text and no token appear. |
+| O3 | Revokes `TOKEN_CURATED` | The next call with it is 401 with A1's body. `TOKEN_MAIN` still works. |
+| O4 | Switches the API off (`PMD_API_ENABLED=0` and a redeploy), if a full test of the switch is wanted | Every procedure answers 503 `unavailable` to `TOKEN_MAIN`; a bad token still gets A1's body. Switched back on, S1 passes. |
 
 ### 11.11 Privacy checks
 
@@ -706,8 +842,16 @@ For each test: its id, pass or fail, and for a failure the request
 
 ## 12. For the owner
 
-- **Make a token**: `/admin/service-tokens`. For a full test, one with
-  all three scopes and one with curated only.
+- **Make a token**: `/admin/service-tokens`. For a test of the API, two:
+  one with Curated and Test runs ticked (`TOKEN_MAIN`), and one with
+  Curated alone (`TOKEN_CURATED`). Tick Usable on the first only if the
+  holder should read real responses before you have judged them.
+- **Prepare the fixture** (section 11.2): on `/admin/pm-workflow`, open
+  the Test runs lane and the four test runs the tester named. On each
+  one's page: for `fixture accept`, Curate, Accepted, Save judgement;
+  for `fixture hold`, Hold; for `fixture exclude`, Excluded with any
+  reason; for `fixture withdraw`, tick the confirm box under Withdraw
+  and delete it. Tell the tester it is done.
 - **See what a token did**: "Show calls" on its row, or `/admin/audit`
   filtered to it.
 - **Cut one token off**: Revoke on its row.
@@ -717,3 +861,32 @@ For each test: its id, pass or fail, and for a failure the request
 - **Change the rates**: `PMD_RATE_PER_MIN` and `PMD_EXPORT_PER_MIN`.
 - **Before a token expires**, the page marks it within 14 days of its
   end. Make its replacement, hand it over, then revoke the old one.
+
+## 13. Where the build differs from the owner's specification
+
+The API was specified by the owner on 2026-12-15, before it was built.
+A tester holding that specification should expect these differences.
+Where the two disagree, this page describes the server.
+
+| The specification | As built | Why |
+|---|---|---|
+| A token scope `pmw.read.synthetic`, and a request scope `synthetic`. | The token scope is `pmw.read.test` and the request scope is `test`. A request may still say `synthetic`, which means `test`. No token scope is named `synthetic`. | The owner named them test runs the same day, and the console says Test runs. |
+| The synthetic scope returns synthetic rows as well as real ones. | `test` returns test runs and nothing else; `curated` and `usable` never return one. | The owner's decision of 2026-12-15: tests never mix with real data. |
+| Five procedures. Removals were left open: a call listing removed ids, or tombstone rows among the changes. | Six. The sixth is `ListPmRemovals` (section 5.6), a call of its own with a `scope`, a `since` and pages. No tombstone appears in `ListPmRespondents`. | The owner's decision of 2026-12-15, so that a copy can be purged. |
+| A removal means a withdrawal. | `ListPmRemovals` also lists a response that is still stored and has left the scope (`reason` `out_of_scope`): excluded, taken off the accepted list, or moved between real and test. | A copy has to drop those too, and it has no other way to learn of them. |
+| Five datasets, and `all`. | Six, and `all`: `answers` is every answer a respondent gave as one table in the form's order. `all` is JSON only. | The console's export gained it; the API serves the same datasets. |
+| The example row has `userId`, `status`, `taskCount`, `formVersion`. | Row keys are the dataset's column names, in `snake_case`: `user_id`, `review_status`, `answered_tasks`, `form_version`. Only the envelope around the rows is `camelCase`. | The specification called its example illustrative; the columns are the views', so a CSV, a JSON row and the manifest agree. |
+| `GetPmRespondent` nests profile, tasks, added tasks, tools, time split and open answers. | The profile's fields are on the respondent object itself. Added tasks are in `tasks` with `is_added` true. The lists are `tasks`, `tools`, `time_split` and `open_answers`. | One shape for a respondent wherever it appears, the `all` export included. |
+| `nextPageToken` is `""` on the last page. | It is absent on the last page, as every zero value is (section 3). | Connect's JSON leaves zero values out. |
+| With the API switched off, the manifest says so. | Every procedure answers `503 unavailable`, the manifest included. | One answer for everything is harder to get wrong than a manifest that half works. |
+| Failed authentication: ten per fifteen minutes per address. | Ten, refilled one every 90 seconds: the same rate, recovered gradually. While an address is locked out, a call with a valid token from it is refused too (`429`). | The refusal comes before any lookup, so it cannot know the token is good. |
+| Every call is recorded, including refusals. | Every call that carried a valid token is. A request refused for its shape before the token is read leaves no row (section 10). | There is no token yet to record it against. |
+| Curated is ticked by default when a token is made. | Every token holds `pmw.read.curated`; it cannot be left off. | Every procedure needs it, so a token without it could call nothing. |
+| Nothing about fields the server does not know. | Refused with `400` (section 3). | A misspelt field that is quietly ignored returns the wrong data with a `200`. |
+
+Not different, and worth saying because a tester will check: the token
+format, the single `invalid service token` answer, `403` for a scope not
+held, `404` for every respondent out of reach, the page sizes (default
+100, most 500), the 1000-id and 8 MB caps, the two per-minute rates,
+the lifetimes of 30, 90 or 365 days, what no scope can read, and that
+no address is allowlisted: any address may call with a valid token.

@@ -299,7 +299,12 @@ func (s *Server) routes() http.Handler {
 	// SERVICE method declares, and an unmounted service is the safe way
 	// to be misconfigured.
 	if s.pmData != nil && s.gateIntc != nil && s.authIntc != nil {
-		pmDataPath, pmDataHandler := careerv1connect.NewPmDataServiceHandler(s.pmData, opts...)
+		// A copy, so the codec lands on this service alone: every other
+		// handler shares opts, and append could write into its array.
+		// strictjson.go says why a program's request is held to the
+		// fields a procedure has.
+		pmDataOpts := append(append([]connect.HandlerOption{}, opts...), strictJSON()...)
+		pmDataPath, pmDataHandler := careerv1connect.NewPmDataServiceHandler(s.pmData, pmDataOpts...)
 		mount(pmDataPath, pmDataHandler)
 	} else if s.pmData != nil {
 		s.log.Error("pm data api not mounted: it needs the auth interceptor and the service gate")

@@ -1352,7 +1352,17 @@ func TestTheKillSwitchRefusesEveryMethod(t *testing.T) {
 			continue
 		}
 		tried++
-		r := w.call(procedure, map[string]any{"respondentId": s.accepted, "dataset": "tasks"}, bearer(token)...)
+		// A body each procedure can take: the shape of a request is
+		// judged before the switch is (strictjson.go), so one body for
+		// all six would be refused as malformed by five of them.
+		body := map[string]any{}
+		switch procedure {
+		case pmdGet:
+			body["respondentId"] = s.accepted
+		case pmdExport:
+			body["dataset"] = "tasks"
+		}
+		r := w.call(procedure, body, bearer(token)...)
 		if r.status != http.StatusServiceUnavailable || r.code != "unavailable" {
 			t.Errorf("%s with the API switched off: %d %s", procedure, r.status, r.body)
 		}
