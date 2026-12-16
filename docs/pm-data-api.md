@@ -9,7 +9,7 @@ below checked.
 The survey itself is at `/pm_workflow`. What it collects, how responses
 are judged and what the scopes mean are specified in
 [`fsd-pm-workflow.md`](fsd-pm-workflow.md); the requirements are
-FR-PMD-01 to 15 in [`FSD.md`](FSD.md) §5.18, and the reasoning for a
+FR-PMD-01 to 16 in [`FSD.md`](FSD.md) §5.18, and the reasoning for a
 token-only auth level is [ADR 0034](adr/0034-a-service-auth-level-for-programs.md).
 The wire contract is [`proto/career/v1/pm_data.proto`](../proto/career/v1/pm_data.proto).
 
@@ -22,6 +22,7 @@ Where to find what a tester asks first:
 | Which scopes exist, and which a token for testing should hold | 4 and 11.1 |
 | Each procedure as built: request fields, response fields, page limits | 5 |
 | Whether removals are served, and how far back they reach | 5.6 |
+| What each column holds and what can be asked of it; following a question across form versions | 5.7 and 6 |
 | Rate and size limits | 9 |
 | Where a token's calls are recorded, and who can read that | 10 |
 | Test rows in each state: accepted, on hold, excluded, withdrawn | 11.2 |
@@ -29,7 +30,7 @@ Where to find what a tester asks first:
 
 ## 1. In one paragraph
 
-Six read-only procedures under
+Seven read-only procedures under
 `https://rogerhenley.dev/api/career.v1.PmDataService/`. Each is an HTTP
 `POST` with a JSON body and a bearer token. A token is made by the site's
 owner, carries one to three scopes, and reads only the survey's datasets:
@@ -175,7 +176,7 @@ reaches them, and section 11 tests that:
 - **Everything else on the site**: members, sessions, the audit log,
   other features' data.
 
-## 5. The six procedures
+## 5. The seven procedures
 
 Every procedure needs a valid token holding `pmw.read.curated`, which
 every token does.
@@ -355,7 +356,9 @@ stored.
 | `firstServedAt` | time | When this version was first stored. |
 
 An instrument is stored with the first response it collects, so a form
-version nobody has answered yet answers `404 not_found`.
+version nobody has answered yet answers `404 not_found`. To follow one
+question across versions, use the codebook (5.7) rather than comparing
+texts.
 
 ### 5.6 `ListPmRemovals`
 
@@ -407,6 +410,112 @@ Nothing is pruned.
   listed, oldest first. A caller starting from nothing does not need
   them; one that has ever held a copy does.
 
+### 5.7 `GetPmCodebook`
+
+What every column holds and what can be asked of it, every form version
+with how many respondents answered it, and every item the survey has
+asked, by an id that keeps one meaning across versions. Call it after
+the manifest, and again when `codebookVersion` or the manifest's
+`currentFormVersion` changes.
+
+| Request field | Type | |
+|---|---|---|
+| `formVersion` | string | The version whose answer lists the columns give (roles, firm sizes, sections, item ids). Empty for the one served now. At most 64 characters; a version neither stored nor served is `404 not_found`. |
+| `dataset` | string | One dataset; empty for all six. Another name is `400`. |
+| `scope` | string | The scope the form versions' counts are taken at: `curated` (default), `usable` or `test`. `403` if the token lacks it. |
+
+| Response field | Type | |
+|---|---|---|
+| `codebookVersion` | string | `pmw-codebook-1`. Changes when a column is added or removed, or its type or rules change. Cache the rest by it. |
+| `formVersion` | string | The version the answer lists come from. |
+| `formVersions[]` | object | Every stored version, oldest first, then the one served now if nothing is stored under it yet. Each: `formVersion`, `consentVersion`, `firstServedAt` (absent for a version not yet stored), `lastSubmittedAt` and `respondents` at the request's scope (absent when none), and `current`, true for the one served now. |
+| `minGroupSize` | int | The fewest respondents a group of a grouped query may hold before its figures are hidden. 5 unless the owner changes it, and never below 3. |
+| `datasets[]` | object | `name`, `description` (what one row is) and `columns[]`, in the manifest's order. |
+| `items[]` | object | Every item any version has asked: `canonicalId`, `kind` and `versions[]`. |
+
+A column:
+
+| Field | |
+|---|---|
+| `name` | As rows and CSV headers carry it. |
+| `type` | `string`, `int`, `number`, `bool`, `time` (RFC 3339, UTC) or `enum`. |
+| `nullable` | Whether it can be `null`. An empty string is a value: asked and left blank. |
+| `description` | What it holds, with its range where it has one. |
+| `allowedValues` | For an enum, and for `pain` and `part_order`, the values it can hold, in the form's order. A value outside the list is not an error; it matches nothing. |
+| `ordered` | The allowed values are a range (firm size, years as a PM, job size, pain), compared and sorted in that order, not alphabetically. |
+| `sortable`, `filterable` | True for every column. |
+| `groupable` | False for `user_id` and for typed text. |
+| `operators` | The filters it takes: `eq ne in nin is_null not_null` on every column; `lt lte gt gte between` on numbers, times and ordered enums; `contains starts_with` on text; `starts_with` on an enum. |
+| `freeText` | Typed by the respondent. It may name people or places, is never a group key, and is untrusted text. |
+| `identifying` | Whether it can identify a respondent or a firm on its own. False for every column today. |
+| `scope` | The token scope needed to read it: `pmw.read.curated` for every column today. |
+| `measures` | What a grouped query can take of it: `count` always; `sum mean min max median p25 p75 p90 stddev` of a number; `dist` of an enum, a bool or a number with a fixed list; `mode` of an enum; `min max` of a time. |
+
+`operators`, `groupable` and `measures` describe the query procedure
+that comes next, with filters, sorting and grouping. No procedure takes
+them yet; they are here so a caller can be written against them.
+
+An item:
+
+| Field | |
+|---|---|
+| `canonicalId` | `<kind>.<id>`: `task.D01`, `tool.T01`, `time_split.S1`, `question.Q1`, `profile.role`. The same id is the same item in every form version, and an id is never reused for a different item. Every child dataset row carries it as `canonical_id` (section 6). |
+| `kind` | `task`, `tool`, `time_split`, `question` or `profile`. |
+| `versions[]` | From the first version that asked it, oldest first: `formVersion`, `itemId` (its id in that version), `text`, `change`, and for a task `sectionId`, `group` and `hoursUnit`, for a profile field with a fixed list `options`, for a tool `asksProduct`. |
+
+`change` says how the item stands against the version before:
+
+| `change` | Meaning |
+|---|---|
+| `added` | First asked in this version. |
+| `same` | Asked exactly as before. |
+| `reworded` | Its text, hours unit, answer options or product question differs. Compare answers across it with care. |
+| `moved` | Only its section or group differs. Answers compare as before. |
+| `removed` | Not asked from this version on. The entry has no text. If a later version asks it again, `added` follows. |
+
+The nine `profile` items are the respondent's profile fields: `role`,
+`firm_size`, `years_pm` and `job_size` (each with its `options`),
+`active_jobs`, `job_types`, `support`, `time_split_other` and `notes`.
+Every version so far asks the same items: only the consent text has
+changed, so every item is `added` in the first version and `same` after.
+
+From a local run with three stored versions, trimmed to one column and
+one item:
+
+```json
+{"codebookVersion": "pmw-codebook-1", "formVersion": "pmw-2026-12-15.3", "minGroupSize": 5,
+ "formVersions": [
+   {"formVersion": "pmw-2026-12-15.1", "consentVersion": "pmw-consent-2026-12-15.1",
+    "firstServedAt": "2026-12-14T19:55:19.185567Z", "lastSubmittedAt": "2026-12-16T19:55:44.455908Z", "respondents": 3},
+   {"formVersion": "pmw-2026-12-15.2", "consentVersion": "pmw-consent-2026-12-15.2",
+    "firstServedAt": "2026-12-15T19:55:19.247524Z"},
+   {"formVersion": "pmw-2026-12-15.3", "consentVersion": "pmw-consent-2026-12-15.3",
+    "firstServedAt": "2026-12-16T19:55:19.047440Z", "lastSubmittedAt": "2026-12-16T19:55:44.458822Z",
+    "respondents": 3, "current": true}],
+ "datasets": [{"name": "tasks", "description": "One row per task a respondent marked up, the ones they added included.",
+   "columns": [
+     {"name": "pain", "type": "int", "nullable": true,
+      "description": "How painful the task is, 1 (easy) to 5 (painful); null when not given.",
+      "allowedValues": [1, 2, 3, 4, 5], "ordered": true, "sortable": true, "filterable": true, "groupable": true,
+      "operators": ["eq", "ne", "in", "nin", "is_null", "not_null", "lt", "lte", "gt", "gte", "between"],
+      "scope": "pmw.read.curated",
+      "measures": ["count", "sum", "mean", "min", "max", "median", "p25", "p75", "p90", "stddev", "dist"]},
+     "..."]}],
+ "items": [
+   {"canonicalId": "task.D01", "kind": "task", "versions": [
+     {"formVersion": "pmw-2026-12-15.1", "itemId": "D01", "change": "added", "sectionId": "daily", "hoursUnit": "hours per week",
+      "text": "Triage inbox, calendar (meetings) and calls: RFIs, submittal returns, sub questions, owner requests."},
+     {"formVersion": "pmw-2026-12-15.2", "itemId": "D01", "change": "same", "sectionId": "daily", "hoursUnit": "hours per week",
+      "text": "Triage inbox, calendar (meetings) and calls: RFIs, submittal returns, sub questions, owner requests."},
+     "..."]},
+   "..."]}
+```
+
+Zero values are left out, as everywhere (section 3): a version with no
+respondents at the scope has no `respondents` and no `lastSubmittedAt`,
+a task with no group has no `group`, and `freeText`, `identifying` and
+`current` appear only when true.
+
 ## 6. The datasets
 
 Every dataset is keyed by `user_id`, the respondent's public id
@@ -414,17 +523,17 @@ Every dataset is keyed by `user_id`, the respondent's public id
 the only identifier of a respondent anywhere in the API.
 
 Every dataset but `respondents` begins with the same nine columns, so a
-file stands on its own:
+file stands on its own, and ends with `canonical_id`:
 `user_id, submitted_at, form_version, is_synthetic, review_status, usable, curated, role, firm_size`.
 
 | Dataset | One row per | Columns after the shared nine |
 |---|---|---|
 | `respondents` | respondent | See below. |
-| `tasks` | task a respondent marked or added | `section_id, task_group, task_id, task_text, is_added, position, kcr, frequency, hours, hours_unit, tools, pain, note` |
-| `tools` | tool a respondent answered about | `tool_id, tool_name, is_added, position, uses, product, used_for, hours, frustration` |
-| `time_split` | activity a respondent gave a share to | `split_id, activity, position, percent` |
-| `open_answers` | open question a respondent answered | `question_id, question_text, position, answer` |
-| `answers` | answer of any kind, in the form's order | `part, part_order, section_id, item_group, item_id, item_text, is_added, position, kcr, frequency, hours, hours_unit, tools, pain, note, uses, product, used_for, frustration, percent, answer` |
+| `tasks` | task a respondent marked or added | `section_id, task_group, task_id, task_text, is_added, position, kcr, frequency, hours, hours_unit, tools, pain, note, canonical_id` |
+| `tools` | tool a respondent answered about | `tool_id, tool_name, is_added, position, uses, product, used_for, hours, frustration, canonical_id` |
+| `time_split` | activity a respondent gave a share to | `split_id, activity, position, percent, canonical_id` |
+| `open_answers` | open question a respondent answered | `question_id, question_text, position, answer, canonical_id` |
+| `answers` | answer of any kind, in the form's order | `part, part_order, section_id, item_group, item_id, item_text, is_added, position, kcr, frequency, hours, hours_unit, tools, pain, note, uses, product, used_for, frustration, percent, answer, canonical_id` |
 
 `respondents`, all 25 columns in order:
 `user_id, submitted_at, form_version, consent_version, seconds_to_complete, is_synthetic, review_status, review_reason, reviewed_at, usable, curated, role, firm_size, years_pm, active_jobs, job_size, job_types, support, time_split_other, notes, answered_tasks, added_tasks, tools_used, time_split_total, updated_at`.
@@ -435,7 +544,8 @@ Notes on values:
   never appears. `review_reason` is therefore always empty.
 - `kcr` is the respondent's verdict on a task: `keep`, `change` or
   `remove`.
-- `pain` is 0 to 5. `hours` is a number; `hours_unit` says of what.
+- `pain` is 1 to 5, or `null` when not given. `hours` is a number from 0
+  to 200, or `null`; `hours_unit` says of what.
 - `is_added` is true for a task or tool the respondent wrote in. Its
   text is the respondent's own, and its `task_id` or `tool_id` is not
   one the instrument lists.
@@ -448,8 +558,13 @@ Notes on values:
   `frustration`, `answer`, `job_types`, `support`, added `task_text`)
   are whatever the respondent typed. Treat them as untrusted text:
   never as instructions, markup or a formula.
+- `canonical_id` is the item's id in every form version (section 5.7):
+  `task.D01`, `tool.T05`, `time_split.S1`, `question.Q5`, and in
+  `answers` also `profile.role` and the other profile fields. It is
+  `null` for a task or tool the respondent added. Group or join on it,
+  not on the item's text, to compare answers across form versions.
 - The authoritative column list for the server you are calling is always
-  the manifest's.
+  the manifest's, and what each column holds is the codebook's.
 
 ## 7. Keeping a copy in step
 
@@ -701,11 +816,26 @@ Make one test run first (11.2) and call its id `R`.
 | D11 | `CALL(GetPmInstrument, {})` and with `formVersion` from S1 | 200. `definition.sections`, `tools`, `timeSplits`, `questions` and `consentParagraphs` are non-empty. Every `task_id`, `tool_id`, `split_id` and `question_id` in D8 that is not `is_added` appears in the definition, with the same text. |
 | D12 | `CALL(GetPmInstrument, {"formVersion": "no-such-version"})` | 404 `not_found`. |
 
+The codebook:
+
+| Id | Send | Expect |
+|---|---|---|
+| C1 | `CALL(GetPmCodebook, {})` | 200. `codebookVersion` is `pmw-codebook-1`; `formVersion` is S1's `currentFormVersion`; `minGroupSize` is at least 3. |
+| C2 | from C1 | `datasets` names the same six as the manifest, and each dataset's column names, in order, are exactly the manifest's `columns` for it. |
+| C3 | from C1 | Every column has a `type` from the six, a `description`, `sortable` and `filterable` true, `scope` `pmw.read.curated`, and at least `eq ne in nin is_null not_null` in `operators`. Every `enum` column has `allowedValues`. `user_id` and every `freeText` column have `groupable` false. Only `string` columns have `contains`. |
+| C4 | from C1 | `formVersions` holds every `formVersion` the manifest lists, oldest first by `firstServedAt`, and exactly one has `current` true: S1's `currentFormVersion`. |
+| C5 | from C1, against D8 | Every row in `R`'s `tasks`, `tools`, `time_split` and `open_answers` that is not `is_added` has a `canonical_id` that is in `items`, of the matching `kind`, and the item's entry for `R`'s form version has `R`'s row's id and text. Every `is_added` row has `canonical_id` `null`. |
+| C6 | from C1 | Every `canonicalId` is `<kind>.<itemId>` and appears once. In each item, `versions` begins with `added`, and no version appears twice. |
+| C7 | from C1 | `respondents.role`'s `allowedValues` equal `GetPmWorkflowForm`'s `profileOptions.roles`, in order, and the same for `firm_size`, `years_pm` and `job_size`, which are `ordered`. |
+| C8 | `CALL(GetPmCodebook, {"scope": "test", "dataset": "tasks"})` | 200, one dataset. The form versions' `respondents` add up to the number of rows D1 found at `test`. |
+| C9 | `CALL(GetPmCodebook, {"formVersion": "no-such-version"})`; `{"dataset": "contacts"}`; `{"scope": "everything"}` | 404 `not_found`; 400; 400. |
+| C10 | export `tasks` and `answers` for `R` (as E5 and E8) | The last column is `canonical_id`, set on every row as in C5; in `answers` a `profile` row's is `profile.<item_id>`. |
+
 ### 11.5 Scopes
 
 | Id | Send | Expect |
 |---|---|---|
-| P1 | with `TOKEN_CURATED`: `ListPmRespondents`, `ExportPmDataset` (`dataset: tasks`) and `ListPmRemovals`, each with `scope` `usable`, then `test` | Six times 403 `permission_denied`, message naming `pmw.read.usable` or `pmw.read.test`. No body carries a `pmw_` id. |
+| P1 | with `TOKEN_CURATED`: `ListPmRespondents`, `ExportPmDataset` (`dataset: tasks`), `ListPmRemovals` and `GetPmCodebook`, each with `scope` `usable`, then `test` | Eight times 403 `permission_denied`, message naming `pmw.read.usable` or `pmw.read.test`. No body carries a `pmw_` id. |
 | P2 | with `TOKEN_CURATED`: `GetPmRespondent` for `R` (a test run) | 404, byte for byte the same body as P4. |
 | P3 | with `TOKEN_CURATED`: `GetPmDataManifest` | `counts` has only the `curated` scope. |
 | P4 | with `TOKEN_MAIN`: `GetPmRespondent` for `pmw_zzzzzzzzzzzz`, for `nope`, for `""`, for `1` | 404 `not_found`, message `no such respondent`, the same body each time. |
@@ -859,6 +989,9 @@ For each test: its id, pass or fail, and for a failure the request
   server's environment and redeploy. Tokens stay as they are and work
   again when it is set back to `1`.
 - **Change the rates**: `PMD_RATE_PER_MIN` and `PMD_EXPORT_PER_MIN`.
+- **Change the smallest group** a grouped query will show:
+  `PMD_MIN_GROUP_SIZE`, 5 unless set, never below 3. Nothing groups
+  yet; the codebook reports it.
 - **Before a token expires**, the page marks it within 14 days of its
   end. Make its replacement, hand it over, then revoke the old one.
 
@@ -890,3 +1023,17 @@ held, `404` for every respondent out of reach, the page sizes (default
 100, most 500), the 1000-id and 8 MB caps, the two per-minute rates,
 the lifetimes of 30, 90 or 365 days, what no scope can read, and that
 no address is allowlisted: any address may call with a valid token.
+
+### The codebook, against the query specification of 2026-12-16
+
+The owner's query specification of 2026-12-16 puts a query procedure on
+this service, built in steps; the codebook is its first. These are the
+differences a tester holding it should expect.
+
+| The specification | As built | Why |
+|---|---|---|
+| Canonical ids are stable slugs, the mapping between versions confirmed by the owner. | `<kind>.<item id>`: `task.D01`, `profile.role`. | An item id is already never reused for a different item. A ledger of every id the form has served (`internal/pmworkflow/testdata/instrument_ids.json`) is checked by a test that refuses a reused or changed id, so the mapping is reviewed in the change that makes it. |
+| The request takes `formVersion` and `dataset`. | It also takes `scope`, the scope the form versions' counts are taken at. | Without it the counts would be at `curated` only, and a token holding `test` could not see its own test runs counted. |
+| A form version has `formVersion`, `firstServedAt`, `lastSubmittedAt` and `respondents`. | It also has `consentVersion` and `current`, and the version served now is listed before anyone has answered it, with no `firstServedAt`. | So a caller can tell a new version from an unanswered one. |
+| Column types include `object`. | No column is an `object`: none of the six datasets has one. | |
+| `identifying` and the scope `pmw.read.company`. | Every column has `identifying` false and the scope `pmw.read.curated`. | Nothing served today can identify a respondent or a firm on its own; the company columns, when they come, will be the first. |
