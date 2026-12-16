@@ -71,6 +71,14 @@ check "/v2c/ carries the translator's own CSP, not the site's -> $v2c_own" "[ '$
 # address is allowed ten of those in fifteen minutes before the api
 # turns it away, valid token or not: probing all six methods on two
 # deploys in a row would lock the owner's own address out.
+#
+# Two answers pass. The usual one is 401, the refusal every unusable
+# token gets. The other is 429 from that same limit, which an address
+# gets when it has already failed too often, for instance when this
+# check is run several times in a row or after a test of bad tokens. It
+# is the service-token check refusing one step earlier, so it proves the
+# same thing, and failing a deploy on it would be failing it for having
+# been checked twice.
 echo "-- PM workflow review and its data API"
 code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$BASE/pm_workflow")
 check "GET /pm_workflow (anonymous) -> $code" "[ '$code' = '200' ]"
@@ -81,8 +89,13 @@ for method in GetPmDataManifest ExportPmDataset; do
     -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' -d '{}' \
     "$BASE/api/career.v1.PmDataService/$method")
   code=$(printf '%s' "$out" | tail -n1)
-  refused=no; printf '%s' "$out" | grep -q '"invalid service token"' && refused=yes
-  check "PmDataService/$method with no token -> $code, refused as an invalid token" "[ '$code' = '401' ] && [ '$refused' = yes ]"
+  refused=no; how="not refused"
+  if [ "$code" = 401 ] && printf '%s' "$out" | grep -q '"invalid service token"'; then
+    refused=yes; how="refused as an invalid token"
+  elif [ "$code" = 429 ] && printf '%s' "$out" | grep -q 'too many failed attempts from this address'; then
+    refused=yes; how="refused, this address has failed too often"
+  fi
+  check "PmDataService/$method with no token -> $code, $how" "[ '$refused' = yes ]"
 done
 
 # The gallery serves a subset anonymously; if the filter broke, every
