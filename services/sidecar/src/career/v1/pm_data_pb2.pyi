@@ -183,3 +183,119 @@ class ListPmRemovalsResponse(_message.Message):
     next_page_token: str
     row_count: int
     def __init__(self, rows: _Optional[_Iterable[_Union[_struct_pb2.Struct, _Mapping]]] = ..., next_page_token: _Optional[str] = ..., row_count: _Optional[int] = ...) -> None: ...
+
+class GetPmCodebookRequest(_message.Message):
+    __slots__ = ("form_version", "dataset", "scope")
+    FORM_VERSION_FIELD_NUMBER: _ClassVar[int]
+    DATASET_FIELD_NUMBER: _ClassVar[int]
+    SCOPE_FIELD_NUMBER: _ClassVar[int]
+    form_version: str
+    dataset: str
+    scope: str
+    def __init__(self, form_version: _Optional[str] = ..., dataset: _Optional[str] = ..., scope: _Optional[str] = ...) -> None: ...
+
+class GetPmCodebookResponse(_message.Message):
+    __slots__ = ("codebook_version", "form_version", "form_versions", "min_group_size", "datasets", "items")
+    CODEBOOK_VERSION_FIELD_NUMBER: _ClassVar[int]
+    FORM_VERSION_FIELD_NUMBER: _ClassVar[int]
+    FORM_VERSIONS_FIELD_NUMBER: _ClassVar[int]
+    MIN_GROUP_SIZE_FIELD_NUMBER: _ClassVar[int]
+    DATASETS_FIELD_NUMBER: _ClassVar[int]
+    ITEMS_FIELD_NUMBER: _ClassVar[int]
+    codebook_version: str
+    form_version: str
+    form_versions: _containers.RepeatedCompositeFieldContainer[PmCodebookFormVersion]
+    min_group_size: int
+    datasets: _containers.RepeatedCompositeFieldContainer[PmCodebookDataset]
+    items: _containers.RepeatedCompositeFieldContainer[PmCodebookItem]
+    def __init__(self, codebook_version: _Optional[str] = ..., form_version: _Optional[str] = ..., form_versions: _Optional[_Iterable[_Union[PmCodebookFormVersion, _Mapping]]] = ..., min_group_size: _Optional[int] = ..., datasets: _Optional[_Iterable[_Union[PmCodebookDataset, _Mapping]]] = ..., items: _Optional[_Iterable[_Union[PmCodebookItem, _Mapping]]] = ...) -> None: ...
+
+class PmCodebookFormVersion(_message.Message):
+    __slots__ = ("form_version", "consent_version", "first_served_at", "last_submitted_at", "respondents", "current")
+    FORM_VERSION_FIELD_NUMBER: _ClassVar[int]
+    CONSENT_VERSION_FIELD_NUMBER: _ClassVar[int]
+    FIRST_SERVED_AT_FIELD_NUMBER: _ClassVar[int]
+    LAST_SUBMITTED_AT_FIELD_NUMBER: _ClassVar[int]
+    RESPONDENTS_FIELD_NUMBER: _ClassVar[int]
+    CURRENT_FIELD_NUMBER: _ClassVar[int]
+    form_version: str
+    consent_version: str
+    first_served_at: _timestamp_pb2.Timestamp
+    last_submitted_at: _timestamp_pb2.Timestamp
+    respondents: int
+    current: bool
+    def __init__(self, form_version: _Optional[str] = ..., consent_version: _Optional[str] = ..., first_served_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., last_submitted_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., respondents: _Optional[int] = ..., current: _Optional[bool] = ...) -> None: ...
+
+class PmCodebookDataset(_message.Message):
+    __slots__ = ("name", "description", "columns")
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
+    COLUMNS_FIELD_NUMBER: _ClassVar[int]
+    name: str
+    description: str
+    columns: _containers.RepeatedCompositeFieldContainer[PmCodebookColumn]
+    def __init__(self, name: _Optional[str] = ..., description: _Optional[str] = ..., columns: _Optional[_Iterable[_Union[PmCodebookColumn, _Mapping]]] = ...) -> None: ...
+
+class PmCodebookColumn(_message.Message):
+    __slots__ = ("name", "type", "nullable", "description", "allowed_values", "ordered", "sortable", "filterable", "groupable", "operators", "free_text", "identifying", "scope", "measures")
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    TYPE_FIELD_NUMBER: _ClassVar[int]
+    NULLABLE_FIELD_NUMBER: _ClassVar[int]
+    DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
+    ALLOWED_VALUES_FIELD_NUMBER: _ClassVar[int]
+    ORDERED_FIELD_NUMBER: _ClassVar[int]
+    SORTABLE_FIELD_NUMBER: _ClassVar[int]
+    FILTERABLE_FIELD_NUMBER: _ClassVar[int]
+    GROUPABLE_FIELD_NUMBER: _ClassVar[int]
+    OPERATORS_FIELD_NUMBER: _ClassVar[int]
+    FREE_TEXT_FIELD_NUMBER: _ClassVar[int]
+    IDENTIFYING_FIELD_NUMBER: _ClassVar[int]
+    SCOPE_FIELD_NUMBER: _ClassVar[int]
+    MEASURES_FIELD_NUMBER: _ClassVar[int]
+    name: str
+    type: str
+    nullable: bool
+    description: str
+    allowed_values: _containers.RepeatedCompositeFieldContainer[_struct_pb2.Value]
+    ordered: bool
+    sortable: bool
+    filterable: bool
+    groupable: bool
+    operators: _containers.RepeatedScalarFieldContainer[str]
+    free_text: bool
+    identifying: bool
+    scope: str
+    measures: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, name: _Optional[str] = ..., type: _Optional[str] = ..., nullable: _Optional[bool] = ..., description: _Optional[str] = ..., allowed_values: _Optional[_Iterable[_Union[_struct_pb2.Value, _Mapping]]] = ..., ordered: _Optional[bool] = ..., sortable: _Optional[bool] = ..., filterable: _Optional[bool] = ..., groupable: _Optional[bool] = ..., operators: _Optional[_Iterable[str]] = ..., free_text: _Optional[bool] = ..., identifying: _Optional[bool] = ..., scope: _Optional[str] = ..., measures: _Optional[_Iterable[str]] = ...) -> None: ...
+
+class PmCodebookItem(_message.Message):
+    __slots__ = ("canonical_id", "kind", "versions")
+    CANONICAL_ID_FIELD_NUMBER: _ClassVar[int]
+    KIND_FIELD_NUMBER: _ClassVar[int]
+    VERSIONS_FIELD_NUMBER: _ClassVar[int]
+    canonical_id: str
+    kind: str
+    versions: _containers.RepeatedCompositeFieldContainer[PmCodebookItemVersion]
+    def __init__(self, canonical_id: _Optional[str] = ..., kind: _Optional[str] = ..., versions: _Optional[_Iterable[_Union[PmCodebookItemVersion, _Mapping]]] = ...) -> None: ...
+
+class PmCodebookItemVersion(_message.Message):
+    __slots__ = ("form_version", "item_id", "text", "change", "section_id", "group", "hours_unit", "options", "asks_product")
+    FORM_VERSION_FIELD_NUMBER: _ClassVar[int]
+    ITEM_ID_FIELD_NUMBER: _ClassVar[int]
+    TEXT_FIELD_NUMBER: _ClassVar[int]
+    CHANGE_FIELD_NUMBER: _ClassVar[int]
+    SECTION_ID_FIELD_NUMBER: _ClassVar[int]
+    GROUP_FIELD_NUMBER: _ClassVar[int]
+    HOURS_UNIT_FIELD_NUMBER: _ClassVar[int]
+    OPTIONS_FIELD_NUMBER: _ClassVar[int]
+    ASKS_PRODUCT_FIELD_NUMBER: _ClassVar[int]
+    form_version: str
+    item_id: str
+    text: str
+    change: str
+    section_id: str
+    group: str
+    hours_unit: str
+    options: _containers.RepeatedScalarFieldContainer[str]
+    asks_product: bool
+    def __init__(self, form_version: _Optional[str] = ..., item_id: _Optional[str] = ..., text: _Optional[str] = ..., change: _Optional[str] = ..., section_id: _Optional[str] = ..., group: _Optional[str] = ..., hours_unit: _Optional[str] = ..., options: _Optional[_Iterable[str]] = ..., asks_product: _Optional[bool] = ...) -> None: ...

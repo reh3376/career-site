@@ -37,6 +37,7 @@ func TestTheDataAPIRefusesARequestFieldItDoesNotKnow(t *testing.T) {
 		"on one respondent":              {pmdGet, map[string]any{"respondentId": s.accepted, "include": "contact"}, "include"},
 		"on the instrument":              {pmdInstrument, map[string]any{"formVersion": w.form, "raw": true}, "raw"},
 		"on removals":                    {pmdRemovals, map[string]any{"scope": "curated", "all": true}, "all"},
+		"on the codebook":                {pmdCodebook, map[string]any{"dataset": "tasks", "columns": []string{"task_id"}}, "columns"},
 		"a field that names a held-back": {pmdExport, map[string]any{"dataset": "respondents", "includeExcluded": true}, "includeExcluded"},
 	} {
 		r := w.call(c.procedure, c.msg, bearer(token)...)

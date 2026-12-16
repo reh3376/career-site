@@ -236,6 +236,7 @@ func main() {
 		Enabled:          cfg.PMDAPIEnabled,
 		PerMinute:        cfg.PMDRatePerMin,
 		ExportsPerMinute: cfg.PMDExportPerMin,
+		MinGroupSize:     cfg.PMDMinGroupSize,
 	})
 	serviceAuth.Run(ctx)
 	guards, err := server.NewGuards(log, authPolicy, auditPolicy, authHandler, userRepo, serviceAuth)

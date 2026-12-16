@@ -151,7 +151,7 @@ var noTarget = map[string]bool{
 	// only in the response; its name and scopes are in the payload.
 	"/career.v1.AdminService/CreateServiceToken": true,
 	// The PM data API's reads of more than one respondent, or of none:
-	// the manifest and the instrument name no respondent, and a list,
+	// the manifest, the instrument and the codebook name no respondent, and a list,
 	// an export or the removals are of many. What was asked for (scope,
 	// dataset, format, how many ids) is in the payload, and the actor
 	// is the token. GetPmRespondent names its respondent and is not
@@ -161,6 +161,7 @@ var noTarget = map[string]bool{
 	"/career.v1.PmDataService/ExportPmDataset":    true,
 	"/career.v1.PmDataService/GetPmInstrument":    true,
 	"/career.v1.PmDataService/ListPmRemovals":     true,
+	"/career.v1.PmDataService/GetPmCodebook":      true,
 	"/career.v1.AdminService/RevokeAgentSessions": true,
 	// Exports the whole pilot dataset; the table name is in the payload.
 	"/career.v1.PilotService/ExportPilot": true,

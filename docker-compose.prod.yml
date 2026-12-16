@@ -121,6 +121,7 @@ services:
       PMD_API_ENABLED: ${PMD_API_ENABLED:-1}
       PMD_RATE_PER_MIN: ${PMD_RATE_PER_MIN:-60}
       PMD_EXPORT_PER_MIN: ${PMD_EXPORT_PER_MIN:-10}
+      PMD_MIN_GROUP_SIZE: ${PMD_MIN_GROUP_SIZE:-5}
       ADMIN_USERNAME: ${ADMIN_USERNAME}
       CAREER_SITE_ADMIN_PW: ${CAREER_SITE_ADMIN_PW}
       # Corpus reindex reads markdown from here. The bind-mount below

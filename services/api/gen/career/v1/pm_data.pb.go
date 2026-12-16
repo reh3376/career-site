@@ -1146,6 +1146,683 @@ func (x *ListPmRemovalsResponse) GetRowCount() int32 {
 	return 0
 }
 
+// Asks for the codebook.
+type GetPmCodebookRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The form version whose answer lists (roles, firm sizes, task ids
+	// and the rest) the columns give; empty for the one the survey
+	// serves now. Not found when no such version is stored or served.
+	FormVersion string `protobuf:"bytes,1,opt,name=form_version,json=formVersion,proto3" json:"form_version,omitempty"`
+	// One dataset to describe; empty for all six.
+	Dataset string `protobuf:"bytes,2,opt,name=dataset,proto3" json:"dataset,omitempty"`
+	// The scope the form versions' respondent counts are taken at:
+	// curated (the default), usable or test (`synthetic` is accepted as
+	// its old name). Refused with permission_denied when the token lacks
+	// the scope.
+	Scope         string `protobuf:"bytes,3,opt,name=scope,proto3" json:"scope,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPmCodebookRequest) Reset() {
+	*x = GetPmCodebookRequest{}
+	mi := &file_career_v1_pm_data_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPmCodebookRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPmCodebookRequest) ProtoMessage() {}
+
+func (x *GetPmCodebookRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_career_v1_pm_data_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPmCodebookRequest.ProtoReflect.Descriptor instead.
+func (*GetPmCodebookRequest) Descriptor() ([]byte, []int) {
+	return file_career_v1_pm_data_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *GetPmCodebookRequest) GetFormVersion() string {
+	if x != nil {
+		return x.FormVersion
+	}
+	return ""
+}
+
+func (x *GetPmCodebookRequest) GetDataset() string {
+	if x != nil {
+		return x.Dataset
+	}
+	return ""
+}
+
+func (x *GetPmCodebookRequest) GetScope() string {
+	if x != nil {
+		return x.Scope
+	}
+	return ""
+}
+
+// The codebook.
+type GetPmCodebookResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Which codebook this is. It changes whenever a dataset gains or
+	// loses a column, or a column's type or rules change, so a cached
+	// copy can be checked.
+	CodebookVersion string `protobuf:"bytes,1,opt,name=codebook_version,json=codebookVersion,proto3" json:"codebook_version,omitempty"`
+	// The form version the columns' answer lists come from.
+	FormVersion string `protobuf:"bytes,2,opt,name=form_version,json=formVersion,proto3" json:"form_version,omitempty"`
+	// Every form version stored, oldest first, then the one served now if
+	// no response has been stored under it yet.
+	FormVersions []*PmCodebookFormVersion `protobuf:"bytes,3,rep,name=form_versions,json=formVersions,proto3" json:"form_versions,omitempty"`
+	// The fewest respondents a group may hold before a grouped query
+	// hides its figures (PMD_MIN_GROUP_SIZE).
+	MinGroupSize int32 `protobuf:"varint,4,opt,name=min_group_size,json=minGroupSize,proto3" json:"min_group_size,omitempty"`
+	// The datasets asked for, in the manifest's order.
+	Datasets []*PmCodebookDataset `protobuf:"bytes,5,rep,name=datasets,proto3" json:"datasets,omitempty"`
+	// Every item any form version has asked, by canonical id, in the
+	// order of the newest version that asks it.
+	Items         []*PmCodebookItem `protobuf:"bytes,6,rep,name=items,proto3" json:"items,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPmCodebookResponse) Reset() {
+	*x = GetPmCodebookResponse{}
+	mi := &file_career_v1_pm_data_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPmCodebookResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPmCodebookResponse) ProtoMessage() {}
+
+func (x *GetPmCodebookResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_career_v1_pm_data_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPmCodebookResponse.ProtoReflect.Descriptor instead.
+func (*GetPmCodebookResponse) Descriptor() ([]byte, []int) {
+	return file_career_v1_pm_data_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *GetPmCodebookResponse) GetCodebookVersion() string {
+	if x != nil {
+		return x.CodebookVersion
+	}
+	return ""
+}
+
+func (x *GetPmCodebookResponse) GetFormVersion() string {
+	if x != nil {
+		return x.FormVersion
+	}
+	return ""
+}
+
+func (x *GetPmCodebookResponse) GetFormVersions() []*PmCodebookFormVersion {
+	if x != nil {
+		return x.FormVersions
+	}
+	return nil
+}
+
+func (x *GetPmCodebookResponse) GetMinGroupSize() int32 {
+	if x != nil {
+		return x.MinGroupSize
+	}
+	return 0
+}
+
+func (x *GetPmCodebookResponse) GetDatasets() []*PmCodebookDataset {
+	if x != nil {
+		return x.Datasets
+	}
+	return nil
+}
+
+func (x *GetPmCodebookResponse) GetItems() []*PmCodebookItem {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+// One form version.
+type PmCodebookFormVersion struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The form version.
+	FormVersion string `protobuf:"bytes,1,opt,name=form_version,json=formVersion,proto3" json:"form_version,omitempty"`
+	// The consent version served with it.
+	ConsentVersion string `protobuf:"bytes,2,opt,name=consent_version,json=consentVersion,proto3" json:"consent_version,omitempty"`
+	// When a response was first stored under it; unset for the version
+	// served now before any response is stored under it.
+	FirstServedAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=first_served_at,json=firstServedAt,proto3" json:"first_served_at,omitempty"`
+	// When the last respondent at the request's scope submitted under it;
+	// unset when there are none.
+	LastSubmittedAt *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=last_submitted_at,json=lastSubmittedAt,proto3" json:"last_submitted_at,omitempty"`
+	// Respondents at the request's scope who answered it.
+	Respondents int32 `protobuf:"varint,5,opt,name=respondents,proto3" json:"respondents,omitempty"`
+	// Whether it is the version the survey serves now.
+	Current       bool `protobuf:"varint,6,opt,name=current,proto3" json:"current,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PmCodebookFormVersion) Reset() {
+	*x = PmCodebookFormVersion{}
+	mi := &file_career_v1_pm_data_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PmCodebookFormVersion) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PmCodebookFormVersion) ProtoMessage() {}
+
+func (x *PmCodebookFormVersion) ProtoReflect() protoreflect.Message {
+	mi := &file_career_v1_pm_data_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PmCodebookFormVersion.ProtoReflect.Descriptor instead.
+func (*PmCodebookFormVersion) Descriptor() ([]byte, []int) {
+	return file_career_v1_pm_data_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *PmCodebookFormVersion) GetFormVersion() string {
+	if x != nil {
+		return x.FormVersion
+	}
+	return ""
+}
+
+func (x *PmCodebookFormVersion) GetConsentVersion() string {
+	if x != nil {
+		return x.ConsentVersion
+	}
+	return ""
+}
+
+func (x *PmCodebookFormVersion) GetFirstServedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.FirstServedAt
+	}
+	return nil
+}
+
+func (x *PmCodebookFormVersion) GetLastSubmittedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastSubmittedAt
+	}
+	return nil
+}
+
+func (x *PmCodebookFormVersion) GetRespondents() int32 {
+	if x != nil {
+		return x.Respondents
+	}
+	return 0
+}
+
+func (x *PmCodebookFormVersion) GetCurrent() bool {
+	if x != nil {
+		return x.Current
+	}
+	return false
+}
+
+// One dataset's columns.
+type PmCodebookDataset struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The dataset's name, as ExportPmDataset takes it.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// What one row is.
+	Description string `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
+	// Its columns, in the order a row carries them.
+	Columns       []*PmCodebookColumn `protobuf:"bytes,3,rep,name=columns,proto3" json:"columns,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PmCodebookDataset) Reset() {
+	*x = PmCodebookDataset{}
+	mi := &file_career_v1_pm_data_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PmCodebookDataset) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PmCodebookDataset) ProtoMessage() {}
+
+func (x *PmCodebookDataset) ProtoReflect() protoreflect.Message {
+	mi := &file_career_v1_pm_data_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PmCodebookDataset.ProtoReflect.Descriptor instead.
+func (*PmCodebookDataset) Descriptor() ([]byte, []int) {
+	return file_career_v1_pm_data_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *PmCodebookDataset) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *PmCodebookDataset) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *PmCodebookDataset) GetColumns() []*PmCodebookColumn {
+	if x != nil {
+		return x.Columns
+	}
+	return nil
+}
+
+// One column of a dataset.
+type PmCodebookColumn struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The column's name, as rows and CSV headers carry it.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// string, int, number, bool, time (RFC 3339, UTC) or enum.
+	Type string `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"`
+	// Whether a value can be null. An empty string is a value: a
+	// question asked and left blank.
+	Nullable bool `protobuf:"varint,3,opt,name=nullable,proto3" json:"nullable,omitempty"`
+	// What it holds.
+	Description string `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
+	// The values it can hold, when there is a fixed list, in the form's
+	// order. A value outside it is not an error, only nothing matches.
+	AllowedValues []*structpb.Value `protobuf:"bytes,5,rep,name=allowed_values,json=allowedValues,proto3" json:"allowed_values,omitempty"`
+	// Whether allowed_values has an order (a range, such as firm size)
+	// that comparisons and sorts follow rather than the alphabet.
+	Ordered bool `protobuf:"varint,6,opt,name=ordered,proto3" json:"ordered,omitempty"`
+	// Whether rows can be sorted on it.
+	Sortable bool `protobuf:"varint,7,opt,name=sortable,proto3" json:"sortable,omitempty"`
+	// Whether rows can be filtered on it.
+	Filterable bool `protobuf:"varint,8,opt,name=filterable,proto3" json:"filterable,omitempty"`
+	// Whether rows can be grouped on it. Never for user_id or free text.
+	Groupable bool `protobuf:"varint,9,opt,name=groupable,proto3" json:"groupable,omitempty"`
+	// The filter operators it takes.
+	Operators []string `protobuf:"bytes,10,rep,name=operators,proto3" json:"operators,omitempty"`
+	// Whether it is text the respondent typed, which may name people or
+	// places and is never a group key.
+	FreeText bool `protobuf:"varint,11,opt,name=free_text,json=freeText,proto3" json:"free_text,omitempty"`
+	// Whether it can identify a respondent or their firm on its own.
+	Identifying bool `protobuf:"varint,12,opt,name=identifying,proto3" json:"identifying,omitempty"`
+	// The token scope needed to read it.
+	Scope string `protobuf:"bytes,13,opt,name=scope,proto3" json:"scope,omitempty"`
+	// The measures a grouped query can take of it.
+	Measures      []string `protobuf:"bytes,14,rep,name=measures,proto3" json:"measures,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PmCodebookColumn) Reset() {
+	*x = PmCodebookColumn{}
+	mi := &file_career_v1_pm_data_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PmCodebookColumn) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PmCodebookColumn) ProtoMessage() {}
+
+func (x *PmCodebookColumn) ProtoReflect() protoreflect.Message {
+	mi := &file_career_v1_pm_data_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PmCodebookColumn.ProtoReflect.Descriptor instead.
+func (*PmCodebookColumn) Descriptor() ([]byte, []int) {
+	return file_career_v1_pm_data_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *PmCodebookColumn) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *PmCodebookColumn) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *PmCodebookColumn) GetNullable() bool {
+	if x != nil {
+		return x.Nullable
+	}
+	return false
+}
+
+func (x *PmCodebookColumn) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *PmCodebookColumn) GetAllowedValues() []*structpb.Value {
+	if x != nil {
+		return x.AllowedValues
+	}
+	return nil
+}
+
+func (x *PmCodebookColumn) GetOrdered() bool {
+	if x != nil {
+		return x.Ordered
+	}
+	return false
+}
+
+func (x *PmCodebookColumn) GetSortable() bool {
+	if x != nil {
+		return x.Sortable
+	}
+	return false
+}
+
+func (x *PmCodebookColumn) GetFilterable() bool {
+	if x != nil {
+		return x.Filterable
+	}
+	return false
+}
+
+func (x *PmCodebookColumn) GetGroupable() bool {
+	if x != nil {
+		return x.Groupable
+	}
+	return false
+}
+
+func (x *PmCodebookColumn) GetOperators() []string {
+	if x != nil {
+		return x.Operators
+	}
+	return nil
+}
+
+func (x *PmCodebookColumn) GetFreeText() bool {
+	if x != nil {
+		return x.FreeText
+	}
+	return false
+}
+
+func (x *PmCodebookColumn) GetIdentifying() bool {
+	if x != nil {
+		return x.Identifying
+	}
+	return false
+}
+
+func (x *PmCodebookColumn) GetScope() string {
+	if x != nil {
+		return x.Scope
+	}
+	return ""
+}
+
+func (x *PmCodebookColumn) GetMeasures() []string {
+	if x != nil {
+		return x.Measures
+	}
+	return nil
+}
+
+// One item the survey has asked, across every form version.
+type PmCodebookItem struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The id it keeps in every version and carries in every child
+	// dataset's canonical_id column: its kind and its id, as task.D01,
+	// tool.T01, time_split.S1, question.Q1 or profile.role. Never reused.
+	CanonicalId string `protobuf:"bytes,1,opt,name=canonical_id,json=canonicalId,proto3" json:"canonical_id,omitempty"`
+	// task, tool, time_split, question or profile.
+	Kind string `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
+	// The item in each form version from the first that asked it, oldest
+	// first, ending with a removed entry if a version dropped it.
+	Versions      []*PmCodebookItemVersion `protobuf:"bytes,3,rep,name=versions,proto3" json:"versions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PmCodebookItem) Reset() {
+	*x = PmCodebookItem{}
+	mi := &file_career_v1_pm_data_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PmCodebookItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PmCodebookItem) ProtoMessage() {}
+
+func (x *PmCodebookItem) ProtoReflect() protoreflect.Message {
+	mi := &file_career_v1_pm_data_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PmCodebookItem.ProtoReflect.Descriptor instead.
+func (*PmCodebookItem) Descriptor() ([]byte, []int) {
+	return file_career_v1_pm_data_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *PmCodebookItem) GetCanonicalId() string {
+	if x != nil {
+		return x.CanonicalId
+	}
+	return ""
+}
+
+func (x *PmCodebookItem) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *PmCodebookItem) GetVersions() []*PmCodebookItemVersion {
+	if x != nil {
+		return x.Versions
+	}
+	return nil
+}
+
+// One item as one form version asked it.
+type PmCodebookItemVersion struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The form version.
+	FormVersion string `protobuf:"bytes,1,opt,name=form_version,json=formVersion,proto3" json:"form_version,omitempty"`
+	// Its id in that version: task_id, tool_id, split_id, question_id or,
+	// for a profile field, its column.
+	ItemId string `protobuf:"bytes,2,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	// What the respondent read; empty when removed.
+	Text string `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
+	// Against the version before: added, same, reworded (its text, hours
+	// unit, options or product question differ), moved (only its section
+	// or group differs) or removed.
+	Change string `protobuf:"bytes,4,opt,name=change,proto3" json:"change,omitempty"`
+	// For a task, its section's id.
+	SectionId string `protobuf:"bytes,5,opt,name=section_id,json=sectionId,proto3" json:"section_id,omitempty"`
+	// For a task, the group it sits in; empty when none.
+	Group string `protobuf:"bytes,6,opt,name=group,proto3" json:"group,omitempty"`
+	// For a task, what its hours are counted in.
+	HoursUnit string `protobuf:"bytes,7,opt,name=hours_unit,json=hoursUnit,proto3" json:"hours_unit,omitempty"`
+	// For a profile field with a fixed list, the answers offered.
+	Options []string `protobuf:"bytes,8,rep,name=options,proto3" json:"options,omitempty"`
+	// For a tool, whether the form asks which product.
+	AsksProduct   bool `protobuf:"varint,9,opt,name=asks_product,json=asksProduct,proto3" json:"asks_product,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PmCodebookItemVersion) Reset() {
+	*x = PmCodebookItemVersion{}
+	mi := &file_career_v1_pm_data_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PmCodebookItemVersion) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PmCodebookItemVersion) ProtoMessage() {}
+
+func (x *PmCodebookItemVersion) ProtoReflect() protoreflect.Message {
+	mi := &file_career_v1_pm_data_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PmCodebookItemVersion.ProtoReflect.Descriptor instead.
+func (*PmCodebookItemVersion) Descriptor() ([]byte, []int) {
+	return file_career_v1_pm_data_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *PmCodebookItemVersion) GetFormVersion() string {
+	if x != nil {
+		return x.FormVersion
+	}
+	return ""
+}
+
+func (x *PmCodebookItemVersion) GetItemId() string {
+	if x != nil {
+		return x.ItemId
+	}
+	return ""
+}
+
+func (x *PmCodebookItemVersion) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *PmCodebookItemVersion) GetChange() string {
+	if x != nil {
+		return x.Change
+	}
+	return ""
+}
+
+func (x *PmCodebookItemVersion) GetSectionId() string {
+	if x != nil {
+		return x.SectionId
+	}
+	return ""
+}
+
+func (x *PmCodebookItemVersion) GetGroup() string {
+	if x != nil {
+		return x.Group
+	}
+	return ""
+}
+
+func (x *PmCodebookItemVersion) GetHoursUnit() string {
+	if x != nil {
+		return x.HoursUnit
+	}
+	return ""
+}
+
+func (x *PmCodebookItemVersion) GetOptions() []string {
+	if x != nil {
+		return x.Options
+	}
+	return nil
+}
+
+func (x *PmCodebookItemVersion) GetAsksProduct() bool {
+	if x != nil {
+		return x.AsksProduct
+	}
+	return false
+}
+
 var File_career_v1_pm_data_proto protoreflect.FileDescriptor
 
 const file_career_v1_pm_data_proto_rawDesc = "" +
@@ -1230,14 +1907,71 @@ const file_career_v1_pm_data_proto_rawDesc = "" +
 	"\x16ListPmRemovalsResponse\x12+\n" +
 	"\x04rows\x18\x01 \x03(\v2\x17.google.protobuf.StructR\x04rows\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x1b\n" +
-	"\trow_count\x18\x03 \x01(\x05R\browCount2\xe8\x05\n" +
+	"\trow_count\x18\x03 \x01(\x05R\browCount\"\xa6\x01\n" +
+	"\x14GetPmCodebookRequest\x12*\n" +
+	"\fform_version\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18@R\vformVersion\x12!\n" +
+	"\adataset\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x18 R\adataset\x12?\n" +
+	"\x05scope\x18\x03 \x01(\tB)\xbaH&r$R\x00R\acuratedR\x06usableR\x04testR\tsyntheticR\x05scope\"\xbd\x02\n" +
+	"\x15GetPmCodebookResponse\x12)\n" +
+	"\x10codebook_version\x18\x01 \x01(\tR\x0fcodebookVersion\x12!\n" +
+	"\fform_version\x18\x02 \x01(\tR\vformVersion\x12E\n" +
+	"\rform_versions\x18\x03 \x03(\v2 .career.v1.PmCodebookFormVersionR\fformVersions\x12$\n" +
+	"\x0emin_group_size\x18\x04 \x01(\x05R\fminGroupSize\x128\n" +
+	"\bdatasets\x18\x05 \x03(\v2\x1c.career.v1.PmCodebookDatasetR\bdatasets\x12/\n" +
+	"\x05items\x18\x06 \x03(\v2\x19.career.v1.PmCodebookItemR\x05items\"\xab\x02\n" +
+	"\x15PmCodebookFormVersion\x12!\n" +
+	"\fform_version\x18\x01 \x01(\tR\vformVersion\x12'\n" +
+	"\x0fconsent_version\x18\x02 \x01(\tR\x0econsentVersion\x12B\n" +
+	"\x0ffirst_served_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\rfirstServedAt\x12F\n" +
+	"\x11last_submitted_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x0flastSubmittedAt\x12 \n" +
+	"\vrespondents\x18\x05 \x01(\x05R\vrespondents\x12\x18\n" +
+	"\acurrent\x18\x06 \x01(\bR\acurrent\"\x80\x01\n" +
+	"\x11PmCodebookDataset\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
+	"\vdescription\x18\x02 \x01(\tR\vdescription\x125\n" +
+	"\acolumns\x18\x03 \x03(\v2\x1b.career.v1.PmCodebookColumnR\acolumns\"\xba\x03\n" +
+	"\x10PmCodebookColumn\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04type\x18\x02 \x01(\tR\x04type\x12\x1a\n" +
+	"\bnullable\x18\x03 \x01(\bR\bnullable\x12 \n" +
+	"\vdescription\x18\x04 \x01(\tR\vdescription\x12=\n" +
+	"\x0eallowed_values\x18\x05 \x03(\v2\x16.google.protobuf.ValueR\rallowedValues\x12\x18\n" +
+	"\aordered\x18\x06 \x01(\bR\aordered\x12\x1a\n" +
+	"\bsortable\x18\a \x01(\bR\bsortable\x12\x1e\n" +
+	"\n" +
+	"filterable\x18\b \x01(\bR\n" +
+	"filterable\x12\x1c\n" +
+	"\tgroupable\x18\t \x01(\bR\tgroupable\x12\x1c\n" +
+	"\toperators\x18\n" +
+	" \x03(\tR\toperators\x12\x1b\n" +
+	"\tfree_text\x18\v \x01(\bR\bfreeText\x12 \n" +
+	"\videntifying\x18\f \x01(\bR\videntifying\x12\x14\n" +
+	"\x05scope\x18\r \x01(\tR\x05scope\x12\x1a\n" +
+	"\bmeasures\x18\x0e \x03(\tR\bmeasures\"\x85\x01\n" +
+	"\x0ePmCodebookItem\x12!\n" +
+	"\fcanonical_id\x18\x01 \x01(\tR\vcanonicalId\x12\x12\n" +
+	"\x04kind\x18\x02 \x01(\tR\x04kind\x12<\n" +
+	"\bversions\x18\x03 \x03(\v2 .career.v1.PmCodebookItemVersionR\bversions\"\x90\x02\n" +
+	"\x15PmCodebookItemVersion\x12!\n" +
+	"\fform_version\x18\x01 \x01(\tR\vformVersion\x12\x17\n" +
+	"\aitem_id\x18\x02 \x01(\tR\x06itemId\x12\x12\n" +
+	"\x04text\x18\x03 \x01(\tR\x04text\x12\x16\n" +
+	"\x06change\x18\x04 \x01(\tR\x06change\x12\x1d\n" +
+	"\n" +
+	"section_id\x18\x05 \x01(\tR\tsectionId\x12\x14\n" +
+	"\x05group\x18\x06 \x01(\tR\x05group\x12\x1d\n" +
+	"\n" +
+	"hours_unit\x18\a \x01(\tR\thoursUnit\x12\x18\n" +
+	"\aoptions\x18\b \x03(\tR\aoptions\x12!\n" +
+	"\fasks_product\x18\t \x01(\bR\vasksProduct2\xda\x06\n" +
 	"\rPmDataService\x12|\n" +
 	"\x11GetPmDataManifest\x12#.career.v1.GetPmDataManifestRequest\x1a$.career.v1.GetPmDataManifestResponse\"\x1c\x80\xb5\x18\x04\xa0\xb5\x18\x02\xaa\xb5\x18\x10pmw.read.curated\x12|\n" +
 	"\x11ListPmRespondents\x12#.career.v1.ListPmRespondentsRequest\x1a$.career.v1.ListPmRespondentsResponse\"\x1c\x80\xb5\x18\x04\xa0\xb5\x18\x02\xaa\xb5\x18\x10pmw.read.curated\x12v\n" +
 	"\x0fGetPmRespondent\x12!.career.v1.GetPmRespondentRequest\x1a\".career.v1.GetPmRespondentResponse\"\x1c\x80\xb5\x18\x04\xa0\xb5\x18\x02\xaa\xb5\x18\x10pmw.read.curated\x12v\n" +
 	"\x0fExportPmDataset\x12!.career.v1.ExportPmDatasetRequest\x1a\".career.v1.ExportPmDatasetResponse\"\x1c\x80\xb5\x18\x04\xa0\xb5\x18\x02\xaa\xb5\x18\x10pmw.read.curated\x12v\n" +
 	"\x0fGetPmInstrument\x12!.career.v1.GetPmInstrumentRequest\x1a\".career.v1.GetPmInstrumentResponse\"\x1c\x80\xb5\x18\x04\xa0\xb5\x18\x02\xaa\xb5\x18\x10pmw.read.curated\x12s\n" +
-	"\x0eListPmRemovals\x12 .career.v1.ListPmRemovalsRequest\x1a!.career.v1.ListPmRemovalsResponse\"\x1c\x80\xb5\x18\x04\xa0\xb5\x18\x02\xaa\xb5\x18\x10pmw.read.curatedB\xa5\x01\n" +
+	"\x0eListPmRemovals\x12 .career.v1.ListPmRemovalsRequest\x1a!.career.v1.ListPmRemovalsResponse\"\x1c\x80\xb5\x18\x04\xa0\xb5\x18\x02\xaa\xb5\x18\x10pmw.read.curated\x12p\n" +
+	"\rGetPmCodebook\x12\x1f.career.v1.GetPmCodebookRequest\x1a .career.v1.GetPmCodebookResponse\"\x1c\x80\xb5\x18\x04\xa0\xb5\x18\x02\xaa\xb5\x18\x10pmw.read.curatedB\xa5\x01\n" +
 	"\rcom.career.v1B\vPmDataProtoP\x01ZBgithub.com/reh3376/career-site/services/api/gen/career/v1;careerv1\xa2\x02\x03CXX\xaa\x02\tCareer.V1\xca\x02\tCareer\\V1\xe2\x02\x15Career\\V1\\GPBMetadata\xea\x02\n" +
 	"Career::V1b\x06proto3"
 
@@ -1253,7 +1987,7 @@ func file_career_v1_pm_data_proto_rawDescGZIP() []byte {
 	return file_career_v1_pm_data_proto_rawDescData
 }
 
-var file_career_v1_pm_data_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_career_v1_pm_data_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_career_v1_pm_data_proto_goTypes = []any{
 	(*GetPmDataManifestRequest)(nil),  // 0: career.v1.GetPmDataManifestRequest
 	(*GetPmDataManifestResponse)(nil), // 1: career.v1.GetPmDataManifestResponse
@@ -1271,40 +2005,58 @@ var file_career_v1_pm_data_proto_goTypes = []any{
 	(*GetPmInstrumentResponse)(nil),   // 13: career.v1.GetPmInstrumentResponse
 	(*ListPmRemovalsRequest)(nil),     // 14: career.v1.ListPmRemovalsRequest
 	(*ListPmRemovalsResponse)(nil),    // 15: career.v1.ListPmRemovalsResponse
-	(*timestamppb.Timestamp)(nil),     // 16: google.protobuf.Timestamp
-	(*structpb.Struct)(nil),           // 17: google.protobuf.Struct
+	(*GetPmCodebookRequest)(nil),      // 16: career.v1.GetPmCodebookRequest
+	(*GetPmCodebookResponse)(nil),     // 17: career.v1.GetPmCodebookResponse
+	(*PmCodebookFormVersion)(nil),     // 18: career.v1.PmCodebookFormVersion
+	(*PmCodebookDataset)(nil),         // 19: career.v1.PmCodebookDataset
+	(*PmCodebookColumn)(nil),          // 20: career.v1.PmCodebookColumn
+	(*PmCodebookItem)(nil),            // 21: career.v1.PmCodebookItem
+	(*PmCodebookItemVersion)(nil),     // 22: career.v1.PmCodebookItemVersion
+	(*timestamppb.Timestamp)(nil),     // 23: google.protobuf.Timestamp
+	(*structpb.Struct)(nil),           // 24: google.protobuf.Struct
+	(*structpb.Value)(nil),            // 25: google.protobuf.Value
 }
 var file_career_v1_pm_data_proto_depIdxs = []int32{
 	2,  // 0: career.v1.GetPmDataManifestResponse.token:type_name -> career.v1.PmDataToken
 	3,  // 1: career.v1.GetPmDataManifestResponse.datasets:type_name -> career.v1.PmDataDataset
 	4,  // 2: career.v1.GetPmDataManifestResponse.counts:type_name -> career.v1.PmDataCount
-	16, // 3: career.v1.GetPmDataManifestResponse.max_updated_at:type_name -> google.protobuf.Timestamp
+	23, // 3: career.v1.GetPmDataManifestResponse.max_updated_at:type_name -> google.protobuf.Timestamp
 	5,  // 4: career.v1.GetPmDataManifestResponse.limits:type_name -> career.v1.PmDataLimits
-	16, // 5: career.v1.PmDataToken.expires_at:type_name -> google.protobuf.Timestamp
-	16, // 6: career.v1.ListPmRespondentsRequest.updated_since:type_name -> google.protobuf.Timestamp
-	17, // 7: career.v1.ListPmRespondentsResponse.rows:type_name -> google.protobuf.Struct
-	17, // 8: career.v1.GetPmRespondentResponse.respondent:type_name -> google.protobuf.Struct
-	17, // 9: career.v1.GetPmInstrumentResponse.definition:type_name -> google.protobuf.Struct
-	16, // 10: career.v1.GetPmInstrumentResponse.first_served_at:type_name -> google.protobuf.Timestamp
-	16, // 11: career.v1.ListPmRemovalsRequest.since:type_name -> google.protobuf.Timestamp
-	17, // 12: career.v1.ListPmRemovalsResponse.rows:type_name -> google.protobuf.Struct
-	0,  // 13: career.v1.PmDataService.GetPmDataManifest:input_type -> career.v1.GetPmDataManifestRequest
-	6,  // 14: career.v1.PmDataService.ListPmRespondents:input_type -> career.v1.ListPmRespondentsRequest
-	8,  // 15: career.v1.PmDataService.GetPmRespondent:input_type -> career.v1.GetPmRespondentRequest
-	10, // 16: career.v1.PmDataService.ExportPmDataset:input_type -> career.v1.ExportPmDatasetRequest
-	12, // 17: career.v1.PmDataService.GetPmInstrument:input_type -> career.v1.GetPmInstrumentRequest
-	14, // 18: career.v1.PmDataService.ListPmRemovals:input_type -> career.v1.ListPmRemovalsRequest
-	1,  // 19: career.v1.PmDataService.GetPmDataManifest:output_type -> career.v1.GetPmDataManifestResponse
-	7,  // 20: career.v1.PmDataService.ListPmRespondents:output_type -> career.v1.ListPmRespondentsResponse
-	9,  // 21: career.v1.PmDataService.GetPmRespondent:output_type -> career.v1.GetPmRespondentResponse
-	11, // 22: career.v1.PmDataService.ExportPmDataset:output_type -> career.v1.ExportPmDatasetResponse
-	13, // 23: career.v1.PmDataService.GetPmInstrument:output_type -> career.v1.GetPmInstrumentResponse
-	15, // 24: career.v1.PmDataService.ListPmRemovals:output_type -> career.v1.ListPmRemovalsResponse
-	19, // [19:25] is the sub-list for method output_type
-	13, // [13:19] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	23, // 5: career.v1.PmDataToken.expires_at:type_name -> google.protobuf.Timestamp
+	23, // 6: career.v1.ListPmRespondentsRequest.updated_since:type_name -> google.protobuf.Timestamp
+	24, // 7: career.v1.ListPmRespondentsResponse.rows:type_name -> google.protobuf.Struct
+	24, // 8: career.v1.GetPmRespondentResponse.respondent:type_name -> google.protobuf.Struct
+	24, // 9: career.v1.GetPmInstrumentResponse.definition:type_name -> google.protobuf.Struct
+	23, // 10: career.v1.GetPmInstrumentResponse.first_served_at:type_name -> google.protobuf.Timestamp
+	23, // 11: career.v1.ListPmRemovalsRequest.since:type_name -> google.protobuf.Timestamp
+	24, // 12: career.v1.ListPmRemovalsResponse.rows:type_name -> google.protobuf.Struct
+	18, // 13: career.v1.GetPmCodebookResponse.form_versions:type_name -> career.v1.PmCodebookFormVersion
+	19, // 14: career.v1.GetPmCodebookResponse.datasets:type_name -> career.v1.PmCodebookDataset
+	21, // 15: career.v1.GetPmCodebookResponse.items:type_name -> career.v1.PmCodebookItem
+	23, // 16: career.v1.PmCodebookFormVersion.first_served_at:type_name -> google.protobuf.Timestamp
+	23, // 17: career.v1.PmCodebookFormVersion.last_submitted_at:type_name -> google.protobuf.Timestamp
+	20, // 18: career.v1.PmCodebookDataset.columns:type_name -> career.v1.PmCodebookColumn
+	25, // 19: career.v1.PmCodebookColumn.allowed_values:type_name -> google.protobuf.Value
+	22, // 20: career.v1.PmCodebookItem.versions:type_name -> career.v1.PmCodebookItemVersion
+	0,  // 21: career.v1.PmDataService.GetPmDataManifest:input_type -> career.v1.GetPmDataManifestRequest
+	6,  // 22: career.v1.PmDataService.ListPmRespondents:input_type -> career.v1.ListPmRespondentsRequest
+	8,  // 23: career.v1.PmDataService.GetPmRespondent:input_type -> career.v1.GetPmRespondentRequest
+	10, // 24: career.v1.PmDataService.ExportPmDataset:input_type -> career.v1.ExportPmDatasetRequest
+	12, // 25: career.v1.PmDataService.GetPmInstrument:input_type -> career.v1.GetPmInstrumentRequest
+	14, // 26: career.v1.PmDataService.ListPmRemovals:input_type -> career.v1.ListPmRemovalsRequest
+	16, // 27: career.v1.PmDataService.GetPmCodebook:input_type -> career.v1.GetPmCodebookRequest
+	1,  // 28: career.v1.PmDataService.GetPmDataManifest:output_type -> career.v1.GetPmDataManifestResponse
+	7,  // 29: career.v1.PmDataService.ListPmRespondents:output_type -> career.v1.ListPmRespondentsResponse
+	9,  // 30: career.v1.PmDataService.GetPmRespondent:output_type -> career.v1.GetPmRespondentResponse
+	11, // 31: career.v1.PmDataService.ExportPmDataset:output_type -> career.v1.ExportPmDatasetResponse
+	13, // 32: career.v1.PmDataService.GetPmInstrument:output_type -> career.v1.GetPmInstrumentResponse
+	15, // 33: career.v1.PmDataService.ListPmRemovals:output_type -> career.v1.ListPmRemovalsResponse
+	17, // 34: career.v1.PmDataService.GetPmCodebook:output_type -> career.v1.GetPmCodebookResponse
+	28, // [28:35] is the sub-list for method output_type
+	21, // [21:28] is the sub-list for method input_type
+	21, // [21:21] is the sub-list for extension type_name
+	21, // [21:21] is the sub-list for extension extendee
+	0,  // [0:21] is the sub-list for field type_name
 }
 
 func init() { file_career_v1_pm_data_proto_init() }
@@ -1319,7 +2071,7 @@ func file_career_v1_pm_data_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_career_v1_pm_data_proto_rawDesc), len(file_career_v1_pm_data_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   16,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

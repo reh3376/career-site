@@ -1,0 +1,381 @@
+{
+  "_rules": [
+    "Every item the PM workflow review has ever asked, by canonical id (kind.id), with what it means. TestEveryIDIsInTheLedger checks the served instrument against it.",
+    "A new task, tool, time split row, question or profile field: add its id here.",
+    "A rewording that keeps the meaning: update its text here. The data API reports it as reworded in the new form version.",
+    "A rewording that changes the meaning: give the item a new id and move the old one to retired. An id is never reused.",
+    "An item dropped from the form: move its id to retired, with the form version that dropped it."
+  ],
+  "ids": {
+    "profile.active_jobs": {
+      "kind": "profile",
+      "text": "Active jobs right now"
+    },
+    "profile.firm_size": {
+      "kind": "profile",
+      "text": "Firm size (people)",
+      "options": [
+        "1-10",
+        "11-50",
+        "51-200",
+        "201-1000",
+        "1000+"
+      ]
+    },
+    "profile.job_size": {
+      "kind": "profile",
+      "text": "Typical job size",
+      "options": [
+        "Under $1M",
+        "$1M-$5M",
+        "$5M-$25M",
+        "$25M-$100M",
+        "$100M+"
+      ]
+    },
+    "profile.job_types": {
+      "kind": "profile",
+      "text": "Typical job types"
+    },
+    "profile.notes": {
+      "kind": "profile",
+      "text": "Anything else?"
+    },
+    "profile.role": {
+      "kind": "profile",
+      "text": "Your role",
+      "options": [
+        "Project manager",
+        "Senior PM / project executive",
+        "Assistant PM / project engineer",
+        "Superintendent",
+        "Owner / principal",
+        "Other"
+      ]
+    },
+    "profile.support": {
+      "kind": "profile",
+      "text": "Who supports you"
+    },
+    "profile.time_split_other": {
+      "kind": "profile",
+      "text": "Other time, described"
+    },
+    "profile.years_pm": {
+      "kind": "profile",
+      "text": "Years as a PM",
+      "options": [
+        "Under 2",
+        "2-5",
+        "6-10",
+        "11-20",
+        "20+"
+      ]
+    },
+    "question.Q1": {
+      "kind": "question",
+      "text": "Which three tasks take the most time for the value they give you?"
+    },
+    "question.Q2": {
+      "kind": "question",
+      "text": "If you could hand off any work tomorrow, what would it be, and to whom (super, project engineer, admin, accounting)?"
+    },
+    "question.Q3": {
+      "kind": "question",
+      "text": "What tends to slip or get done late when you're busy?"
+    },
+    "question.Q4": {
+      "kind": "question",
+      "text": "What information do you re-type or copy from one place to another? Between which tools?"
+    },
+    "question.Q5": {
+      "kind": "question",
+      "text": "What do you wish you could see at a glance first thing each morning?"
+    },
+    "question.Q6": {
+      "kind": "question",
+      "text": "What does leadership or the owner ask for that takes the longest to pull together?"
+    },
+    "question.Q7": {
+      "kind": "question",
+      "text": "Is there anything about how your company runs jobs that this draft misses completely?"
+    },
+    "question.Q8": {
+      "kind": "question",
+      "text": "What would help streamline your workflows? Is there software you'd like to have that you don't, software you use that feels unnecessary, or software you'd recommend?"
+    },
+    "task.A01": {
+      "kind": "task",
+      "text": "Annual budget or forecast input: backlog, revenue and margin for your jobs, staffing needs."
+    },
+    "task.A02": {
+      "kind": "task",
+      "text": "Insurance renewal support: job data, payroll and revenue figures, claims history."
+    },
+    "task.A03": {
+      "kind": "task",
+      "text": "Bonding: job and WIP information for the surety; bond requests for new work."
+    },
+    "task.A04": {
+      "kind": "task",
+      "text": "Safety training and certifications (OSHA 10/30, first aid/CPR, site-specific training)."
+    },
+    "task.A05": {
+      "kind": "task",
+      "text": "Licensing and continuing education (contractor license, PE or other credits)."
+    },
+    "task.A06": {
+      "kind": "task",
+      "text": "Annual performance reviews: your own, and for supers, project engineers or assistants."
+    },
+    "task.A07": {
+      "kind": "task",
+      "text": "Subcontractor and vendor prequalification and performance reviews."
+    },
+    "task.A08": {
+      "kind": "task",
+      "text": "Year-end close: final WIP, cost cleanup, support for the accountant or audit."
+    },
+    "task.A09": {
+      "kind": "task",
+      "text": "Update company templates, standard forms, checklists and lessons learned."
+    },
+    "task.D01": {
+      "kind": "task",
+      "text": "Triage inbox, calendar (meetings) and calls: RFIs, submittal returns, sub questions, owner requests."
+    },
+    "task.D02": {
+      "kind": "task",
+      "text": "Check the team's and managers' daily reports (manpower, weather, work done, delays, safety, photos)."
+    },
+    "task.D03": {
+      "kind": "task",
+      "text": "Review open items and focus on what's past due: RFIs, submittals, change pricing, material deliveries."
+    },
+    "task.D04": {
+      "kind": "task",
+      "text": "Approve or route small decisions (field questions, minor purchases) to a manager, teammate, contractor or other."
+    },
+    "task.L01": {
+      "kind": "task",
+      "text": "Support estimating: review drawings and scope, constructability, sub and vendor pricing."
+    },
+    "task.L02": {
+      "kind": "task",
+      "text": "Go / no-go input, proposal or GMP review, qualifications and exclusions."
+    },
+    "task.L03": {
+      "kind": "task",
+      "text": "Review the contract: scope, schedule, insurance and bonding requirements, retention, notice terms."
+    },
+    "task.L04": {
+      "kind": "task",
+      "text": "Set up the budget by cost code, schedule of values and baseline schedule."
+    },
+    "task.L05": {
+      "kind": "task",
+      "text": "Set up job files, logs and distribution lists; hold the internal turnover and owner kickoff meetings."
+    },
+    "task.L06": {
+      "kind": "task",
+      "text": "Plan the buyout; permits and utility applications; site logistics and safety plan."
+    },
+    "task.L07": {
+      "kind": "task",
+      "text": "Permits and inspections; special inspections and testing."
+    },
+    "task.L08": {
+      "kind": "task",
+      "text": "Punch lists, commissioning and startup of equipment, owner training."
+    },
+    "task.L09": {
+      "kind": "task",
+      "text": "Closeout documents: O&M manuals, warranties, as-builts, final lien waivers."
+    },
+    "task.L10": {
+      "kind": "task",
+      "text": "Final pay application and release of retention; close subcontracts and POs."
+    },
+    "task.L11": {
+      "kind": "task",
+      "text": "Final cost review and lessons learned with the team."
+    },
+    "task.L12": {
+      "kind": "task",
+      "text": "Warranty period: callbacks, 11-month walk."
+    },
+    "task.M01": {
+      "kind": "task",
+      "text": "Pay application to the owner (schedule of values, percent complete, retention, stored materials)."
+    },
+    "task.M02": {
+      "kind": "task",
+      "text": "Collect and review sub pay applications and lien waivers that feed the owner pay app."
+    },
+    "task.M03": {
+      "kind": "task",
+      "text": "Monthly cost and forecast review with leadership; WIP report."
+    },
+    "task.M04": {
+      "kind": "task",
+      "text": "Schedule update submitted to the owner."
+    },
+    "task.M05": {
+      "kind": "task",
+      "text": "Check sub insurance certificates and other compliance documents for expirations."
+    },
+    "task.W01": {
+      "kind": "task",
+      "text": "Review Project A's 3-week look-ahead schedule with the super and update as needed."
+    },
+    "task.W02": {
+      "kind": "task",
+      "text": "Review open RFI, submittal and change order logs; review, modify or add priorities."
+    },
+    "task.W03": {
+      "kind": "task",
+      "text": "Determine upcoming material deliveries, inspections and sub crews for the week."
+    },
+    "task.W04": {
+      "kind": "task",
+      "text": "Internal ops / PM meeting on all jobs: staffing, risks, cash."
+    },
+    "task.W05": {
+      "kind": "task",
+      "text": "Subcontractor coordination meeting for Projects A, B and C (scope conflicts, sequencing, site logistics)."
+    },
+    "task.W06": {
+      "kind": "task",
+      "text": "Design coordination with in-house engineers and outside consultants: drawing revisions, model issues."
+    },
+    "task.W07": {
+      "kind": "task",
+      "text": "Issue revised drawings and transmittals; log what went to whom."
+    },
+    "task.W08": {
+      "kind": "task",
+      "text": "OAC meeting (owner, architect/engineer, contractor), then write and send minutes with action items."
+    },
+    "task.W09": {
+      "kind": "task",
+      "text": "Present pending change orders and get decisions."
+    },
+    "task.W10": {
+      "kind": "task",
+      "text": "Site walk with the super: progress, quality, safety, photos."
+    },
+    "task.W11": {
+      "kind": "task",
+      "text": "Review cost to date vs budget by cost code; update cost to complete and forecast."
+    },
+    "task.W12": {
+      "kind": "task",
+      "text": "Price potential change orders, get sub quotes, write change requests."
+    },
+    "task.W13": {
+      "kind": "task",
+      "text": "Review sub and vendor invoices for AP; check against committed costs and lien waivers."
+    },
+    "task.W14": {
+      "kind": "task",
+      "text": "Buyout: issue subcontracts and POs for upcoming scopes."
+    },
+    "task.W15": {
+      "kind": "task",
+      "text": "Weekly owner progress report (percent complete, photos, schedule, open issues, changes)."
+    },
+    "task.W16": {
+      "kind": "task",
+      "text": "Update the schedule; flag slips."
+    },
+    "task.W17": {
+      "kind": "task",
+      "text": "Close out the week's open items and set next week's priorities."
+    },
+    "task.W18": {
+      "kind": "task",
+      "text": "Meet new or prospective customers; follow up on leads and early project conversations."
+    },
+    "task.W19": {
+      "kind": "task",
+      "text": "Put together and review bid packages: scopes, drawings, sub invitations, bid leveling."
+    },
+    "task.W20": {
+      "kind": "task",
+      "text": "Design-build commitments: design review meetings, check design against the owner's scope and budget."
+    },
+    "time_split.S1": {
+      "kind": "time_split",
+      "text": "Email, calls and texts"
+    },
+    "time_split.S2": {
+      "kind": "time_split",
+      "text": "Meetings (internal, sub, owner/OAC)"
+    },
+    "time_split.S3": {
+      "kind": "time_split",
+      "text": "In the field / site walks"
+    },
+    "time_split.S4": {
+      "kind": "time_split",
+      "text": "Cost, billing, change orders and buyout"
+    },
+    "time_split.S5": {
+      "kind": "time_split",
+      "text": "Documents: RFIs, submittals, drawings, logs"
+    },
+    "time_split.S6": {
+      "kind": "time_split",
+      "text": "Reports and schedule updates"
+    },
+    "time_split.S7": {
+      "kind": "time_split",
+      "text": "Estimating and new work"
+    },
+    "time_split.S8": {
+      "kind": "time_split",
+      "text": "Other"
+    },
+    "tool.T01": {
+      "kind": "tool",
+      "text": "Email and calendar"
+    },
+    "tool.T02": {
+      "kind": "tool",
+      "text": "Contact management (phone, texts, photos, email, contacts)"
+    },
+    "tool.T03": {
+      "kind": "tool",
+      "text": "Excel or other spreadsheet logs"
+    },
+    "tool.T04": {
+      "kind": "tool",
+      "text": "Scheduling (MS Project, P6, other)"
+    },
+    "tool.T05": {
+      "kind": "tool",
+      "text": "Accounting system / ERP"
+    },
+    "tool.T06": {
+      "kind": "tool",
+      "text": "File share (OneDrive, other)"
+    },
+    "tool.T07": {
+      "kind": "tool",
+      "text": "BIM / model platform"
+    },
+    "tool.T08": {
+      "kind": "tool",
+      "text": "Project management platform"
+    },
+    "tool.T09": {
+      "kind": "tool",
+      "text": "Estimating software"
+    },
+    "tool.T10": {
+      "kind": "tool",
+      "text": "Paper, notebook or whiteboard"
+    }
+  },
+  "retired": {}
+}

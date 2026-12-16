@@ -53,6 +53,10 @@ func TestPmDataRefusesACallWithNoTokenOnTheContext(t *testing.T) {
 			_, err := h.ListPmRemovals(ctx, connect.NewRequest(&v1.ListPmRemovalsRequest{}))
 			return err
 		},
+		"codebook": func() error {
+			_, err := h.GetPmCodebook(ctx, connect.NewRequest(&v1.GetPmCodebookRequest{}))
+			return err
+		},
 	} {
 		err := call()
 		if connect.CodeOf(err) != connect.CodeUnauthenticated || !strings.Contains(err.Error(), "invalid service token") {
