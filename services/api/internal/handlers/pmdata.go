@@ -1,0 +1,502 @@
+package handlers
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
+	"time"
+
+	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/structpb"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	v1 "github.com/reh3376/career-site/services/api/gen/career/v1"
+	"github.com/reh3376/career-site/services/api/gen/career/v1/careerv1connect"
+	"github.com/reh3376/career-site/services/api/internal/pmworkflow"
+	"github.com/reh3376/career-site/services/api/internal/servicetoken"
+	"github.com/reh3376/career-site/services/api/internal/users"
+)
+
+// The PM data API (FSD §5.18, docs/pm-data-api.md): read access to the
+// PM workflow review's datasets for a program holding a service token.
+//
+// By the time a call reaches a method here, three things have already
+// been decided and none of them by this file. The auth interceptor has
+// authenticated the token; the service gate has checked the kill
+// switch, the rate, and that the token holds the scope the method
+// declares (every method declares pmw.read.curated). What is left is
+// the one decision that depends on the request: which of the token's
+// scopes the data asked for falls under.
+//
+// Everything is read through internal/users' PMWData* functions, which
+// read the v_pmw_* views and pmw_instruments and nothing else. No path
+// from here reaches a follow-up address, a curator's note, the review
+// history, an excluded response or another table.
+
+// Limits a caller is held to. The page sizes and the id cap are the
+// contract's; the byte cap is the specification's "about 8 MB".
+const (
+	pmdDefaultPage      = 100
+	pmdMaxPage          = 500
+	pmdMaxRespondentIDs = 1000
+	pmdMaxResponseBytes = 8 << 20
+)
+
+// PmData serves career.v1.PmDataService.
+type PmData struct {
+	careerv1connect.UnimplementedPmDataServiceHandler
+
+	log   *slog.Logger
+	users *users.Repo
+	auth  *ServiceAuth
+	// instrument is the one the survey serves today, for the manifest.
+	instrument *pmworkflow.Instrument
+	// maxBytes is the largest response served, pmdMaxResponseBytes
+	// outside a test.
+	maxBytes int
+}
+
+// NewPmData wires the handler. auth is where the budgets it reports in
+// the manifest come from.
+func NewPmData(log *slog.Logger, repo *users.Repo, auth *ServiceAuth) *PmData {
+	in := pmworkflow.Current
+	return &PmData{log: log, users: repo, auth: auth, instrument: &in, maxBytes: pmdMaxResponseBytes}
+}
+
+var _ careerv1connect.PmDataServiceHandler = (*PmData)(nil)
+
+// tokenScopeFor is the service-token scope each data scope needs.
+var tokenScopeFor = map[string]string{
+	pmworkflow.DataScopeCurated: servicetoken.ScopeCurated,
+	pmworkflow.DataScopeUsable:  servicetoken.ScopeUsable,
+	pmworkflow.DataScopeTest:    servicetoken.ScopeTest,
+}
+
+// caller is the token on the request. The interceptor guarantees one;
+// a request without is refused in a bad token's own words.
+func (h *PmData) caller(ctx context.Context) (*ServiceCaller, error) {
+	c := ServiceCallerFromContext(ctx)
+	if c == nil {
+		return nil, errServiceToken()
+	}
+	return c, nil
+}
+
+// scopeFor resolves the scope a request asked for (empty means curated)
+// and refuses one the token does not hold.
+func (h *PmData) scopeFor(c *ServiceCaller, requested string) (string, error) {
+	name, _, err := pmworkflow.DataScopeFilter(requested)
+	if err != nil {
+		return "", connect.NewError(connect.CodeInvalidArgument,
+			errors.New("scope must be curated, usable or test"))
+	}
+	if need := tokenScopeFor[name]; !slices.Contains(c.Scopes, need) {
+		return "", connect.NewError(connect.CodePermissionDenied,
+			fmt.Errorf("this token does not hold the scope %s", need))
+	}
+	return name, nil
+}
+
+// readable is the data scopes a token holds, in the vocabulary's order.
+func readable(c *ServiceCaller) []string {
+	var out []string
+	for _, name := range pmworkflow.DataScopes {
+		if slices.Contains(c.Scopes, tokenScopeFor[name]) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+func (h *PmData) fail(what string, err error) error {
+	if errors.Is(err, pmworkflow.ErrInvalid) {
+		return connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	h.log.Error("pm data: "+what+" failed", slog.String("error", err.Error()))
+	return connect.NewError(connect.CodeInternal, errors.New(what+" failed"))
+}
+
+// tooLarge refuses a response past the size cap, telling the caller
+// what to do about it.
+func tooLarge() error {
+	return connect.NewError(connect.CodeResourceExhausted, fmt.Errorf(
+		"the response is over %d MB; ask for fewer rows with page_size, or name respondents with respondent_ids",
+		pmdMaxResponseBytes>>20))
+}
+
+// GetPmDataManifest says what the token can read.
+func (h *PmData) GetPmDataManifest(
+	ctx context.Context,
+	_ *connect.Request[v1.GetPmDataManifestRequest],
+) (*connect.Response[v1.GetPmDataManifestResponse], error) {
+	c, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	cfg := h.auth.Config()
+	out := &v1.GetPmDataManifestResponse{
+		Token: &v1.PmDataToken{
+			Id: c.ID, Name: c.Name, Scopes: c.Scopes,
+			ExpiresAt: timestamppb.New(c.ExpiresAt.UTC()),
+		},
+		CurrentFormVersion:    h.instrument.FormVersion,
+		CurrentConsentVersion: h.instrument.ConsentVersion,
+		Limits: &v1.PmDataLimits{
+			DefaultPageSize:   pmdDefaultPage,
+			MaxPageSize:       pmdMaxPage,
+			RequestsPerMinute: int32(cfg.PerMinute),
+			ExportsPerMinute:  int32(cfg.ExportsPerMinute),
+			MaxRespondentIds:  pmdMaxRespondentIDs,
+			MaxResponseBytes:  pmdMaxResponseBytes,
+		},
+	}
+	for _, name := range pmdDatasetOrder {
+		cols, err := h.users.PMWDataColumns(ctx, name)
+		if err != nil {
+			return nil, h.fail("manifest", err)
+		}
+		out.Datasets = append(out.Datasets, &v1.PmDataDataset{Name: name, Columns: cols})
+	}
+	scopes := readable(c)
+	for _, scope := range scopes {
+		counts, err := h.users.PMWDataCounts(ctx, scope)
+		if err != nil {
+			return nil, h.fail("manifest", err)
+		}
+		for _, status := range []string{"accepted", "hold", "unreviewed"} {
+			if n, ok := counts[status]; ok {
+				out.Counts = append(out.Counts, &v1.PmDataCount{Scope: scope, Status: status, Respondents: int32(n)})
+			}
+		}
+	}
+	forms, consents, maxUpdated, err := h.users.PMWDataVersions(ctx, scopes)
+	if err != nil {
+		return nil, h.fail("manifest", err)
+	}
+	out.FormVersions, out.ConsentVersions = forms, consents
+	if maxUpdated != nil {
+		out.MaxUpdatedAt = timestamppb.New(maxUpdated.UTC())
+	}
+	return connect.NewResponse(out), nil
+}
+
+// pmdDatasetOrder is the datasets as the manifest lists them.
+var pmdDatasetOrder = []string{"respondents", "tasks", "tools", "time_split", "open_answers", "answers"}
+
+// ListPmRespondents returns one page of respondents at a scope.
+func (h *PmData) ListPmRespondents(
+	ctx context.Context,
+	req *connect.Request[v1.ListPmRespondentsRequest],
+) (*connect.Response[v1.ListPmRespondentsResponse], error) {
+	c, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	m := req.Msg
+	scope, err := h.scopeFor(c, m.GetScope())
+	if err != nil {
+		return nil, err
+	}
+	limit, after, err := pageArgs(m.GetPageSize(), m.GetPageToken())
+	if err != nil {
+		return nil, err
+	}
+	if len(m.GetFormVersion()) > 64 {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("form_version is too long"))
+	}
+	var since *time.Time
+	if m.GetUpdatedSince() != nil {
+		t := m.GetUpdatedSince().AsTime()
+		since = &t
+	}
+	rows, next, err := h.users.PMWDataPage(ctx, scope, since, m.GetFormVersion(), after, limit)
+	if err != nil {
+		return nil, h.fail("list", err)
+	}
+	out := &v1.ListPmRespondentsResponse{RowCount: int32(len(rows)), NextPageToken: encodeCursor(next)}
+	if out.Rows, err = structs(rows); err != nil {
+		return nil, h.fail("list", err)
+	}
+	if proto.Size(out) > h.maxBytes {
+		return nil, tooLarge()
+	}
+	return connect.NewResponse(out), nil
+}
+
+// GetPmRespondent returns one respondent, every dataset nested.
+func (h *PmData) GetPmRespondent(
+	ctx context.Context,
+	req *connect.Request[v1.GetPmRespondentRequest],
+) (*connect.Response[v1.GetPmRespondentResponse], error) {
+	c, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id := strings.ToLower(strings.TrimSpace(req.Msg.GetRespondentId()))
+	// One answer for every id the token cannot read, well formed or
+	// not: not found. An id that is excluded, withdrawn, outside the
+	// token's scopes or simply mistyped is told apart by nothing.
+	notFound := connect.NewError(connect.CodeNotFound, errors.New("no such respondent"))
+	if !pmworkflow.ValidPublicID(id) {
+		return nil, notFound
+	}
+	doc, err := h.users.PMWDataRespondent(ctx, readable(c), id)
+	if errors.Is(err, users.ErrNotFound) {
+		return nil, notFound
+	}
+	if err != nil {
+		return nil, h.fail("get", err)
+	}
+	s, err := structpb.NewStruct(plain(doc))
+	if err != nil {
+		return nil, h.fail("get", err)
+	}
+	return connect.NewResponse(&v1.GetPmRespondentResponse{Respondent: s}), nil
+}
+
+// ExportPmDataset returns a dataset as a file.
+func (h *PmData) ExportPmDataset(
+	ctx context.Context,
+	req *connect.Request[v1.ExportPmDatasetRequest],
+) (*connect.Response[v1.ExportPmDatasetResponse], error) {
+	c, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	m := req.Msg
+	scope, err := h.scopeFor(c, m.GetScope())
+	if err != nil {
+		return nil, err
+	}
+	if m.GetDataset() != "all" {
+		if _, ok := pmworkflow.Datasets[m.GetDataset()]; !ok {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New(
+				"dataset must be respondents, tasks, tools, time_split, open_answers, answers or all"))
+		}
+	}
+	format := m.GetFormat()
+	if format != "" && format != "csv" && format != "json" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("format must be csv or json"))
+	}
+	ids, err := respondentIDs(m.GetRespondentIds())
+	if err != nil {
+		return nil, err
+	}
+	ds, err := h.users.PMWDataExport(ctx, m.GetDataset(), scope, format, ids)
+	if err != nil {
+		return nil, h.fail("export", err)
+	}
+	if len(ds.Content) > h.maxBytes {
+		return nil, tooLarge()
+	}
+	return connect.NewResponse(&v1.ExportPmDatasetResponse{
+		ContentType: ds.ContentType,
+		Filename:    ds.Filename,
+		Data:        []byte(ds.Content),
+		RowCount:    int32(ds.Rows),
+	}), nil
+}
+
+// respondentIDs checks a request's ids: at most the cap, each one the
+// shape of an id. An id of the right shape that the scope does not
+// hold simply matches nothing, as in GetPmRespondent.
+func respondentIDs(in []string) ([]string, error) {
+	if len(in) > pmdMaxRespondentIDs {
+		return nil, connect.NewError(connect.CodeInvalidArgument,
+			fmt.Errorf("at most %d respondent_ids in one request", pmdMaxRespondentIDs))
+	}
+	out := make([]string, 0, len(in))
+	for _, raw := range in {
+		id := strings.ToLower(strings.TrimSpace(raw))
+		if !pmworkflow.ValidPublicID(id) {
+			return nil, connect.NewError(connect.CodeInvalidArgument,
+				errors.New("a respondent id is pmw_ and twelve letters and digits"))
+		}
+		out = append(out, id)
+	}
+	return out, nil
+}
+
+// GetPmInstrument returns a stored instrument.
+func (h *PmData) GetPmInstrument(
+	ctx context.Context,
+	req *connect.Request[v1.GetPmInstrumentRequest],
+) (*connect.Response[v1.GetPmInstrumentResponse], error) {
+	if _, err := h.caller(ctx); err != nil {
+		return nil, err
+	}
+	version := strings.TrimSpace(req.Msg.GetFormVersion())
+	if len(version) > 64 {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("form_version is too long"))
+	}
+	in, err := h.users.PMWInstrument(ctx, version)
+	if errors.Is(err, users.ErrNotFound) {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New(
+			"no instrument is stored under that form version; one is stored with the first response it collects"))
+	}
+	if err != nil {
+		return nil, h.fail("instrument", err)
+	}
+	def := &structpb.Struct{}
+	if err := def.UnmarshalJSON(in.Definition); err != nil {
+		return nil, h.fail("instrument", err)
+	}
+	return connect.NewResponse(&v1.GetPmInstrumentResponse{
+		FormVersion:    in.FormVersion,
+		ConsentVersion: in.ConsentVersion,
+		Definition:     def,
+		FirstServedAt:  timestamppb.New(in.FirstServedAt.UTC()),
+	}), nil
+}
+
+// ListPmRemovals returns one page of the ids that have left a scope.
+func (h *PmData) ListPmRemovals(
+	ctx context.Context,
+	req *connect.Request[v1.ListPmRemovalsRequest],
+) (*connect.Response[v1.ListPmRemovalsResponse], error) {
+	c, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	m := req.Msg
+	scope, err := h.scopeFor(c, m.GetScope())
+	if err != nil {
+		return nil, err
+	}
+	limit, after, err := pageArgs(m.GetPageSize(), m.GetPageToken())
+	if err != nil {
+		return nil, err
+	}
+	var since *time.Time
+	if m.GetSince() != nil {
+		t := m.GetSince().AsTime()
+		since = &t
+	}
+	rows, next, err := h.users.PMWRemovals(ctx, scope, since, after, limit)
+	if err != nil {
+		return nil, h.fail("removals", err)
+	}
+	out := &v1.ListPmRemovalsResponse{RowCount: int32(len(rows)), NextPageToken: encodeCursor(next)}
+	if out.Rows, err = structs(rows); err != nil {
+		return nil, h.fail("removals", err)
+	}
+	return connect.NewResponse(out), nil
+}
+
+// pageArgs reads a page size and a page token off a request.
+func pageArgs(size int32, token string) (int, *users.PMWCursor, error) {
+	if size < 0 || size > pmdMaxPage {
+		return 0, nil, connect.NewError(connect.CodeInvalidArgument,
+			fmt.Errorf("page_size is 1 to %d", pmdMaxPage))
+	}
+	limit := int(size)
+	if limit == 0 {
+		limit = pmdDefaultPage
+	}
+	after, err := decodeCursor(token)
+	if err != nil {
+		return 0, nil, connect.NewError(connect.CodeInvalidArgument,
+			errors.New("page_token is not one this API issued"))
+	}
+	return limit, after, nil
+}
+
+// A page token is a cursor in base64: opaque to the caller, and holding
+// nothing but the place it marks, so it grants nothing. The scope is
+// checked on every call from the request, never from the token.
+type pageCursor struct {
+	T string `json:"t"`
+	I string `json:"i"`
+}
+
+func encodeCursor(c *users.PMWCursor) string {
+	if c == nil {
+		return ""
+	}
+	b, _ := json.Marshal(pageCursor{T: c.At.UTC().Format(time.RFC3339Nano), I: c.ID})
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func decodeCursor(token string) (*users.PMWCursor, error) {
+	if token == "" {
+		return nil, nil
+	}
+	if len(token) > 256 {
+		return nil, errors.New("page token too long")
+	}
+	b, err := base64.RawURLEncoding.DecodeString(token)
+	if err != nil {
+		return nil, err
+	}
+	var pc pageCursor
+	if err := json.Unmarshal(b, &pc); err != nil {
+		return nil, err
+	}
+	at, err := time.Parse(time.RFC3339Nano, pc.T)
+	if err != nil {
+		return nil, err
+	}
+	if !pmworkflow.ValidPublicID(pc.I) {
+		return nil, errors.New("page token id")
+	}
+	return &users.PMWCursor{At: at, ID: pc.I}, nil
+}
+
+// structs turns row objects into protobuf Structs.
+func structs(rows []map[string]any) ([]*structpb.Struct, error) {
+	out := make([]*structpb.Struct, 0, len(rows))
+	for _, row := range rows {
+		s, err := structpb.NewStruct(plain(row))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, nil
+}
+
+// plain makes a row object safe for structpb, which takes JSON's types
+// and little else. The views hand back those already, apart from the
+// odd numeric or byte value a driver decodes its own way; anything
+// unrecognised becomes its text, which is how the CSV carries it.
+func plain(m map[string]any) map[string]any {
+	out := make(map[string]any, len(m))
+	for k, v := range m {
+		out[k] = plainValue(v)
+	}
+	return out
+}
+
+func plainValue(v any) any {
+	switch t := v.(type) {
+	case nil, bool, string, float64, float32,
+		int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
+		return t
+	case time.Time:
+		return t.UTC().Format(time.RFC3339)
+	case []byte:
+		return string(t)
+	case map[string]any:
+		return plain(t)
+	case []any:
+		out := make([]any, len(t))
+		for i, e := range t {
+			out[i] = plainValue(e)
+		}
+		return out
+	case []map[string]any:
+		out := make([]any, len(t))
+		for i, e := range t {
+			out[i] = plain(e)
+		}
+		return out
+	default:
+		return fmt.Sprint(t)
+	}
+}

@@ -94,6 +94,30 @@ service AdminService {
     option (career.v1.auth) = AUTH_LEVEL_ADMIN;
     option (career.v1.audit) = AUDIT_LEVEL_RECORDED;
   }
+  // Creates a scoped service token for a program that reads the PM data
+  // API (FR-PMD-02, ADR 0034). The token is returned once, here, and
+  // only the SHA-256 of its secret is stored.
+  rpc CreateServiceToken(CreateServiceTokenRequest) returns (CreateServiceTokenResponse) {
+    option (career.v1.auth) = AUTH_LEVEL_ADMIN;
+    option (career.v1.audit) = AUDIT_LEVEL_RECORDED;
+  }
+  // Lists every service token by state, with its scopes and its use.
+  // Secrets and their hashes never leave the server.
+  rpc ListServiceTokens(ListServiceTokensRequest) returns (ListServiceTokensResponse) {
+    option (career.v1.auth) = AUTH_LEVEL_ADMIN;
+    option (career.v1.audit) = AUDIT_LEVEL_NONE;
+  }
+  // Revokes a service token. It is refused from the next request on;
+  // nothing caches a token.
+  rpc RevokeServiceToken(RevokeServiceTokenRequest) returns (RevokeServiceTokenResponse) {
+    option (career.v1.auth) = AUTH_LEVEL_ADMIN;
+    option (career.v1.audit) = AUDIT_LEVEL_RECORDED;
+  }
+  // The last hundred calls one service token made, from the audit log.
+  rpc GetServiceTokenUsage(GetServiceTokenUsageRequest) returns (GetServiceTokenUsageResponse) {
+    option (career.v1.auth) = AUTH_LEVEL_ADMIN;
+    option (career.v1.audit) = AUDIT_LEVEL_NONE;
+  }
   // Lists items needing the owner's attention: negative feedback,
   // "I don't know" answers, escalations, and out-of-scope refusals.
   rpc GetReviewQueue(GetReviewQueueRequest) returns (GetReviewQueueResponse) {
@@ -1253,6 +1277,9 @@ message GetAuditRequest {
   google.protobuf.Timestamp to = 4;
   // Pagination.
   PageRequest page = 5;
+  // Restrict to the calls one service token made, by its public id;
+  // empty for all.
+  string service_token_id = 6 [(buf.validate.field).string.max_len = 64];
 }
 
 // An audit-log entry.
@@ -1283,6 +1310,11 @@ message AuditEntry {
   // attempt is recorded as well as a successful one. An audit log that
   // only holds successes cannot answer "what did they try".
   string outcome = 9;
+  // Public id of the service token that made the call, when the actor
+  // was a token and not a person. `actor_id` is then empty.
+  string actor_service_token = 10;
+  // The name the owner gave that token.
+  string actor_token_name = 11;
 }
 
 // Audit page.
@@ -4109,6 +4141,127 @@ message RevokeAgentSessionsRequest {
 message RevokeAgentSessionsResponse {
   // Sessions revoked by this call.
   int32 revoked = 1;
+}
+
+// One service token, without its secret or the secret's hash.
+message ServiceToken {
+  // The public id: the middle part of `cst_<id>_<secret>`. It is what
+  // the audit log and the request log name a token by.
+  string id = 1;
+  // The owner's name for it, for example `claude-cloud`.
+  string name = 2;
+  // The scopes it holds, from the closed vocabulary.
+  repeated string scopes = 3;
+  // live, expired or revoked, computed server-side at read time.
+  string state = 4;
+  // When the owner created it.
+  google.protobuf.Timestamp created_at = 5;
+  // Display name of the admin who created it; empty if that account is
+  // gone.
+  string created_by = 6;
+  // Why it was created, in the owner's words.
+  string create_reason = 7;
+  // When it stops working.
+  google.protobuf.Timestamp expires_at = 8;
+  // When it last made a call; unset if it never has.
+  google.protobuf.Timestamp last_used_at = 9;
+  // Calls it has made that carried a valid token.
+  int32 use_count = 10;
+  // When it was revoked; unset if it has not been.
+  google.protobuf.Timestamp revoked_at = 11;
+  // Display name of the admin who revoked it.
+  string revoked_by = 12;
+  // Why it was revoked.
+  string revoke_reason = 13;
+  // Whole days until it expires; 0 once it has, or once it is revoked.
+  int32 days_to_expiry = 14;
+}
+
+// Request to create a service token.
+message CreateServiceTokenRequest {
+  // A name to know it by, for example `claude-cloud`. Two live tokens
+  // may share a name, which is how one is rotated.
+  string name = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 80
+  }];
+  // The scopes to grant. `pmw.read.curated` is required, since no
+  // method can be called without it; `pmw.read.usable` and
+  // `pmw.read.test` are each an explicit choice.
+  repeated string scopes = 2 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 8
+    items: {
+      string: {max_len: 64}
+    }
+  }];
+  // Days until it expires: 30, 90 or 365. 0 means 90.
+  int32 expires_in_days = 3 [(buf.validate.field).int32 = {
+    in: [
+      0,
+      30,
+      90,
+      365
+    ]
+  }];
+  // Why the token is being made; kept with the row and in the audit log.
+  string reason = 4 [(buf.validate.field).string.max_len = 1000];
+}
+
+// The created token. `plaintext` appears here and nowhere else.
+message CreateServiceTokenResponse {
+  // The row as stored, without the secret.
+  ServiceToken token = 1;
+  // The whole token, `cst_<id>_<secret>`, to be shown once. Not stored;
+  // not logged.
+  string plaintext = 2;
+}
+
+// Request to list service tokens; takes no filters.
+message ListServiceTokensRequest {}
+
+// Every service token, newest first.
+message ListServiceTokensResponse {
+  // The tokens.
+  repeated ServiceToken tokens = 1;
+  // Whether the PM data API answers on this server (PMD_API_ENABLED).
+  // When false every token is refused with `unavailable`.
+  bool api_enabled = 2;
+}
+
+// Request to revoke a service token.
+message RevokeServiceTokenRequest {
+  // The token's public id.
+  string token_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  // Reason, kept with the row and in the audit log.
+  string reason = 2 [(buf.validate.field).string.max_len = 1000];
+}
+
+// The token after revocation.
+message RevokeServiceTokenResponse {
+  // The row as it now stands.
+  ServiceToken token = 1;
+}
+
+// Request for one token's recent calls.
+message GetServiceTokenUsageRequest {
+  // The token's public id.
+  string token_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+}
+
+// One token's recent calls.
+message GetServiceTokenUsageResponse {
+  // The token.
+  ServiceToken token = 1;
+  // Its last hundred audit rows, newest first: every call it made that
+  // carried a valid token, refused or not.
+  repeated AuditEntry entries = 2;
 }
 
 // Which account to delete.

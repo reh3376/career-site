@@ -68,11 +68,37 @@ type Caller struct {
 // session, and must never return a nil context.
 type ResolveFunc func(ctx context.Context, header http.Header) (Caller, context.Context, error)
 
+// ServiceResolveFunc authenticates a service token from a request's
+// headers (ADR 0034). peerAddr is the connection's remote address, for
+// the caller's own rate limiting.
+//
+// It returns the context to run the call with, carrying the token it
+// resolved, or an error that is returned to the caller as it stands.
+// Every reason a token can fail has to produce the same error, so the
+// implementation, not this package, owns that message.
+//
+// It answers "who is this", not "may they": whether the token holds the
+// scope the method declares is the ServiceGate's question, asked inside
+// the audit interceptor so that a refusal is recorded against the token
+// that was refused.
+type ServiceResolveFunc func(ctx context.Context, header http.Header, peerAddr string) (context.Context, error)
+
+// errInvalidServiceToken is what a SERVICE method answers when no
+// resolver is wired. Same words as the resolver's own refusal, so an
+// unconfigured server is indistinguishable from a wrong token.
+var errInvalidServiceToken = errors.New("invalid service token")
+
 type Interceptor struct {
 	policy  Map
 	resolve ResolveFunc
+	service ServiceResolveFunc
 	log     *slog.Logger
 }
+
+// ResolveServiceTokensWith wires the service-token resolver. Without
+// one every SERVICE method is refused as unauthenticated, which is the
+// safe way to be unconfigured.
+func (i *Interceptor) ResolveServiceTokensWith(f ServiceResolveFunc) { i.service = f }
 
 // NewInterceptor fails rather than returning something that would allow
 // everything or deny everything by accident.
@@ -103,6 +129,18 @@ type decision struct {
 	allow bool
 	code  connect.Code
 	why   string
+	// err, when set, is returned to the caller as it stands in place of
+	// one built from code and why. The service resolver's refusals are
+	// its own to word.
+	err error
+}
+
+// refusal is the error a denied call gets.
+func (d decision) refusal() error {
+	if d.err != nil {
+		return d.err
+	}
+	return connect.NewError(d.code, errors.New(d.why))
 }
 
 // decide answers whether this caller may call this procedure.
@@ -113,6 +151,14 @@ type decision struct {
 //	PUBLIC  no session
 //	MEMBER  a session, on an active account
 //	ADMIN   a session, on an active account, holding the admin role
+//	SERVICE a service token, and nothing else (ADR 0034, 2026-12-16)
+//
+// SERVICE is not a rung above ADMIN. A session, an admin's included,
+// does not satisfy it, and a token satisfies nothing but it: the two
+// kinds of caller are resolved by different functions and neither is
+// ever consulted for the other's methods. A bearer token sent to a
+// MEMBER or ADMIN method is simply not looked at, so the call is "not
+// signed in".
 //
 // Requiring an active account for both MEMBER and ADMIN is stricter
 // than 72 of the 105 gated handlers are today, and strictness is the
@@ -137,7 +183,7 @@ type decision struct {
 // decide answers whether this caller may call this procedure, and
 // returns the context the handler should run with: the resolver's
 // enriched one where a session was resolved, the original otherwise.
-func (i *Interceptor) decide(ctx context.Context, procedure string, header http.Header) (decision, context.Context) {
+func (i *Interceptor) decide(ctx context.Context, procedure string, header http.Header, peerAddr string) (decision, context.Context) {
 	policy, ok := i.policy.Lookup(procedure)
 	if !ok {
 		// D2: a procedure with no policy is denied. Build() makes this
@@ -160,6 +206,25 @@ func (i *Interceptor) decide(ctx context.Context, procedure string, header http.
 		// only an optimisation: the decision test is public and is the
 		// busiest surface on the site, and resolving a session it does
 		// not have would add a database round trip to every answer.
+		d.allow = true
+		return d, ctx
+	}
+
+	if level == v1.AuthLevel_AUTH_LEVEL_SERVICE {
+		// The session resolver is never called here, so a cookie cannot
+		// satisfy a SERVICE method however privileged its account.
+		if i.service == nil {
+			d.err = connect.NewError(connect.CodeUnauthenticated, errInvalidServiceToken)
+			return d, ctx
+		}
+		next, err := i.service(ctx, header, peerAddr)
+		if err != nil {
+			d.err = err
+			return d, ctx
+		}
+		if next != nil {
+			ctx = next
+		}
 		d.allow = true
 		return d, ctx
 	}
@@ -188,10 +253,10 @@ func (i *Interceptor) decide(ctx context.Context, procedure string, header http.
 func (i *Interceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 	return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 		procedure := req.Spec().Procedure
-		d, ctx := i.decide(ctx, procedure, req.Header())
+		d, ctx := i.decide(ctx, procedure, req.Header(), req.Peer().Addr)
 		if !d.allow {
 			i.logIfUnknown(procedure, d)
-			return nil, connect.NewError(d.code, errors.New(d.why))
+			return nil, d.refusal()
 		}
 		return next(ctx, req)
 	}
@@ -203,10 +268,10 @@ func (i *Interceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 func (i *Interceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) connect.StreamingHandlerFunc {
 	return func(ctx context.Context, conn connect.StreamingHandlerConn) error {
 		procedure := conn.Spec().Procedure
-		d, ctx := i.decide(ctx, procedure, conn.RequestHeader())
+		d, ctx := i.decide(ctx, procedure, conn.RequestHeader(), conn.Peer().Addr)
 		if !d.allow {
 			i.logIfUnknown(procedure, d)
-			return connect.NewError(d.code, errors.New(d.why))
+			return d.refusal()
 		}
 		return next(ctx, conn)
 	}

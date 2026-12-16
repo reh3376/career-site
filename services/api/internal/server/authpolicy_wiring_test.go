@@ -58,6 +58,7 @@ func TestTheInterceptorIsAttachedToEveryMountedService(t *testing.T) {
 	handler := New(config.Config{Addr: ":0"}, log, Deps{
 		AuthPolicy:      policy,
 		AuthInterceptor: intc,
+		ServiceGate:     openGate(t, policy),
 		Auth:            &handlers.Auth{},
 		Member:          &handlers.Member{},
 		Contact:         &handlers.Contact{},
@@ -70,6 +71,7 @@ func TestTheInterceptorIsAttachedToEveryMountedService(t *testing.T) {
 		DecisionTest:    &handlers.DecisionTest{},
 		Pilot:           &handlers.Pilot{},
 		PmWorkflow:      &handlers.PmWorkflow{},
+		PmData:          &handlers.PmData{},
 		Hiring:          &handlers.Hiring{},
 	}).routes()
 
@@ -131,10 +133,17 @@ func TestTheInterceptorIsAttachedToEveryMountedService(t *testing.T) {
 					"anonymous callers.\nbody: %s",
 					procedure, rec.Code, body)
 			}
-			if !strings.Contains(string(body), "not signed in") {
+			// A SERVICE procedure is refused in a bad token's words, and
+			// every other in a missing session's (ADR 0034). Both are
+			// the interceptor's.
+			want := "not signed in"
+			if lvl, _ := policy.Level(procedure); lvl == v1.AuthLevel_AUTH_LEVEL_SERVICE {
+				want = "invalid service token"
+			}
+			if !strings.Contains(string(body), want) {
 				t.Errorf("%s was refused, but not by the interceptor: the "+
-					"message should be the interceptor's.\nbody: %s",
-					procedure, body)
+					"message should be the interceptor's %q.\nbody: %s",
+					procedure, want, body)
 			}
 		})
 	}

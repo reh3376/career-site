@@ -41,12 +41,14 @@ type Server struct {
 	dtest     *handlers.DecisionTest
 	pilot     *handlers.Pilot
 	pmw       *handlers.PmWorkflow
+	pmData    *handlers.PmData
 	hiring    *handlers.Hiring
 	sidecar   *sidecar.Client
 	db        *db.Pool
 	policy    authpolicy.Map
 	authIntc  *authpolicy.Interceptor
 	auditIntc *auditpolicy.Interceptor
+	gateIntc  *authpolicy.ServiceGate
 }
 
 // Deps carries the process-level singletons the server wires into handlers.
@@ -79,6 +81,10 @@ type Deps struct {
 	// PmWorkflow runs the PM workflow review (docs/fsd-pm-workflow.md):
 	// a public survey and its admin curation. Nil leaves it unmounted.
 	PmWorkflow *handlers.PmWorkflow
+	// PmData serves the PM data API (FSD §5.18): the review's datasets,
+	// read by a program holding a service token. Nil leaves it
+	// unmounted.
+	PmData *handlers.PmData
 	// Hiring serves the requirement editor of the hiring framework
 	// (FSD §5.15, Phase 0 step 5). Admin only. Nil leaves it unmounted.
 	Hiring *handlers.Hiring
@@ -103,6 +109,11 @@ type Deps struct {
 	// records nothing, which is the state the service was in for a
 	// year, so it is logged as a warning rather than passed over.
 	AuditInterceptor *auditpolicy.Interceptor
+	// ServiceGate checks, for a SERVICE procedure, the kill switch, the
+	// token's rate and the scope the method declares (ADR 0034). Nil
+	// with a SERVICE service mounted would leave the declared scope
+	// unchecked, so routes() refuses to mount one without it.
+	ServiceGate *authpolicy.ServiceGate
 }
 
 func New(cfg config.Config, log *slog.Logger, deps Deps) *Server {
@@ -123,12 +134,14 @@ func New(cfg config.Config, log *slog.Logger, deps Deps) *Server {
 		dtest:     deps.DecisionTest,
 		pilot:     deps.Pilot,
 		pmw:       deps.PmWorkflow,
+		pmData:    deps.PmData,
 		hiring:    deps.Hiring,
 		sidecar:   deps.Sidecar,
 		db:        deps.DB,
 		policy:    deps.AuthPolicy,
 		authIntc:  deps.AuthInterceptor,
 		auditIntc: deps.AuditInterceptor,
+		gateIntc:  deps.ServiceGate,
 	}
 	if deps.Users != nil {
 		s.system.SetUsers(log, deps.Users)
@@ -197,6 +210,13 @@ func (s *Server) routes() http.Handler {
 	} else {
 		s.log.Warn("no audit interceptor: audit_log receives nothing, " +
 			"and FR-ADM-09 is a promise again")
+	}
+	// Innermost, deliberately: inside the audit interceptor, so that a
+	// service token refused for its rate or its scope is recorded as
+	// having asked. See authpolicy.ServiceGate.
+	if s.gateIntc != nil {
+		base = append(base, connect.WithInterceptors(s.gateIntc))
+		s.log.Info("service gate installed, checking the declared scope")
 	}
 
 	// `Connect-Protocol-Version: 1` required, which is a second layer of
@@ -273,6 +293,16 @@ func (s *Server) routes() http.Handler {
 	if s.pmw != nil {
 		pmwPath, pmwHandler := careerv1connect.NewPmWorkflowServiceHandler(s.pmw, opts...)
 		mount(pmwPath, pmwHandler)
+	}
+
+	// Only with the gate. Without it nothing would check the scope a
+	// SERVICE method declares, and an unmounted service is the safe way
+	// to be misconfigured.
+	if s.pmData != nil && s.gateIntc != nil && s.authIntc != nil {
+		pmDataPath, pmDataHandler := careerv1connect.NewPmDataServiceHandler(s.pmData, opts...)
+		mount(pmDataPath, pmDataHandler)
+	} else if s.pmData != nil {
+		s.log.Error("pm data api not mounted: it needs the auth interceptor and the service gate")
 	}
 
 	if s.hiring != nil {

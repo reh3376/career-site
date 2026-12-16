@@ -15,6 +15,10 @@
 //   rate_limit_per_minute deprecated, declared on none. Rate limiting
 //                         is real but hand-wired in internal/ratelimit
 //   mfa_fresh             deprecated, declared on none, unenforceable
+//   service_scope         required on every SERVICE method and refused
+//                         on any other; enforced by the service gate,
+//                         and the server refuses to start on a scope
+//                         outside the vocabulary (ADR 0034)
 //
 // The lesson this header keeps re-learning is ADR 0031's: a comment
 // describing enforcement is not enforcement. Each line above is now
@@ -37,7 +41,7 @@ import { file_google_protobuf_descriptor } from "@bufbuild/protobuf/wkt";
  * Describes the file career/v1/options.proto.
  */
 export const file_career_v1_options: GenFile = /*@__PURE__*/
-  fileDesc("ChdjYXJlZXIvdjEvb3B0aW9ucy5wcm90bxIJY2FyZWVyLnYxKmsKCUF1dGhMZXZlbBIaChZBVVRIX0xFVkVMX1VOU1BFQ0lGSUVEEAASFQoRQVVUSF9MRVZFTF9QVUJMSUMQARIVChFBVVRIX0xFVkVMX01FTUJFUhACEhQKEEFVVEhfTEVWRUxfQURNSU4QAypZCgpBdWRpdExldmVsEhsKF0FVRElUX0xFVkVMX1VOU1BFQ0lGSUVEEAASFAoQQVVESVRfTEVWRUxfTk9ORRABEhgKFEFVRElUX0xFVkVMX1JFQ09SREVEEAI6SgoEYXV0aBIeLmdvb2dsZS5wcm90b2J1Zi5NZXRob2RPcHRpb25zGNCGAyABKA4yFC5jYXJlZXIudjEuQXV0aExldmVsUgRhdXRoOksKEGFsbG93X3VudmVyaWZpZWQSHi5nb29nbGUucHJvdG9idWYuTWV0aG9kT3B0aW9ucxjRhgMgASgIUg9hbGxvd1VudmVyaWZpZWQ6VwoVcmF0ZV9saW1pdF9wZXJfbWludXRlEh4uZ29vZ2xlLnByb3RvYnVmLk1ldGhvZE9wdGlvbnMY0oYDIAEoDUICGAFSEnJhdGVMaW1pdFBlck1pbnV0ZTpBCgltZmFfZnJlc2gSHi5nb29nbGUucHJvdG9idWYuTWV0aG9kT3B0aW9ucxjThgMgASgIQgIYAVIIbWZhRnJlc2g6TQoFYXVkaXQSHi5nb29nbGUucHJvdG9idWYuTWV0aG9kT3B0aW9ucxjUhgMgASgOMhUuY2FyZWVyLnYxLkF1ZGl0TGV2ZWxSBWF1ZGl0QqYBCg1jb20uY2FyZWVyLnYxQgxPcHRpb25zUHJvdG9QAVpCZ2l0aHViLmNvbS9yZWgzMzc2L2NhcmVlci1zaXRlL3NlcnZpY2VzL2FwaS9nZW4vY2FyZWVyL3YxO2NhcmVlcnYxogIDQ1hYqgIJQ2FyZWVyLlYxygIJQ2FyZWVyXFYx4gIVQ2FyZWVyXFYxXEdQQk1ldGFkYXRh6gIKQ2FyZWVyOjpWMWIGcHJvdG8z", [file_google_protobuf_descriptor]);
+  fileDesc("ChdjYXJlZXIvdjEvb3B0aW9ucy5wcm90bxIJY2FyZWVyLnYxKoMBCglBdXRoTGV2ZWwSGgoWQVVUSF9MRVZFTF9VTlNQRUNJRklFRBAAEhUKEUFVVEhfTEVWRUxfUFVCTElDEAESFQoRQVVUSF9MRVZFTF9NRU1CRVIQAhIUChBBVVRIX0xFVkVMX0FETUlOEAMSFgoSQVVUSF9MRVZFTF9TRVJWSUNFEAQqWQoKQXVkaXRMZXZlbBIbChdBVURJVF9MRVZFTF9VTlNQRUNJRklFRBAAEhQKEEFVRElUX0xFVkVMX05PTkUQARIYChRBVURJVF9MRVZFTF9SRUNPUkRFRBACOkoKBGF1dGgSHi5nb29nbGUucHJvdG9idWYuTWV0aG9kT3B0aW9ucxjQhgMgASgOMhQuY2FyZWVyLnYxLkF1dGhMZXZlbFIEYXV0aDpLChBhbGxvd191bnZlcmlmaWVkEh4uZ29vZ2xlLnByb3RvYnVmLk1ldGhvZE9wdGlvbnMY0YYDIAEoCFIPYWxsb3dVbnZlcmlmaWVkOlcKFXJhdGVfbGltaXRfcGVyX21pbnV0ZRIeLmdvb2dsZS5wcm90b2J1Zi5NZXRob2RPcHRpb25zGNKGAyABKA1CAhgBUhJyYXRlTGltaXRQZXJNaW51dGU6QQoJbWZhX2ZyZXNoEh4uZ29vZ2xlLnByb3RvYnVmLk1ldGhvZE9wdGlvbnMY04YDIAEoCEICGAFSCG1mYUZyZXNoOk0KBWF1ZGl0Eh4uZ29vZ2xlLnByb3RvYnVmLk1ldGhvZE9wdGlvbnMY1IYDIAEoDjIVLmNhcmVlci52MS5BdWRpdExldmVsUgVhdWRpdDpFCg1zZXJ2aWNlX3Njb3BlEh4uZ29vZ2xlLnByb3RvYnVmLk1ldGhvZE9wdGlvbnMY1YYDIAEoCVIMc2VydmljZVNjb3BlQqYBCg1jb20uY2FyZWVyLnYxQgxPcHRpb25zUHJvdG9QAVpCZ2l0aHViLmNvbS9yZWgzMzc2L2NhcmVlci1zaXRlL3NlcnZpY2VzL2FwaS9nZW4vY2FyZWVyL3YxO2NhcmVlcnYxogIDQ1hYqgIJQ2FyZWVyLlYxygIJQ2FyZWVyXFYx4gIVQ2FyZWVyXFYxXEdQQk1ldGFkYXRh6gIKQ2FyZWVyOjpWMWIGcHJvdG8z", [file_google_protobuf_descriptor]);
 
 /**
  * Who may call a method.
@@ -90,6 +94,23 @@ export enum AuthLevel {
    * @generated from enum value: AUTH_LEVEL_ADMIN = 3;
    */
   ADMIN = 3,
+
+  /**
+   * A scoped service token is required, sent as
+   * `Authorization: Bearer cst_...` (ADR 0034). It is the one level a
+   * session does not satisfy: an admin's cookie on a SERVICE method is
+   * refused as unauthenticated, because admins have the console and a
+   * token's scopes are the whole of what a SERVICE method may hand out.
+   * The reverse holds too. A token satisfies only SERVICE methods and
+   * never resolves to an account, so it is ignored everywhere else.
+   *
+   * Every SERVICE method names the scope it needs in `service_scope`
+   * and declares AUDIT_LEVEL_RECORDED; the server refuses to start
+   * otherwise.
+   *
+   * @generated from enum value: AUTH_LEVEL_SERVICE = 4;
+   */
+  SERVICE = 4,
 }
 
 /**
@@ -258,4 +279,21 @@ export const mfa_fresh: GenExtension<MethodOptions, boolean> = /*@__PURE__*/
  */
 export const audit: GenExtension<MethodOptions, AuditLevel> = /*@__PURE__*/
   extDesc(file_career_v1_options, 4);
+
+/**
+ * The service-token scope a SERVICE method needs, from the closed
+ * vocabulary in internal/servicetoken (`pmw.read.curated` and so on).
+ *
+ * Required with `auth = AUTH_LEVEL_SERVICE` and meaningless anywhere
+ * else, and the server refuses to start on either mistake or on a
+ * scope the vocabulary does not hold. A token without the scope gets
+ * `permission_denied`; the check is made by the service gate, an
+ * interceptor, so a new SERVICE method cannot forget it.
+ *
+ * 50005 because 50003 is taken by the retired `mfa_fresh` above.
+ *
+ * @generated from extension: string service_scope = 50005;
+ */
+export const service_scope: GenExtension<MethodOptions, string> = /*@__PURE__*/
+  extDesc(file_career_v1_options, 5);
 

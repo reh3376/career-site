@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/rand"
 	"log/slog"
-	"net/http"
 	"os"
 	"os/signal"
 	"strings"
@@ -224,66 +223,34 @@ func main() {
 		AgentUsername:       cfg.AgentLoginUsername,
 		AgentSessionTTL:     cfg.AgentSessionTTL,
 	})
-	// The auth interceptor. Built here, after authHandler exists, so a
-	// construction failure exits before anything is served rather than
-	// leaving the server running with nothing enforcing the policy.
+	// The auth interceptor, the audit interceptor and the service gate.
+	// Built here, after authHandler exists, so a construction failure
+	// exits before anything is served rather than leaving the server
+	// running with nothing enforcing the policy. server.NewGuards wires
+	// the three to each other; see it for what each resolves and why.
 	//
-	// S3 of docs/sprint-auth-interceptor.md: it ships in observe mode,
-	// computing the decision and acting on nothing, so its answers can
-	// be compared against the handlers' own gates on real traffic.
-	// AUTH_INTERCEPTOR_MODE=enforce turns it on, which makes S4 a
-	// redeploy rather than a code change.
-	// Maps a resolved session to the three questions the auth level
-	// turns on. Active and Admin are read here, in the one place that
-	// knows what a user record looks like, so internal/authpolicy stays
-	// free of the users package.
-	//
-	// A session that resolves to nothing is an anonymous caller, not an
-	// error: Login refuses every non-active status, so a session only
-	// exists for an account that was active when it was minted, and the
-	// Active check below is about suspension *after* that.
-	// It also attaches the account to the context. The lookup has
-	// already happened to answer the three questions below, and the
-	// handler is about to want the same record; S5 has handlers read it
-	// from the context instead of loading it a second time.
-	resolveCaller := func(ctx context.Context, header http.Header) (authpolicy.Caller, context.Context, error) {
-		u, err := authHandler.LookupSessionUserHeader(ctx, header)
-		if err != nil {
-			return authpolicy.Caller{}, ctx, err
-		}
-		if u == nil {
-			return authpolicy.Caller{}, ctx, nil
-		}
-		return authpolicy.Caller{
-			Authenticated: true,
-			Active:        u.Status == users.StatusActive,
-			Admin:         u.Role == users.RoleAdmin,
-		}, handlers.WithCaller(ctx, u), nil
-	}
-	authInterceptor, err := authpolicy.NewInterceptor(authPolicy, resolveCaller, log)
+	// Service tokens and the PM data API (FSD §5.18, ADR 0034): the
+	// authenticator answers who a bearer token is, and its budgets and
+	// kill switch are what the gate consults.
+	serviceAuth := handlers.NewServiceAuth(log, userRepo, handlers.ServiceAuthConfig{
+		Enabled:          cfg.PMDAPIEnabled,
+		PerMinute:        cfg.PMDRatePerMin,
+		ExportsPerMinute: cfg.PMDExportPerMin,
+	})
+	serviceAuth.Run(ctx)
+	guards, err := server.NewGuards(log, authPolicy, auditPolicy, authHandler, userRepo, serviceAuth)
 	if err != nil {
-		log.Error("auth interceptor init failed, refusing to start",
+		log.Error("interceptor init failed, refusing to start",
 			slog.String("error", err.Error()))
 		os.Exit(1)
 	}
-
-	// The audit interceptor. Its actor comes from the context the auth
-	// interceptor just populated, which is why it is mounted inside that
-	// one; see server.go. The IP hash deliberately reuses the handlers'
-	// scheme so audit_log.ip_hash and events.ip_hash are comparable.
-	auditWriter := auditSink{repo: userRepo}
-	auditInterceptor := auditpolicy.NewInterceptor(
-		auditPolicy, auditWriter,
-		func(ctx context.Context) (int64, bool) {
-			if u := handlers.CallerFromContext(ctx); u != nil {
-				return u.ID, true
-			}
-			return 0, false
-		},
-		handlers.HashClientIP,
-		log,
-	)
 	log.Info("auth interceptor ready, enforcing the declared level")
+	if cfg.PMDAPIEnabled {
+		log.Info("pm data api on", slog.Int("per_minute", serviceAuth.Config().PerMinute),
+			slog.Int("exports_per_minute", serviceAuth.Config().ExportsPerMinute))
+	} else {
+		log.Info("pm data api off: every service token is refused as unavailable (PMD_API_ENABLED)")
+	}
 
 	memberHandler := handlers.NewMember(log, authHandler, userRepo)
 	contactHandler := handlers.NewContact(
@@ -560,6 +527,7 @@ func main() {
 		jdScorer, cfg.JDPipelineTimeout,
 	)
 	adminHandler.SetAgentAccess(cfg.AgentLoginUsername)
+	adminHandler.SetServiceAPIEnabled(cfg.PMDAPIEnabled)
 	adminHandler.SetDTReports(dtReports)
 
 	// Server-side emit points share the one writer.
@@ -596,6 +564,9 @@ func main() {
 	pmWorkflowHandler.SetTurnstile(bots)
 	pmWorkflowHandler.SetEvents(eventWriter)
 	pmWorkflowHandler.SetCollectContact(cfg.PMWCollectContact)
+	// The PM data API reads what the review collects (FSD §5.18).
+	serviceAuth.SetEvents(eventWriter)
+	pmDataHandler := handlers.NewPmData(log, userRepo, serviceAuth)
 	// The requirement editor (FSD §5.15, Phase 0 step 5). The scorer is
 	// nil without a model, and a release then releases without a run.
 	hiringHandler := handlers.NewHiring(log, userRepo, hiringRepo, hiringSettings, jdScorer)
@@ -643,8 +614,9 @@ func main() {
 
 	srv := server.New(cfg, log, server.Deps{
 		AuthPolicy:       authPolicy,
-		AuthInterceptor:  authInterceptor,
-		AuditInterceptor: auditInterceptor,
+		AuthInterceptor:  guards.Auth,
+		AuditInterceptor: guards.Audit,
+		ServiceGate:      guards.Gate,
 		Sidecar:          sc,
 		DB:               pool,
 		Auth:             authHandler,
@@ -660,6 +632,7 @@ func main() {
 		DecisionTest:     decisionTestHandler,
 		Pilot:            pilotHandler,
 		PmWorkflow:       pmWorkflowHandler,
+		PmData:           pmDataHandler,
 		Hiring:           hiringHandler,
 		// The public "how it works" page reads the same views the gate does.
 		Users: userRepo,
@@ -780,21 +753,4 @@ func main() {
 		os.Exit(1)
 	}
 	log.Info("shutdown complete")
-}
-
-// auditSink adapts the user repository to auditpolicy.Writer. The two
-// packages are kept apart on purpose: auditpolicy knows about Connect
-// and nothing about SQL, the repository knows about SQL and nothing
-// about Connect, and this is the one place that knows both.
-type auditSink struct{ repo *users.Repo }
-
-func (a auditSink) WriteAudit(ctx context.Context, e auditpolicy.Entry) error {
-	return a.repo.WriteAuditEntry(ctx, users.AuditEntry{
-		ActorUserID: e.ActorUserID,
-		Action:      e.Action,
-		TargetType:  e.TargetType,
-		TargetID:    e.TargetID,
-		Payload:     e.Payload,
-		IPHash:      e.IPHash,
-	})
 }

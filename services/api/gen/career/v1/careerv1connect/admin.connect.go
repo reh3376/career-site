@@ -77,6 +77,18 @@ const (
 	// AdminServiceRevokeAgentSessionsProcedure is the fully-qualified name of the AdminService's
 	// RevokeAgentSessions RPC.
 	AdminServiceRevokeAgentSessionsProcedure = "/career.v1.AdminService/RevokeAgentSessions"
+	// AdminServiceCreateServiceTokenProcedure is the fully-qualified name of the AdminService's
+	// CreateServiceToken RPC.
+	AdminServiceCreateServiceTokenProcedure = "/career.v1.AdminService/CreateServiceToken"
+	// AdminServiceListServiceTokensProcedure is the fully-qualified name of the AdminService's
+	// ListServiceTokens RPC.
+	AdminServiceListServiceTokensProcedure = "/career.v1.AdminService/ListServiceTokens"
+	// AdminServiceRevokeServiceTokenProcedure is the fully-qualified name of the AdminService's
+	// RevokeServiceToken RPC.
+	AdminServiceRevokeServiceTokenProcedure = "/career.v1.AdminService/RevokeServiceToken"
+	// AdminServiceGetServiceTokenUsageProcedure is the fully-qualified name of the AdminService's
+	// GetServiceTokenUsage RPC.
+	AdminServiceGetServiceTokenUsageProcedure = "/career.v1.AdminService/GetServiceTokenUsage"
 	// AdminServiceGetReviewQueueProcedure is the fully-qualified name of the AdminService's
 	// GetReviewQueue RPC.
 	AdminServiceGetReviewQueueProcedure = "/career.v1.AdminService/GetReviewQueue"
@@ -339,6 +351,18 @@ type AdminServiceClient interface {
 	RevokeAgentPassword(context.Context, *connect.Request[v1.RevokeAgentPasswordRequest]) (*connect.Response[v1.RevokeAgentPasswordResponse], error)
 	// Ends every live session of the agent account.
 	RevokeAgentSessions(context.Context, *connect.Request[v1.RevokeAgentSessionsRequest]) (*connect.Response[v1.RevokeAgentSessionsResponse], error)
+	// Creates a scoped service token for a program that reads the PM data
+	// API (FR-PMD-02, ADR 0034). The token is returned once, here, and
+	// only the SHA-256 of its secret is stored.
+	CreateServiceToken(context.Context, *connect.Request[v1.CreateServiceTokenRequest]) (*connect.Response[v1.CreateServiceTokenResponse], error)
+	// Lists every service token by state, with its scopes and its use.
+	// Secrets and their hashes never leave the server.
+	ListServiceTokens(context.Context, *connect.Request[v1.ListServiceTokensRequest]) (*connect.Response[v1.ListServiceTokensResponse], error)
+	// Revokes a service token. It is refused from the next request on;
+	// nothing caches a token.
+	RevokeServiceToken(context.Context, *connect.Request[v1.RevokeServiceTokenRequest]) (*connect.Response[v1.RevokeServiceTokenResponse], error)
+	// The last hundred calls one service token made, from the audit log.
+	GetServiceTokenUsage(context.Context, *connect.Request[v1.GetServiceTokenUsageRequest]) (*connect.Response[v1.GetServiceTokenUsageResponse], error)
 	// Lists items needing the owner's attention: negative feedback,
 	// "I don't know" answers, escalations, and out-of-scope refusals.
 	GetReviewQueue(context.Context, *connect.Request[v1.GetReviewQueueRequest]) (*connect.Response[v1.GetReviewQueueResponse], error)
@@ -745,6 +769,30 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+AdminServiceRevokeAgentSessionsProcedure,
 			connect.WithSchema(adminServiceMethods.ByName("RevokeAgentSessions")),
+			connect.WithClientOptions(opts...),
+		),
+		createServiceToken: connect.NewClient[v1.CreateServiceTokenRequest, v1.CreateServiceTokenResponse](
+			httpClient,
+			baseURL+AdminServiceCreateServiceTokenProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("CreateServiceToken")),
+			connect.WithClientOptions(opts...),
+		),
+		listServiceTokens: connect.NewClient[v1.ListServiceTokensRequest, v1.ListServiceTokensResponse](
+			httpClient,
+			baseURL+AdminServiceListServiceTokensProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("ListServiceTokens")),
+			connect.WithClientOptions(opts...),
+		),
+		revokeServiceToken: connect.NewClient[v1.RevokeServiceTokenRequest, v1.RevokeServiceTokenResponse](
+			httpClient,
+			baseURL+AdminServiceRevokeServiceTokenProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("RevokeServiceToken")),
+			connect.WithClientOptions(opts...),
+		),
+		getServiceTokenUsage: connect.NewClient[v1.GetServiceTokenUsageRequest, v1.GetServiceTokenUsageResponse](
+			httpClient,
+			baseURL+AdminServiceGetServiceTokenUsageProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("GetServiceTokenUsage")),
 			connect.WithClientOptions(opts...),
 		),
 		getReviewQueue: connect.NewClient[v1.GetReviewQueueRequest, v1.GetReviewQueueResponse](
@@ -1225,6 +1273,10 @@ type adminServiceClient struct {
 	listAgentPasswords         *connect.Client[v1.ListAgentPasswordsRequest, v1.ListAgentPasswordsResponse]
 	revokeAgentPassword        *connect.Client[v1.RevokeAgentPasswordRequest, v1.RevokeAgentPasswordResponse]
 	revokeAgentSessions        *connect.Client[v1.RevokeAgentSessionsRequest, v1.RevokeAgentSessionsResponse]
+	createServiceToken         *connect.Client[v1.CreateServiceTokenRequest, v1.CreateServiceTokenResponse]
+	listServiceTokens          *connect.Client[v1.ListServiceTokensRequest, v1.ListServiceTokensResponse]
+	revokeServiceToken         *connect.Client[v1.RevokeServiceTokenRequest, v1.RevokeServiceTokenResponse]
+	getServiceTokenUsage       *connect.Client[v1.GetServiceTokenUsageRequest, v1.GetServiceTokenUsageResponse]
 	getReviewQueue             *connect.Client[v1.GetReviewQueueRequest, v1.GetReviewQueueResponse]
 	resolveReviewItem          *connect.Client[v1.ResolveReviewItemRequest, v1.ResolveReviewItemResponse]
 	replyEscalation            *connect.Client[v1.ReplyEscalationRequest, v1.ReplyEscalationResponse]
@@ -1357,6 +1409,26 @@ func (c *adminServiceClient) RevokeAgentPassword(ctx context.Context, req *conne
 // RevokeAgentSessions calls career.v1.AdminService.RevokeAgentSessions.
 func (c *adminServiceClient) RevokeAgentSessions(ctx context.Context, req *connect.Request[v1.RevokeAgentSessionsRequest]) (*connect.Response[v1.RevokeAgentSessionsResponse], error) {
 	return c.revokeAgentSessions.CallUnary(ctx, req)
+}
+
+// CreateServiceToken calls career.v1.AdminService.CreateServiceToken.
+func (c *adminServiceClient) CreateServiceToken(ctx context.Context, req *connect.Request[v1.CreateServiceTokenRequest]) (*connect.Response[v1.CreateServiceTokenResponse], error) {
+	return c.createServiceToken.CallUnary(ctx, req)
+}
+
+// ListServiceTokens calls career.v1.AdminService.ListServiceTokens.
+func (c *adminServiceClient) ListServiceTokens(ctx context.Context, req *connect.Request[v1.ListServiceTokensRequest]) (*connect.Response[v1.ListServiceTokensResponse], error) {
+	return c.listServiceTokens.CallUnary(ctx, req)
+}
+
+// RevokeServiceToken calls career.v1.AdminService.RevokeServiceToken.
+func (c *adminServiceClient) RevokeServiceToken(ctx context.Context, req *connect.Request[v1.RevokeServiceTokenRequest]) (*connect.Response[v1.RevokeServiceTokenResponse], error) {
+	return c.revokeServiceToken.CallUnary(ctx, req)
+}
+
+// GetServiceTokenUsage calls career.v1.AdminService.GetServiceTokenUsage.
+func (c *adminServiceClient) GetServiceTokenUsage(ctx context.Context, req *connect.Request[v1.GetServiceTokenUsageRequest]) (*connect.Response[v1.GetServiceTokenUsageResponse], error) {
+	return c.getServiceTokenUsage.CallUnary(ctx, req)
 }
 
 // GetReviewQueue calls career.v1.AdminService.GetReviewQueue.
@@ -1782,6 +1854,18 @@ type AdminServiceHandler interface {
 	RevokeAgentPassword(context.Context, *connect.Request[v1.RevokeAgentPasswordRequest]) (*connect.Response[v1.RevokeAgentPasswordResponse], error)
 	// Ends every live session of the agent account.
 	RevokeAgentSessions(context.Context, *connect.Request[v1.RevokeAgentSessionsRequest]) (*connect.Response[v1.RevokeAgentSessionsResponse], error)
+	// Creates a scoped service token for a program that reads the PM data
+	// API (FR-PMD-02, ADR 0034). The token is returned once, here, and
+	// only the SHA-256 of its secret is stored.
+	CreateServiceToken(context.Context, *connect.Request[v1.CreateServiceTokenRequest]) (*connect.Response[v1.CreateServiceTokenResponse], error)
+	// Lists every service token by state, with its scopes and its use.
+	// Secrets and their hashes never leave the server.
+	ListServiceTokens(context.Context, *connect.Request[v1.ListServiceTokensRequest]) (*connect.Response[v1.ListServiceTokensResponse], error)
+	// Revokes a service token. It is refused from the next request on;
+	// nothing caches a token.
+	RevokeServiceToken(context.Context, *connect.Request[v1.RevokeServiceTokenRequest]) (*connect.Response[v1.RevokeServiceTokenResponse], error)
+	// The last hundred calls one service token made, from the audit log.
+	GetServiceTokenUsage(context.Context, *connect.Request[v1.GetServiceTokenUsageRequest]) (*connect.Response[v1.GetServiceTokenUsageResponse], error)
 	// Lists items needing the owner's attention: negative feedback,
 	// "I don't know" answers, escalations, and out-of-scope refusals.
 	GetReviewQueue(context.Context, *connect.Request[v1.GetReviewQueueRequest]) (*connect.Response[v1.GetReviewQueueResponse], error)
@@ -2184,6 +2268,30 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		AdminServiceRevokeAgentSessionsProcedure,
 		svc.RevokeAgentSessions,
 		connect.WithSchema(adminServiceMethods.ByName("RevokeAgentSessions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceCreateServiceTokenHandler := connect.NewUnaryHandler(
+		AdminServiceCreateServiceTokenProcedure,
+		svc.CreateServiceToken,
+		connect.WithSchema(adminServiceMethods.ByName("CreateServiceToken")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceListServiceTokensHandler := connect.NewUnaryHandler(
+		AdminServiceListServiceTokensProcedure,
+		svc.ListServiceTokens,
+		connect.WithSchema(adminServiceMethods.ByName("ListServiceTokens")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceRevokeServiceTokenHandler := connect.NewUnaryHandler(
+		AdminServiceRevokeServiceTokenProcedure,
+		svc.RevokeServiceToken,
+		connect.WithSchema(adminServiceMethods.ByName("RevokeServiceToken")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceGetServiceTokenUsageHandler := connect.NewUnaryHandler(
+		AdminServiceGetServiceTokenUsageProcedure,
+		svc.GetServiceTokenUsage,
+		connect.WithSchema(adminServiceMethods.ByName("GetServiceTokenUsage")),
 		connect.WithHandlerOptions(opts...),
 	)
 	adminServiceGetReviewQueueHandler := connect.NewUnaryHandler(
@@ -2672,6 +2780,14 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 			adminServiceRevokeAgentPasswordHandler.ServeHTTP(w, r)
 		case AdminServiceRevokeAgentSessionsProcedure:
 			adminServiceRevokeAgentSessionsHandler.ServeHTTP(w, r)
+		case AdminServiceCreateServiceTokenProcedure:
+			adminServiceCreateServiceTokenHandler.ServeHTTP(w, r)
+		case AdminServiceListServiceTokensProcedure:
+			adminServiceListServiceTokensHandler.ServeHTTP(w, r)
+		case AdminServiceRevokeServiceTokenProcedure:
+			adminServiceRevokeServiceTokenHandler.ServeHTTP(w, r)
+		case AdminServiceGetServiceTokenUsageProcedure:
+			adminServiceGetServiceTokenUsageHandler.ServeHTTP(w, r)
 		case AdminServiceGetReviewQueueProcedure:
 			adminServiceGetReviewQueueHandler.ServeHTTP(w, r)
 		case AdminServiceResolveReviewItemProcedure:
@@ -2877,6 +2993,22 @@ func (UnimplementedAdminServiceHandler) RevokeAgentPassword(context.Context, *co
 
 func (UnimplementedAdminServiceHandler) RevokeAgentSessions(context.Context, *connect.Request[v1.RevokeAgentSessionsRequest]) (*connect.Response[v1.RevokeAgentSessionsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("career.v1.AdminService.RevokeAgentSessions is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) CreateServiceToken(context.Context, *connect.Request[v1.CreateServiceTokenRequest]) (*connect.Response[v1.CreateServiceTokenResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("career.v1.AdminService.CreateServiceToken is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) ListServiceTokens(context.Context, *connect.Request[v1.ListServiceTokensRequest]) (*connect.Response[v1.ListServiceTokensResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("career.v1.AdminService.ListServiceTokens is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) RevokeServiceToken(context.Context, *connect.Request[v1.RevokeServiceTokenRequest]) (*connect.Response[v1.RevokeServiceTokenResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("career.v1.AdminService.RevokeServiceToken is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) GetServiceTokenUsage(context.Context, *connect.Request[v1.GetServiceTokenUsageRequest]) (*connect.Response[v1.GetServiceTokenUsageResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("career.v1.AdminService.GetServiceTokenUsage is not implemented"))
 }
 
 func (UnimplementedAdminServiceHandler) GetReviewQueue(context.Context, *connect.Request[v1.GetReviewQueueRequest]) (*connect.Response[v1.GetReviewQueueResponse], error) {

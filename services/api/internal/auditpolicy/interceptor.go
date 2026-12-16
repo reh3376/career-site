@@ -16,11 +16,15 @@ import (
 // the repository, and the repository never learns about Connect.
 type Entry struct {
 	ActorUserID *int64
-	Action      string
-	TargetType  string
-	TargetID    string
-	Payload     map[string]any
-	IPHash      []byte
+	// ActorServiceToken is the public id of the service token that made
+	// the call, for a SERVICE procedure (ADR 0034). A row has a person
+	// or a token as its actor, never both.
+	ActorServiceToken string
+	Action            string
+	TargetType        string
+	TargetID          string
+	Payload           map[string]any
+	IPHash            []byte
 }
 
 // Writer persists an audit entry. internal/users.Repo satisfies this
@@ -38,6 +42,11 @@ type Writer interface {
 // dropping it. An admin action whose actor we failed to resolve is still
 // an admin action, and a missing row would be the worse outcome.
 type ActorFunc func(ctx context.Context) (userID int64, ok bool)
+
+// ServiceActorFunc resolves the service token that made the call, from
+// the context the auth interceptor populated. ok is false for a call a
+// person made.
+type ServiceActorFunc func(ctx context.Context) (tokenID string, ok bool)
 
 // IPHashFunc hashes the client address with whatever salt and truncation
 // the rest of the service uses, so audit_log.ip_hash is comparable with
@@ -64,12 +73,19 @@ type IPHashFunc func(addr string) []byte
 //     against holding a background goroutine per admin call. Admin
 //     mutations are short and the console does not cancel them.
 type Interceptor struct {
-	policy Map
-	writer Writer
-	actor  ActorFunc
-	hashIP IPHashFunc
-	log    *slog.Logger
+	policy       Map
+	writer       Writer
+	actor        ActorFunc
+	serviceActor ServiceActorFunc
+	hashIP       IPHashFunc
+	log          *slog.Logger
 }
+
+// RecordServiceActorsWith wires the reader for the service token on a
+// request's context. Without one, a SERVICE call is recorded with no
+// actor, which is a row that says less than it should and is still
+// better than no row.
+func (i *Interceptor) RecordServiceActorsWith(f ServiceActorFunc) { i.serviceActor = f }
 
 func NewInterceptor(policy Map, w Writer, actor ActorFunc, hashIP IPHashFunc, log *slog.Logger) *Interceptor {
 	return &Interceptor{policy: policy, writer: w, actor: actor, hashIP: hashIP, log: log}
@@ -83,7 +99,7 @@ func (i *Interceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 		if !i.policy.Recorded(req.Spec().Procedure) {
 			return resp, err
 		}
-		i.record(ctx, req, err)
+		i.record(ctx, req, resp, err)
 		return resp, err
 	}
 }
@@ -103,13 +119,25 @@ func (i *Interceptor) WrapStreamingClient(next connect.StreamingClientFunc) conn
 	return next
 }
 
-func (i *Interceptor) record(ctx context.Context, req connect.AnyRequest, callErr error) {
+func (i *Interceptor) record(ctx context.Context, req connect.AnyRequest, resp connect.AnyResponse, callErr error) {
 	e := Entry{
 		Action:  req.Spec().Procedure,
 		Payload: map[string]any{"outcome": outcomeOf(callErr)},
 	}
 	if id, ok := i.actor(ctx); ok {
 		e.ActorUserID = &id
+	}
+	if i.serviceActor != nil {
+		if id, ok := i.serviceActor(ctx); ok {
+			e.ActorServiceToken = id
+		}
+	}
+	// How much left the server, where the response says. Only the
+	// count: an audit row is not a second copy of the data.
+	if callErr == nil && resp != nil {
+		if n, ok := rowCountOf(resp.Any()); ok {
+			e.Payload["row_count"] = n
+		}
 	}
 	if i.hashIP != nil {
 		e.IPHash = i.hashIP(clientAddr(req))
@@ -131,6 +159,24 @@ func (i *Interceptor) record(ctx context.Context, req connect.AnyRequest, callEr
 			slog.String("action", e.Action),
 			slog.String("error", err.Error()))
 	}
+}
+
+// rowCountOf reads a response's `row_count` field, if it has one.
+func rowCountOf(v any) (int64, bool) {
+	msg, ok := v.(proto.Message)
+	if !ok || msg == nil {
+		return 0, false
+	}
+	refl := msg.ProtoReflect()
+	fd := refl.Descriptor().Fields().ByName("row_count")
+	if fd == nil || fd.IsList() {
+		return 0, false
+	}
+	switch fd.Kind() {
+	case protoreflect.Int32Kind, protoreflect.Int64Kind:
+		return refl.Get(fd).Int(), true
+	}
+	return 0, false
 }
 
 func outcomeOf(err error) string {
@@ -181,6 +227,7 @@ var targetFields = []struct {
 	{"escalation_id", "escalation"},
 	{"session_key", "decision_test_session"},
 	{"respondent_id", "pmw_respondent"},
+	{"token_id", "service_token"},
 	// Before item_id, which names a different thing: a follow-up
 	// question to the candidate and the questionnaire it belongs to.
 	{"clarification_item_id", "clarification_item"},
@@ -234,6 +281,18 @@ var extras = map[string][]string{
 	"/career.v1.PmWorkflowService/GetPmWorkflowDataset":    {"dataset", "scope"},
 	// The reason for an edit is the point of recording one (FR-HF-03).
 	"/career.v1.HiringService/UpdateRequirement": {"edit_reason"},
+	// What a service token was given is the point of the row (FR-PMD-09).
+	// The scopes are a closed vocabulary and safe to keep whole.
+	"/career.v1.AdminService/CreateServiceToken": {"name", "scopes", "expires_in_days"},
+	// What a service token asked for: the scope, the dataset, the
+	// format and the page size, and how many respondents it named,
+	// never which. A request's ids are not a thing to copy into a log
+	// row after row; the one-respondent call records its id as the
+	// target, like every other.
+	"/career.v1.PmDataService/ListPmRespondents": {"scope", "form_version", "page_size"},
+	"/career.v1.PmDataService/ExportPmDataset":   {"dataset", "scope", "format", "respondent_ids#count"},
+	"/career.v1.PmDataService/GetPmInstrument":   {"form_version"},
+	"/career.v1.PmDataService/ListPmRemovals":    {"scope", "page_size"},
 }
 
 const maxExtraLen = 2000
@@ -253,12 +312,30 @@ func extrasOf(procedure string, msg proto.Message) map[string]any {
 		}
 	}
 	for _, name := range extras[procedure] {
+		// "field#count" keeps how many values a repeated field held and
+		// none of them.
+		name, countOnly := strings.CutSuffix(name, "#count")
 		fd := fields.ByName(protoreflect.Name(name))
 		if fd == nil {
 			continue
 		}
 		v := refl.Get(fd)
+		if fd.IsList() {
+			list := v.List()
+			if countOnly {
+				out[name+"_count"] = list.Len()
+				continue
+			}
+			vals := make([]string, 0, list.Len())
+			for i := range list.Len() {
+				vals = append(vals, truncate(list.Get(i).String()))
+			}
+			out[name] = vals
+			continue
+		}
 		switch fd.Kind() {
+		case protoreflect.Int32Kind, protoreflect.Int64Kind:
+			out[name] = v.Int()
 		case protoreflect.StringKind:
 			if s := v.String(); s != "" {
 				out[name] = truncate(s)

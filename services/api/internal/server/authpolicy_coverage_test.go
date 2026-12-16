@@ -41,11 +41,11 @@ func TestPolicyCoverageReportsMountedAndUnmounted(t *testing.T) {
 	if !strings.Contains(out, "auth policy coverage") {
 		t.Fatalf("the coverage line was never logged:\n%s", out)
 	}
-	// The summary has to carry real figures. "188 methods" rather than
+	// The summary has to carry real figures. "198 methods" rather than
 	// a count of what happened to be mounted, because the map is the
 	// whole contract and the mounted subset is a property of this
 	// process.
-	for _, want := range []string{"188 methods", "admin=116", "mounted_services=1"} {
+	for _, want := range []string{"198 methods", "admin=120", "service=6", "mounted_services=1"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("coverage log is missing %q:\n%s", want, out)
 		}
@@ -97,29 +97,34 @@ func TestPolicyCoverageWithEveryServiceMounted(t *testing.T) {
 	var buf bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	New(config.Config{Addr: ":0"}, log, Deps{
-		AuthPolicy:   policy,
-		Auth:         &handlers.Auth{},
-		Member:       &handlers.Member{},
-		Contact:      &handlers.Contact{},
-		Admin:        &handlers.Admin{},
-		Activity:     &handlers.Activity{},
-		Jd:           &handlers.Jd{},
-		Meetings:     &handlers.Meetings{},
-		Chat:         &handlers.Chat{},
-		Events:       &handlers.Events{},
-		DecisionTest: &handlers.DecisionTest{},
-		Pilot:        &handlers.Pilot{},
-		PmWorkflow:   &handlers.PmWorkflow{},
-		Hiring:       &handlers.Hiring{},
+		AuthPolicy: policy,
+		// The PM data API is mounted only with the auth interceptor and
+		// the service gate, so the count of what is served needs both.
+		AuthInterceptor: anonymousInterceptor(t, policy),
+		ServiceGate:     openGate(t, policy),
+		Auth:            &handlers.Auth{},
+		Member:          &handlers.Member{},
+		Contact:         &handlers.Contact{},
+		Admin:           &handlers.Admin{},
+		Activity:        &handlers.Activity{},
+		Jd:              &handlers.Jd{},
+		Meetings:        &handlers.Meetings{},
+		Chat:            &handlers.Chat{},
+		Events:          &handlers.Events{},
+		DecisionTest:    &handlers.DecisionTest{},
+		Pilot:           &handlers.Pilot{},
+		PmWorkflow:      &handlers.PmWorkflow{},
+		PmData:          &handlers.PmData{},
+		Hiring:          &handlers.Hiring{},
 	}).routes()
 	out := buf.String()
 
 	for _, want := range []string{
-		"mounted_services=14",
-		// 188 declared minus the 8 on services nothing mounts. Asserted
+		"mounted_services=15",
+		// 198 declared minus the 8 on services nothing mounts. Asserted
 		// exactly: this is the number of procedures the S4 interceptor
 		// will be deciding on, and it should not drift unnoticed.
-		"procedures_served=180",
+		"procedures_served=190",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("coverage log is missing %q:\n%s", want, out)
