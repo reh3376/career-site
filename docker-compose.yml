@@ -77,6 +77,12 @@ services:
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
       PWNED_CHECK_ENABLED: "0"
+      # PM data API (docs/pm-data-api.md). On in dev, so a token made on
+      # /admin/service-tokens can be tried at once; PMD_API_ENABLED=0 in
+      # the repo-root .env shows what a switched-off server answers.
+      PMD_API_ENABLED: ${PMD_API_ENABLED:-1}
+      PMD_RATE_PER_MIN: ${PMD_RATE_PER_MIN:-60}
+      PMD_EXPORT_PER_MIN: ${PMD_EXPORT_PER_MIN:-10}
       # Cloudflare Turnstile. Optional in dev: empty wires turnstile.Noop
       # so registration and the contact form work without a Cloudflare
       # account. Set it in the repo-root .env to exercise the real check

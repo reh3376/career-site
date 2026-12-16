@@ -61,6 +61,30 @@ v2c_own=no
 if echo "$v2ccsp" | grep -q 'challenges.cloudflare.com' && ! echo "$v2ccsp" | grep -q 'api.pwnedpasswords.com'; then v2c_own=yes; fi
 check "/v2c/ carries the translator's own CSP, not the site's -> $v2c_own" "[ '$v2c_own' = yes ]"
 
+# The PM workflow review and its data API (docs/pm-data-api.md). The
+# survey is public; the data API answers a service token and nothing
+# else, so from outside, with no token, the only right answer is the
+# one refusal every unusable token gets. A 404 here means the service
+# is not mounted, and a 200 means it is open.
+#
+# Two probes and no more. Each is a failed authentication, and an
+# address is allowed ten of those in fifteen minutes before the api
+# turns it away, valid token or not: probing all six methods on two
+# deploys in a row would lock the owner's own address out.
+echo "-- PM workflow review and its data API"
+code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$BASE/pm_workflow")
+check "GET /pm_workflow (anonymous) -> $code" "[ '$code' = '200' ]"
+code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$BASE/admin/service-tokens")
+check "GET /admin/service-tokens (anonymous) -> $code, redirected" "[ '$code' = '307' ] || [ '$code' = '302' ]"
+for method in GetPmDataManifest ExportPmDataset; do
+  out=$(curl -s -w '\n%{http_code}' --max-time 20 -X POST \
+    -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' -d '{}' \
+    "$BASE/api/career.v1.PmDataService/$method")
+  code=$(printf '%s' "$out" | tail -n1)
+  refused=no; printf '%s' "$out" | grep -q '"invalid service token"' && refused=yes
+  check "PmDataService/$method with no token -> $code, refused as an invalid token" "[ '$code' = '401' ] && [ '$refused' = yes ]"
+done
+
 # The gallery serves a subset anonymously; if the filter broke, every
 # photo would be public. Counting the rendered derivatives is the
 # cheapest way to notice from outside.

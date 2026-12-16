@@ -106,6 +106,17 @@ The export builder at `/admin/pm-workflow/export` (FR-PMW-17) reads the same vie
 
 Never exported: `pmw_contacts`, `review_note`, the internal id. CSV cells that start with `= + - @` are prefixed with `'` so a spreadsheet does not run them as formulas.
 
+## Reading the data with a program (migration 00083)
+
+The owner asked on 2026-12-15 for the same data to be readable by a program, since the purpose of the survey is the data. `PmDataService` (FSD §5.18, [ADR 0034](adr/0034-a-service-auth-level-for-programs.md)) is that: six read-only procedures a scoped service token opens and no session does. The reference, with examples and a test plan for whoever is handed a token, is [`pm-data-api.md`](pm-data-api.md).
+
+- **Tokens** are made on `/admin/service-tokens`: a name, the scopes, 30, 90 or 365 days. The token is shown once and only a hash of its secret is kept. The page lists each token's state, last use and call count, shows its last hundred calls, and revokes it.
+- **Scopes** are `pmw.read.curated`, `pmw.read.usable` and `pmw.read.test`, and a request names `curated`, `usable` or `test`. The first two are the export's own filters, so the console and the API cannot come to mean different things by them. `test` differs in one way: the console shows every test run, and the API never serves an excluded response at any scope, a test run included. There is no `everything`.
+- **What it reads** is the six views and `pmw_instruments.definition`, and nothing else. `v_pmw_respondents` gains `updated_at` as its last column, which is what a caller syncs changes by; it shows in the console's respondents export too.
+- **Removals** (`v_pmw_removals`, `ListPmRemovals`): the ids that have left a scope, as an id, a time and a reason. `withdrawn` is a deleted response, gone from every scope. `out_of_scope` is a stored response that was once readable at the scope and no longer is, worked out from its history: once accepted and not curated now; once real and not usable now; once a test run and not one now. The owner's decision B: a holder of copies must be able to purge them.
+- **Never served**, by construction and not by a scope that could be granted: `pmw_contacts` (the consent says the address is kept out of every dataset), `review_note`, the review history and who made it, excluded responses, withdrawn responses beyond their id, and the survey's contact messages.
+- **Every call is audited** against the token, with what was asked for and how many rows came back, never which respondents and never the data. `PMD_API_ENABLED=0` refuses every token at once.
+
 ## Abuse controls
 
 - Turnstile on `SubmitPmWorkflow` (fail-open if Cloudflare is unreachable, like the decision test).

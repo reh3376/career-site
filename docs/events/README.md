@@ -114,6 +114,9 @@ and this table mirrors it. Add a name in both places in the same PR.
 | `agent.login` | | `user_id`, `password_id` | the agent account signed in with a one-time password (FR-AUTH-20); `login.success` fires too |
 | `agent.password_created` | | `password_id` | an admin created a one-time agent password, revoking any live one |
 | `agent.password_revoked` | | `password_id` | an admin revoked a live agent password by hand |
+| `service_token.created` | | `token_id`, `scopes`, `expires_in_days` | an admin created a service token for the PM data API (FR-PMD-02). The token's public id only; the token itself is in no event, log or audit row |
+| `service_token.revoked` | | `token_id` | an admin revoked a service token |
+| `pmd.auth_failed` | | `token_id`, `reason` | a call to the PM data API carried no usable token. `reason` is `missing`, `malformed`, `unknown`, `wrong_secret`, `expired` or `revoked`; `token_id` is the public id when the token named one, else empty. The caller is told none of this (FR-PMD-04). At most ten per address in fifteen minutes, since the address is then turned away before this is reached |
 | `agent.sessions_revoked` | | `count` | an admin ended every live agent session |
 | `pilot.consent` | | `user_id` | a participant consented and a pilot session opened (FSD FR-PLT-03) |
 | `pilot.section_submitted` | | `section` | a survey section was submitted |
