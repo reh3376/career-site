@@ -29,7 +29,7 @@ func groupSchema(t *testing.T) *Schema {
 				{Name: "user_id", Type: TypeString, Operators: textOps, Measures: countOnly, RowsOnly: true},
 				{Name: "submitted_at", Type: TypeTime, Operators: numOps, Groupable: true, Measures: timeFns},
 				{Name: "form_version", Type: TypeEnum, Operators: enumOps, Allowed: []string{"v1", "v2"}, Groupable: true, Measures: labelFns},
-				{Name: "role", Type: TypeEnum, Operators: enumOps, Allowed: []string{"Project manager", "Estimator"}, Groupable: true, Measures: labelFns},
+				{Name: "role", Type: TypeEnum, Operators: enumOps, Allowed: []string{"Project manager", "Estimator", "Other"}, Groupable: true, Measures: labelFns, Typed: "Other"},
 				{Name: "firm_size", Type: TypeEnum, Operators: sizeOps, Groupable: true, Measures: labelFns,
 					Order: []string{"1-10", "11-50", "51-200"}, Allowed: []string{"1-10", "11-50", "51-200"}},
 				{Name: "active_jobs", Type: TypeInt, Operators: numOps, Groupable: true, Measures: numberFns},
@@ -226,7 +226,7 @@ func TestNoRequestTextReachesAGroupedStatement(t *testing.T) {
 func TestAGroupedStatementReadsOnlyTheViews(t *testing.T) {
 	s := groupSchema(t)
 	from := regexp.MustCompile(`(?i)\b(?:from|join)\s+(\S+)`)
-	steps := regexp.MustCompile(`^(b|g|s|h|t|q\)?|d[0-9]+)\)?,?$`)
+	steps := regexp.MustCompile(`^(b|g|s|h|t|w|q\)?|[do][0-9]+)\)?,?$`)
 	parted := Request{Dataset: "tasks", Scope: "test", Select: []string{"task_id", "respondent.role"}, Where: leaf("pain", "gte", 4.0),
 		OrderBy: []OrderKey{{Col: "hours", Dir: "desc"}}, PartitionBy: []string{"respondent.role", "task_id"}, LimitPerGroup: 2}
 	for name, r := range map[string]Request{"grouped": fullGroup(), "partitioned": parted} {
@@ -272,7 +272,7 @@ func TestAGroupedStatementDropsSmallGroupsBeforeAnythingReadsThem(t *testing.T) 
 			}
 			return i
 		}
-		cut := regexp.MustCompile(`FROM g( LEFT JOIN d[0-9]+ ON \([^)]*\))* WHERE g\.n >= \$[0-9]+::int\)`)
+		cut := regexp.MustCompile(`FROM g( LEFT JOIN [do][0-9]+ ON \([^)]*\))* WHERE g\.n >= \$[0-9]+::int\)`)
 		if len(cut.FindAllString(sql, -1)) != 1 {
 			t.Fatalf("%s does not cut the groups to the minimum exactly once:\n%s", what, sql)
 		}
@@ -293,15 +293,194 @@ func TestAGroupedStatementDropsSmallGroupsBeforeAnythingReadsThem(t *testing.T) 
 		}
 	}
 	// What was left out is counted from the groups under the minimum,
-	// and returns two numbers and no key.
+	// and returns three numbers and no key: the groups, the respondents
+	// in them, and everybody the question matches.
 	stats := every(t, p)["what was left out"].sql
-	if !regexp.MustCompile(`SELECT \(SELECT count\(\*\) FROM g WHERE n < \$[0-9]+::int\), \(SELECT count\(DISTINCT u\) FROM b\)$`).MatchString(stats) {
-		t.Errorf("what was left out is not two counts:\n%s", stats)
+	if !regexp.MustCompile(`\) q\) SELECT \(SELECT count\(\*\) FROM \(SELECT DISTINCT g1, g2, g3, g4 FROM w WHERE n < (\$[0-9]+)::int\) q\), \(SELECT count\(DISTINCT u\) FROM w WHERE n < (\$[0-9]+)::int\), \(SELECT count\(DISTINCT u\) FROM b\)$`).MatchString(stats) {
+		t.Errorf("what was left out is not three counts:\n%s", stats)
+	}
+	// A group is sized there as it is in a page: by its respondents,
+	// each counted once.
+	if !strings.Contains(stats, ", w AS (SELECT g1, g2, g3, g4, u, count(*) OVER (PARTITION BY g1, g2, g3, g4) AS n FROM (SELECT DISTINCT g1, g2, g3, g4, u FROM b) q)") {
+		t.Errorf("what was left out does not size a group by its respondents:\n%s", stats)
 	}
 	// The minimum is bound, never written, and is the number compiled
 	// with.
 	if got := every(t, p)["the total"].args; !slices.Contains(got, any(5)) {
 		t.Errorf("the total is not handed the minimum group size: %v", got)
+	}
+}
+
+// A figure worked out from a column is about the respondents who gave
+// the column a value, and they can be fewer than the group. Read off
+// the statement: every such figure is given only when at least the
+// minimum of the group's respondents have a value, the count of values
+// included, and a count of rows, which reads no column, is given as it
+// is.
+func TestAFigureFromAColumnNeedsEnoughRespondentsWhoGaveIt(t *testing.T) {
+	r := Request{Dataset: "tasks", Scope: "usable", MinGroup: 5, GroupBy: []GroupKey{{Col: "respondent.role"}}}
+	fns := []string{"count", "sum", "mean", "min", "max", "median", "p25", "p75", "p90", "stddev"}
+	r.Measures = []Measure{{Fn: "count", As: "rows"}}
+	for _, fn := range fns {
+		r.Measures = append(r.Measures, Measure{Fn: fn, Col: "hours", As: "m_" + fn})
+	}
+	// Ten is the most one query takes, so the count of rows goes alone.
+	r.Measures = r.Measures[1:]
+	p, err := Compile(groupSchema(t), r, all)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for what, st := range every(t, p) {
+		if what == "what was left out" {
+			continue
+		}
+		for j := range fns {
+			n := strconv.Itoa(j + 1)
+			held := regexp.MustCompile(`, CASE WHEN count\(DISTINCT u\) FILTER \(WHERE x` + n + ` IS NOT NULL\) >= (\$[0-9]+)::int THEN [^,]+(, [0-9]+\)::float8)? END AS a` + n + `[, ]`)
+			m := held.FindStringSubmatch(st.sql)
+			if m == nil {
+				t.Fatalf("%s: %s of a column is not held to the respondents who gave it:\n%s", what, fns[j], st.sql)
+			}
+			// The same parameter the groups are cut with.
+			if !strings.Contains(st.sql, "WHERE g.n >= "+m[1]+"::int)") {
+				t.Errorf("%s: %s is held to %s, which is not what the groups are cut to:\n%s", what, fns[j], m[1], st.sql)
+			}
+		}
+		if got := strings.Count(st.sql, " AS a"); got != len(fns) {
+			t.Errorf("%s holds %d aggregates, want %d", what, got, len(fns))
+		}
+	}
+
+	r.Measures = []Measure{{Fn: "count", As: "rows"}, {Fn: "count_respondents", As: "n"}}
+	p, err = Compile(groupSchema(t), r, all)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sql := every(t, p)["the first page"].sql; !strings.Contains(sql, ", count(*) AS a1 FROM b GROUP BY g1)") || strings.Contains(sql, "FILTER") {
+		t.Errorf("a count of rows reads no column and is given as it is:\n%s", sql)
+	}
+}
+
+// A dist and a mode name a value only when at least the minimum of the
+// group's respondents gave it: a value a few gave is left out, name
+// and count, and nothing marks where it was.
+func TestADistAndAModeNameOnlyValuesEnoughRespondentsGave(t *testing.T) {
+	r := Request{Dataset: "tasks", Scope: "usable", MinGroup: 5, GroupBy: []GroupKey{{Col: "respondent.role"}, {Col: "pain"}},
+		Measures: []Measure{{Fn: "count_respondents", As: "n"}, {Fn: "dist", Col: "task_id", As: "which"}, {Fn: "mode", Col: "respondent.form_version", As: "usual"}}}
+	p, err := Compile(groupSchema(t), r, all)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const cells = `FROM (SELECT g1, g2, x%s::text AS v, count(*) AS c FROM b WHERE x%s IS NOT NULL GROUP BY g1, g2, x%s HAVING count(DISTINCT u) >= $K::int) q`
+	for what, st := range every(t, p) {
+		if what == "what was left out" {
+			continue
+		}
+		k := regexp.MustCompile(`WHERE g\.n >= (\$[0-9]+)::int\)`).FindStringSubmatch(st.sql)
+		if k == nil {
+			t.Fatalf("%s does not cut its groups:\n%s", what, st.sql)
+		}
+		of := func(n string) string { return strings.ReplaceAll(strings.ReplaceAll(cells, "%s", n), "$K", k[1]) }
+		dist := ", d2 AS (SELECT g1, g2, jsonb_object_agg(v, c) AS a " + of("2") + " GROUP BY g1, g2)"
+		mode := ", o3 AS (SELECT DISTINCT ON (g1, g2) g1, g2, v AS a " + of("3") + ` ORDER BY g1, g2, c DESC, v COLLATE "C")`
+		for name, piece := range map[string]string{"dist": dist, "mode": mode} {
+			if !strings.Contains(st.sql, piece) {
+				t.Errorf("%s: the %s is not of values enough respondents gave; want\n%s\nin\n%s", what, name, piece, st.sql)
+			}
+		}
+		for _, banned := range []string{"<k", "mode()", "to_jsonb"} {
+			if strings.Contains(st.sql, banned) {
+				t.Errorf("%s holds %q:\n%s", what, banned, st.sql)
+			}
+		}
+		for _, join := range []string{
+			" LEFT JOIN d2 ON (g.g1 IS NOT DISTINCT FROM d2.g1 AND g.g2 IS NOT DISTINCT FROM d2.g2)",
+			" LEFT JOIN o3 ON (g.g1 IS NOT DISTINCT FROM o3.g1 AND g.g2 IS NOT DISTINCT FROM o3.g2)",
+		} {
+			if !strings.Contains(st.sql, join) {
+				t.Errorf("%s does not join each to its own group, missing values and all: no %q in\n%s", what, join, st.sql)
+			}
+		}
+	}
+}
+
+// What a respondent typed after choosing a role is free text. A query
+// of summaries only reads the role chosen, in every part of it, so no
+// condition can feel its way along what was typed and no key, dist or
+// mode can hand it back. A query from a token that reads rows reads the
+// column as the view has it.
+func TestASummariesOnlyRequestReadsTheValueChosenAndNotWhatWasTyped(t *testing.T) {
+	s := groupSchema(t)
+	bare := regexp.MustCompile(`r\."role"`)
+	folded := regexp.MustCompile(`CASE WHEN starts_with\(r\."role", (\$[0-9]+)::text\) THEN (\$[0-9]+)::text ELSE r\."role" END`)
+	for name, r := range map[string]Request{
+		"a where":       {Dataset: "tasks", GroupBy: []GroupKey{{Col: "pain"}}, Measures: []Measure{{Fn: "count_respondents", As: "n"}}, Where: leaf("respondent.role", "starts_with", "Other: Est")},
+		"a nested one":  {Dataset: "tasks", GroupBy: []GroupKey{{Col: "pain"}}, Measures: []Measure{{Fn: "count_respondents", As: "n"}}, Where: &Cond{Or: []*Cond{leaf("pain", "eq", 1.0), {Not: leaf("respondent.role", "eq", "Other: Estimator")}}}},
+		"a key":         {Dataset: "tasks", GroupBy: []GroupKey{{Col: "respondent.role"}}, Measures: []Measure{{Fn: "count_respondents", As: "n"}}, Having: leaf("respondent.role", "ne", "Other"), OrderBy: []OrderKey{{Col: "respondent.role"}}},
+		"a dist":        {Dataset: "tasks", GroupBy: []GroupKey{{Col: "pain"}}, Measures: []Measure{{Fn: "dist", Col: "respondent.role", As: "roles"}}},
+		"a mode":        {Dataset: "tasks", GroupBy: []GroupKey{{Col: "pain"}}, Measures: []Measure{{Fn: "mode", Col: "respondent.role", As: "usual"}}},
+		"a count":       {Dataset: "tasks", GroupBy: []GroupKey{{Col: "pain"}}, Measures: []Measure{{Fn: "count", Col: "respondent.role", As: "given"}}},
+		"its own table": {Dataset: "respondents", GroupBy: []GroupKey{{Col: "role"}}, Measures: []Measure{{Fn: "dist", Col: "role", As: "roles"}}, Where: leaf("role", "in", []any{"Other", "Estimator"})},
+		"all at once": {Dataset: "tasks", GroupBy: []GroupKey{{Col: "respondent.role"}}, Where: leaf("respondent.role", "ne", "Estimator"),
+			Measures: []Measure{{Fn: "dist", Col: "respondent.role", As: "roles"}, {Fn: "mode", Col: "respondent.role", As: "usual"}}},
+	} {
+		r.Scope, r.MinGroup = "curated", 5
+		role, fold := bare, folded
+		if r.Dataset == "respondents" {
+			role = regexp.MustCompile(`d\."role"`)
+			fold = regexp.MustCompile(`CASE WHEN starts_with\(d\."role", (\$[0-9]+)::text\) THEN (\$[0-9]+)::text ELSE d\."role" END`)
+		}
+		r.SummariesOnly = true
+		p, err := Compile(s, r, none)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		for what, st := range every(t, p) {
+			folds := fold.FindAllStringSubmatch(st.sql, -1)
+			if len(folds) == 0 {
+				t.Errorf("%s, %s: the role is never read as the value chosen:\n%s", name, what, st.sql)
+				continue
+			}
+			// The column twice in each reading of it, and nowhere else.
+			if got := len(role.FindAllString(st.sql, -1)); got != 2*len(folds) {
+				t.Errorf("%s, %s: the role as typed is read outside the value chosen (%d readings, %d of them folded):\n%s", name, what, got, len(folds), st.sql)
+			}
+			for _, m := range folds {
+				at := func(param string) any {
+					n, _ := strconv.Atoi(param[1:])
+					return st.args[n-1]
+				}
+				if at(m[1]) != "Other: " || at(m[2]) != "Other" {
+					t.Errorf("%s, %s: a value starting %q is read as %q, want \"Other: \" as \"Other\"", name, what, at(m[1]), at(m[2]))
+				}
+			}
+		}
+
+		// The same question from a token that reads rows.
+		r.SummariesOnly = false
+		p, err = Compile(s, r, none)
+		if err != nil {
+			t.Fatalf("%s, reading rows: %v", name, err)
+		}
+		for what, st := range every(t, p) {
+			if fold.MatchString(st.sql) || strings.Contains(st.sql, "CASE WHEN starts_with(") {
+				t.Errorf("%s, %s: a token that reads rows is not given the role as the view has it:\n%s", name, what, st.sql)
+			}
+		}
+	}
+
+	// A column with a typed value is a plain enum a summary may read.
+	for name, change := range map[string]func(*Column){
+		"free text":  func(c *Column) { c.Type = TypeString },
+		"rows only":  func(c *Column) { c.RowsOnly = true },
+		"an ordered": func(c *Column) { c.Order = c.Allowed },
+	} {
+		bad := groupSchema(t)
+		col := bad.Datasets["respondents"].column("role")
+		change(col)
+		if err := bad.Check(); err == nil || !strings.Contains(err.Error(), "typed value") {
+			t.Errorf("a typed value on %s column: %v", name, err)
+		}
 	}
 }
 

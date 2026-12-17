@@ -101,6 +101,23 @@ func (h *PmData) caller(ctx context.Context) (*ServiceCaller, error) {
 	return c, nil
 }
 
+// rowCaller is caller for a procedure that serves rows. The gate lets
+// no token that reads summaries only this far, by the scope the
+// contract gives each of these procedures. This is that rule held once
+// more, here, so that a mistake in the contract or in the gate does not
+// open a row to such a token.
+func (h *PmData) rowCaller(ctx context.Context) (*ServiceCaller, error) {
+	c, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !servicetoken.ReadsRows(c.Scopes) {
+		return nil, connect.NewError(connect.CodePermissionDenied,
+			fmt.Errorf("this token does not hold the scope %s", servicetoken.ScopeCurated))
+	}
+	return c, nil
+}
+
 // scopeFor resolves the scope a request asked for (empty means curated)
 // and refuses one the token does not hold.
 func (h *PmData) scopeFor(c *ServiceCaller, requested string) (string, error) {
@@ -324,7 +341,7 @@ func (h *PmData) ListPmRespondents(
 	ctx context.Context,
 	req *connect.Request[v1.ListPmRespondentsRequest],
 ) (*connect.Response[v1.ListPmRespondentsResponse], error) {
-	c, err := h.caller(ctx)
+	c, err := h.rowCaller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -364,7 +381,7 @@ func (h *PmData) GetPmRespondent(
 	ctx context.Context,
 	req *connect.Request[v1.GetPmRespondentRequest],
 ) (*connect.Response[v1.GetPmRespondentResponse], error) {
-	c, err := h.caller(ctx)
+	c, err := h.rowCaller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -395,7 +412,7 @@ func (h *PmData) ExportPmDataset(
 	ctx context.Context,
 	req *connect.Request[v1.ExportPmDatasetRequest],
 ) (*connect.Response[v1.ExportPmDatasetResponse], error) {
-	c, err := h.caller(ctx)
+	c, err := h.rowCaller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -458,7 +475,7 @@ func (h *PmData) GetPmInstrument(
 	ctx context.Context,
 	req *connect.Request[v1.GetPmInstrumentRequest],
 ) (*connect.Response[v1.GetPmInstrumentResponse], error) {
-	if _, err := h.caller(ctx); err != nil {
+	if _, err := h.rowCaller(ctx); err != nil {
 		return nil, err
 	}
 	version := strings.TrimSpace(req.Msg.GetFormVersion())
@@ -490,7 +507,7 @@ func (h *PmData) ListPmRemovals(
 	ctx context.Context,
 	req *connect.Request[v1.ListPmRemovalsRequest],
 ) (*connect.Response[v1.ListPmRemovalsResponse], error) {
-	c, err := h.caller(ctx)
+	c, err := h.rowCaller(ctx)
 	if err != nil {
 		return nil, err
 	}

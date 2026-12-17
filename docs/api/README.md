@@ -13981,7 +13981,7 @@ One form version.
 |---|---|---|---|---|
 | `formVersion` | `string` | string |  | The form version. |
 | `consentVersion` | `string` | string |  | The consent version served with it. |
-| `firstServedAt` | `Timestamp` | string (RFC 3339, UTC) |  | When a response was first stored under it; unset for the version served now before any response is stored under it. |
+| `firstServedAt` | `Timestamp` | string (RFC 3339, UTC) |  | When a response was first stored under it; unset for the version served now before any response is stored under it, and always for a token that reads summaries only, for which it would say when one respondent answered. |
 | `lastSubmittedAt` | `Timestamp` | string (RFC 3339, UTC) |  | When the last respondent at the request's scope submitted under it; unset when there are none, and for a token that reads summaries only when there are fewer than the minimum group size. |
 | `respondents` | `int32` | number |  | Respondents at the request's scope who answered it. A token that reads summaries only is given no count under the minimum group size. |
 | `current` | `bool` | boolean |  | Whether it is the version the survey serves now. |
@@ -14070,7 +14070,7 @@ One thing to work out for each group of a grouped query.
 
 | Field (JSON) | Type | JSON encoding | Rules | Description |
 |---|---|---|---|---|
-| `fn` | `string` | string | `string: min_len: 1 max_len: 20` | count (rows, or with `col` rows where it has a value), count_respondents (distinct respondents; no `col`), sum, mean, min, max, median, p25, p75, p90, stddev (of a sample), share (the group's respondents over those of every group shown, 0 to 1; no `col`), dist (how many rows hold each value, as an object) or mode (the most common value). The codebook lists the ones each column takes. |
+| `fn` | `string` | string | `string: min_len: 1 max_len: 20` | count (rows, or with `col` rows where it has a value), count_respondents (distinct respondents; no `col`), sum, mean, min, max, median, p25, p75, p90, stddev (of a sample), share (the group's respondents over those of every group of at least the minimum group size, before `having` and `limit_per_group`, 0 to 1; no `col`), dist (how many rows hold each value, as an object) or mode (the most common value). The codebook lists the ones each column takes. A measure with a `col` is about the respondents who gave the column a value. It is null unless at least the minimum group size of the group's respondents did, count included. A dist names, and a mode is chosen from, only the values at least that many of the group's respondents gave. |
 | `col` | `string` | string | `string: max_len: 80` | The column it is worked out from, named as in `select`. Empty for count_respondents and share, optional for count. |
 | `as` | `string` | string | `string: min_len: 1 max_len: 41` | The name of the measure's column in the answer, written `as` in JSON: a lower-case letter, then up to forty of lower-case letters, digits and underscores. Not the name of a column of the dataset, and not the same as another measure's. |
 
@@ -14127,7 +14127,7 @@ would say that somebody answered exactly so.
 | Field (JSON) | Type | JSON encoding | Rules | Description |
 |---|---|---|---|---|
 | `k` | `int32` | number |  | The minimum group size the answer was held to. |
-| `suppressedGroups` | `int32` | number |  | How many groups were left out for holding fewer than `k` respondents. Always 0 when `too_few` is true. |
+| `suppressedGroups` | `int32` | number |  | How many groups were left out for holding fewer than `k` respondents, when those groups hold at least `k` respondents between them. 0 when they hold fewer, as when none was left out: the count is a figure about the respondents left out, and is held to the rule every other figure is. Always 0 when `too_few` is true. |
 | `tooFew` | `bool` | boolean |  | True when fewer than `k` respondents match the query as a whole, none included. Then the answer has no rows, and says nothing more: not how many groups there were, and not whether anyone matched. |
 
 ### PmQueryColumn

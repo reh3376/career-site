@@ -66,6 +66,10 @@ const (
 	measurePlaces = 6
 )
 
+// TypedSep stands between a value a respondent chose and what they
+// typed after it (Column.Typed).
+const TypedSep = ": "
+
 // TypeObject is the type of a dist measure's column: an object of
 // value to count. No column of a dataset has it.
 const TypeObject = "object"
@@ -107,6 +111,12 @@ type Column struct {
 	// RowsOnly is a column a query of summaries only may not name at
 	// all, in any part of it: free text, and what says which company.
 	RowsOnly bool
+	// Typed is the one value of an enum column that a respondent may
+	// follow with words of their own: a row holding "<Typed>: <words>"
+	// chose that value and typed the rest. A query of summaries only
+	// reads the value chosen and never the words, in every part of it.
+	// Empty for a column with no such value.
+	Typed string
 
 	// atLeast is the least number a condition may compare the column
 	// with. Only a grouped query's count of respondents has one, the
@@ -203,6 +213,9 @@ func (s *Schema) Check() error {
 			}
 			if c.FreeText && !c.RowsOnly {
 				return fmt.Errorf("pmquery: column %s.%s is free text and not marked for rows only", name, c.Name)
+			}
+			if c.Typed != "" && (c.Type != TypeEnum || c.RowsOnly || c.Order != nil) {
+				return fmt.Errorf("pmquery: column %s.%s has a typed value and must be a plain enum a summary may read", name, c.Name)
 			}
 		}
 		if len(d.Key) == 0 || d.Key[0] != "user_id" {

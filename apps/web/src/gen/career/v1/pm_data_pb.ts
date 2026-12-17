@@ -916,7 +916,9 @@ export type PmCodebookFormVersion = Message<"career.v1.PmCodebookFormVersion"> &
 
   /**
    * When a response was first stored under it; unset for the version
-   * served now before any response is stored under it.
+   * served now before any response is stored under it, and always for a
+   * token that reads summaries only, for which it would say when one
+   * respondent answered.
    *
    * @generated from field: google.protobuf.Timestamp first_served_at = 3;
    */
@@ -1380,10 +1382,17 @@ export type PmMeasure = Message<"career.v1.PmMeasure"> & {
    * count (rows, or with `col` rows where it has a value),
    * count_respondents (distinct respondents; no `col`), sum, mean, min,
    * max, median, p25, p75, p90, stddev (of a sample), share (the
-   * group's respondents over those of every group shown, 0 to 1; no
-   * `col`), dist (how many rows hold each value, as an object) or mode
-   * (the most common value). The codebook lists the ones each column
-   * takes.
+   * group's respondents over those of every group of at least the
+   * minimum group size, before `having` and `limit_per_group`, 0 to 1;
+   * no `col`), dist (how many rows hold each value, as an object) or
+   * mode (the most common value). The codebook lists the ones each
+   * column takes.
+   *
+   * A measure with a `col` is about the respondents who gave the column
+   * a value. It is null unless at least the minimum group size of the
+   * group's respondents did, count included. A dist names, and a mode
+   * is chosen from, only the values at least that many of the group's
+   * respondents gave.
    *
    * @generated from field: string fn = 1;
    */
@@ -1629,7 +1638,10 @@ export type PmSuppression = Message<"career.v1.PmSuppression"> & {
 
   /**
    * How many groups were left out for holding fewer than `k`
-   * respondents. Always 0 when `too_few` is true.
+   * respondents, when those groups hold at least `k` respondents
+   * between them. 0 when they hold fewer, as when none was left out:
+   * the count is a figure about the respondents left out, and is held
+   * to the rule every other figure is. Always 0 when `too_few` is true.
    *
    * @generated from field: int32 suppressed_groups = 2;
    */

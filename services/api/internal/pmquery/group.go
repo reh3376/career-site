@@ -30,10 +30,16 @@ import (
 // a key is an answer: "role X, firm size Y, marked this task remove"
 // is a fact about somebody even with every number beside it blanked.
 //
-// What is left of a small group is a count of how many there were
-// (Stats), and not even that when the whole question matches fewer
-// than k respondents, where "one group left out" and "none" would tell
-// a caller whether anybody matched at all.
+// The same rule is kept inside a group that is shown. A figure worked
+// out from a column is about the respondents who gave the column a
+// value, who can be fewer than the group: it is NULL unless at least k
+// of them did. A dist or a mode names a value only when at least k of
+// the group's respondents gave it.
+//
+// What is left of the small groups is a count of how many there were
+// (Stats), and that is a figure about the respondents in them: it is
+// told only when they number at least k between them. So one group of
+// a few left out, and none, read the same.
 
 // GroupKey is one key of a group_by: a column as it stands, a time cut
 // to a bucket, or a number sorted into bins.
@@ -85,11 +91,11 @@ type grouping struct {
 	// each column a measure reads.
 	base []string
 	// aggs is g's columns after its keys and its respondents.
-	aggs []string
-	// dists is the measures, counted from one, that are a dist. Each is
-	// worked out apart (a count for every value is a grouping of its
-	// own) and joined to its group.
-	dists []int
+	aggs []agg
+	// dists and modes are the measures, counted from one, that are a
+	// dist or a mode. Each is worked out apart (a count for every value
+	// is a grouping of its own) and joined to its group.
+	dists, modes []int
 	// cols is s's columns after its keys and its respondents: the
 	// measures.
 	cols   []string
@@ -97,6 +103,10 @@ type grouping struct {
 	// outs is the answer's columns, as the last SELECT writes them.
 	outs []string
 }
+
+// agg is one aggregate of g: its alias, what works it out, and the
+// column it is worked out from (x1..), empty for one that reads none.
+type agg struct{ as, expr, of string }
 
 // Grouped reports whether the plan answers with groups, not rows.
 func (p *Plan) Grouped() bool { return p.grp != nil }
@@ -307,7 +317,7 @@ func (c *compiler) measure(g *grouping, m Measure, j int) (*Column, error) {
 		return nil, invalid("%s is a column of %s; a measure needs a name of its own", m.As, c.ds.Name)
 	}
 	n := strconv.Itoa(j)
-	agg, x := "a"+n, "x"+n
+	as, x := "a"+n, "x"+n
 	out := &Column{Name: m.As, Type: TypeNumber, Operators: numberOps}
 	rounded := func(expr string) string {
 		return "round((" + expr + ")::numeric, " + strconv.Itoa(measurePlaces) + ")::float8"
@@ -331,8 +341,8 @@ func (c *compiler) measure(g *grouping, m Measure, j int) (*Column, error) {
 	}
 	if m.Fn == "count" && m.Col == "" {
 		out.Type = TypeInt
-		g.aggs = append(g.aggs, "count(*) AS "+agg)
-		g.cols = append(g.cols, "g."+agg+" AS m"+n)
+		g.aggs = append(g.aggs, agg{as: as, expr: "count(*)"})
+		g.cols = append(g.cols, "g."+as+" AS m"+n)
 		return out, nil
 	}
 
@@ -367,22 +377,24 @@ func (c *compiler) measure(g *grouping, m Measure, j int) (*Column, error) {
 	case "stddev":
 		expr = rounded("stddev_samp(" + x + ")")
 	case "mode":
-		// The most common value; of two as common, the first by code
-		// point, so the answer does not depend on the order rows came in.
+		// The most common of the values at least k of the group's
+		// respondents gave; NULL when there is none. A value a few gave
+		// is not a candidate, however many rows of theirs hold it.
 		out.Type, out.Operators = TypeEnum, labelOps
-		expr = "mode() WITHIN GROUP (ORDER BY " + x + `::text COLLATE "C")`
+		g.modes = append(g.modes, j)
+		g.cols = append(g.cols, "o"+n+".a AS m"+n)
+		return out, nil
 	case "dist":
-		// How many rows hold each value. A value held by fewer than k of
-		// the group's respondents is there with "<k" for its count: that
-		// somebody in a group of k or more gave it is no secret, and how
-		// few did is.
+		// How many rows hold each value at least k of the group's
+		// respondents gave. A value fewer gave is left out, name and
+		// count, as a small group is: the name is an answer too.
 		out.Type, out.Operators = TypeObject, nil
 		g.dists = append(g.dists, j)
 		g.cols = append(g.cols, "COALESCE(d"+n+".a, '{}'::jsonb) AS m"+n)
 		return out, nil
 	}
-	g.aggs = append(g.aggs, expr+" AS "+agg)
-	g.cols = append(g.cols, "g."+agg+" AS m"+n)
+	g.aggs = append(g.aggs, agg{as: as, expr: expr, of: x})
+	g.cols = append(g.cols, "g."+as+" AS m"+n)
 	return out, nil
 }
 
@@ -418,26 +430,47 @@ func (p *Plan) groups(asOf, k string) string {
 	b.WriteString("WITH " + p.rows(asOf))
 	b.WriteString(", g AS (SELECT " + keys + ", count(DISTINCT u) AS n")
 	for _, a := range g.aggs {
-		b.WriteString(", " + a)
+		expr := a.expr
+		if a.of != "" {
+			// A figure worked out from a column is about the respondents
+			// who gave the column a value. In a group of twenty where
+			// one did, a mean is that one's answer. So: at least k of
+			// them, or nothing, the count of values included, which
+			// would otherwise say "one".
+			expr = "CASE WHEN count(DISTINCT u) FILTER (WHERE " + a.of + " IS NOT NULL) >= " + k + "::int THEN " + expr + " END"
+		}
+		b.WriteString(", " + expr + " AS " + a.as)
 	}
 	b.WriteString(" FROM b GROUP BY " + keys + ")")
 
+	// A group's values of a column, each with its rows, kept only when
+	// at least k of the group's respondents gave it. Sized by
+	// respondents, not rows: nine rows from one person are one person.
+	cells := func(n string) string {
+		return "(SELECT " + keys + ", x" + n + "::text AS v, count(*) AS c FROM b WHERE x" + n + " IS NOT NULL" +
+			" GROUP BY " + keys + ", x" + n + " HAVING count(DISTINCT u) >= " + k + "::int) q"
+	}
 	var joins string
-	for _, j := range g.dists {
-		n := strconv.Itoa(j)
-		// Each value's rows and the respondents they came from, then one
-		// object to a group. The count is hidden by respondents, not
-		// rows: nine rows from one person are one person.
-		b.WriteString(", d" + n + " AS (SELECT " + keys +
-			", jsonb_object_agg(v, CASE WHEN r >= " + k + `::int THEN to_jsonb(c) ELSE '"<k"'::jsonb END) AS a` +
-			" FROM (SELECT " + keys + ", x" + n + "::text AS v, count(*) AS c, count(DISTINCT u) AS r" +
-			" FROM b WHERE x" + n + " IS NOT NULL GROUP BY " + keys + ", x" + n + ") q GROUP BY " + keys + ")")
+	join := func(t string) {
 		on := make([]string, g.nkeys)
 		for i := range on {
 			key := "g" + strconv.Itoa(i+1)
-			on[i] = "g." + key + " IS NOT DISTINCT FROM d" + n + "." + key
+			on[i] = "g." + key + " IS NOT DISTINCT FROM " + t + "." + key
 		}
-		joins += " LEFT JOIN d" + n + " ON (" + strings.Join(on, " AND ") + ")"
+		joins += " LEFT JOIN " + t + " ON (" + strings.Join(on, " AND ") + ")"
+	}
+	for _, j := range g.dists {
+		n := strconv.Itoa(j)
+		b.WriteString(", d" + n + " AS (SELECT " + keys + ", jsonb_object_agg(v, c) AS a FROM " + cells(n) + " GROUP BY " + keys + ")")
+		join("d" + n)
+	}
+	for _, j := range g.modes {
+		n := strconv.Itoa(j)
+		// Of two values as common, the first by code point, so the
+		// answer does not depend on the order rows came in.
+		b.WriteString(", o" + n + " AS (SELECT DISTINCT ON (" + keys + ") " + keys + ", v AS a FROM " + cells(n) +
+			" ORDER BY " + keys + `, c DESC, v COLLATE "C")`)
+		join("o" + n)
 	}
 
 	// The one place a small group is dropped, and everything after reads
@@ -534,11 +567,12 @@ func (p *Plan) groupCount(asOf time.Time) (string, []any) {
 }
 
 // Stats writes the statement that says what a grouped query left out:
-// how many groups hold fewer respondents than the minimum, and how
-// many respondents the question matches in all. The second is for the
-// server alone. It decides whether the first may be told (it may not
-// when the whole question matches fewer than the minimum), and is
-// never itself part of an answer.
+// how many groups hold fewer respondents than the minimum, how many
+// respondents those groups hold between them, and how many respondents
+// the question matches in all. The last two are for the server alone.
+// They decide whether the first may be told (it is a figure about the
+// respondents left out, so it may not when they number fewer than the
+// minimum), and are never themselves part of an answer.
 func (p *Plan) Stats(asOf time.Time) (string, []any) {
 	args := slices.Clone(p.args)
 	add := func(v any) string {
@@ -546,9 +580,14 @@ func (p *Plan) Stats(asOf time.Time) (string, []any) {
 		return "$" + strconv.Itoa(len(args))
 	}
 	keys := p.grp.groupKeys("")
+	small := "n < " + add(p.grp.k) + "::int"
+	// w is one row to a respondent of a group, with how many
+	// respondents the group holds.
 	q := "WITH " + p.rows(add(asOf)) +
-		", g AS (SELECT " + keys + ", count(DISTINCT u) AS n FROM b GROUP BY " + keys + ")" +
-		" SELECT (SELECT count(*) FROM g WHERE n < " + add(p.grp.k) + "::int), (SELECT count(DISTINCT u) FROM b)"
+		", w AS (SELECT " + keys + ", u, count(*) OVER (PARTITION BY " + keys + ") AS n FROM (SELECT DISTINCT " + keys + ", u FROM b) q)" +
+		" SELECT (SELECT count(*) FROM (SELECT DISTINCT " + keys + " FROM w WHERE " + small + ") q)," +
+		" (SELECT count(DISTINCT u) FROM w WHERE " + small + ")," +
+		" (SELECT count(DISTINCT u) FROM b)"
 	return compact(q, args)
 }
 

@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -65,6 +66,61 @@ func TestPmDataRefusesACallWithNoTokenOnTheContext(t *testing.T) {
 		err := call()
 		if connect.CodeOf(err) != connect.CodeUnauthenticated || !strings.Contains(err.Error(), "invalid service token") {
 			t.Errorf("%s with no token on the context: %v", name, err)
+		}
+	}
+}
+
+// A procedure that serves rows refuses a token that reads summaries
+// only, itself, before it reads anything. The gate refuses such a token
+// first, by the scope the contract gives the procedure; this is what
+// happens if the contract or the gate is ever wrong about one of them.
+// There is no store behind this handler, so a procedure that went on
+// to read would fail another way, and be caught here.
+func TestARowProcedureRefusesATokenThatReadsSummariesOnlyItself(t *testing.T) {
+	h := NewPmData(slog.New(slog.NewTextHandler(io.Discard, nil)), nil, NewServiceAuth(nil, nil, ServiceAuthConfig{}), []byte("test page secret"))
+	for kind, token := range map[string]struct {
+		scopes []string
+		scope  string
+	}{
+		"summaries only": {[]string{servicetoken.ScopeAggregate}, ""},
+		// Not a token that can be made. Were one made, it would hold the
+		// scope this request asks for, and is refused all the same.
+		"no scope that reads rows": {[]string{servicetoken.ScopeAggregate, servicetoken.ScopeUsable, servicetoken.ScopeTest, servicetoken.ScopeCompany}, "usable"},
+	} {
+		ctx := WithServiceCaller(context.Background(), &ServiceCaller{ID: "aaaaaaaaaaaa", Scopes: token.scopes})
+		for name, call := range map[string]func() error{
+			"list": func() error {
+				_, err := h.ListPmRespondents(ctx, connect.NewRequest(&v1.ListPmRespondentsRequest{Scope: token.scope}))
+				return err
+			},
+			"get": func() error {
+				_, err := h.GetPmRespondent(ctx, connect.NewRequest(&v1.GetPmRespondentRequest{RespondentId: "pmw_aaaaaaaaaaaa"}))
+				return err
+			},
+			"export": func() error {
+				_, err := h.ExportPmDataset(ctx, connect.NewRequest(&v1.ExportPmDatasetRequest{Dataset: "tasks", Scope: token.scope}))
+				return err
+			},
+			"instrument": func() error {
+				_, err := h.GetPmInstrument(ctx, connect.NewRequest(&v1.GetPmInstrumentRequest{}))
+				return err
+			},
+			"removals": func() error {
+				_, err := h.ListPmRemovals(ctx, connect.NewRequest(&v1.ListPmRemovalsRequest{Scope: token.scope}))
+				return err
+			},
+		} {
+			err := func() (err error) {
+				defer func() {
+					if r := recover(); r != nil {
+						err = fmt.Errorf("went on to read the store: %v", r)
+					}
+				}()
+				return call()
+			}()
+			if connect.CodeOf(err) != connect.CodePermissionDenied || !strings.Contains(fmt.Sprint(err), "this token does not hold the scope pmw.read.curated") {
+				t.Errorf("%s, with a token of %s: %v", name, kind, err)
+			}
 		}
 	}
 }

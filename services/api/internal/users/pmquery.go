@@ -28,10 +28,12 @@ type PMWQueryPage struct {
 	// asked for.
 	Total *int
 	// For a grouped plan: LeftOut is how many groups hold fewer
-	// respondents than the plan's minimum and so are in no page, and
-	// Matched how many respondents the question matches in all. Matched
-	// is for deciding what may be said, and is never itself served.
-	LeftOut, Matched int
+	// respondents than the plan's minimum and so are in no page,
+	// LeftOutHeld how many respondents those groups hold between them,
+	// and Matched how many respondents the question matches in all. The
+	// last two are for deciding what may be said, and are never
+	// themselves served.
+	LeftOut, LeftOutHeld, Matched int
 	// Counts is the scope's respondents as of AsOf by review status
 	// (the empty status as "unreviewed"), and Forms their form versions,
 	// in order. Together with AsOf they are what a snapshot hash is
@@ -117,7 +119,7 @@ func (r *Repo) PMWRunQuery(
 
 	if p.Grouped() {
 		q, args := p.Stats(out.AsOf)
-		if err := tx.QueryRow(ctx, q, args...).Scan(&out.LeftOut, &out.Matched); err != nil {
+		if err := tx.QueryRow(ctx, q, args...).Scan(&out.LeftOut, &out.LeftOutHeld, &out.Matched); err != nil {
 			return nil, queryErr(ctx, "left out", err)
 		}
 	}

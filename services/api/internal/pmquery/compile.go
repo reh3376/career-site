@@ -139,6 +139,9 @@ type compiler struct {
 	used       []string
 	// summaries is a request that may name no column marked RowsOnly.
 	summaries bool
+	// typed is each column with a typed value, as a summaries-only
+	// request reads it: written once, so its parameters are bound once.
+	typed map[string]string
 	// out is set while a grouped query's having and order are compiled:
 	// the names they may use are then the answer's columns, its group
 	// keys and measures, and no column of the dataset.
@@ -157,7 +160,7 @@ func Compile(s *Schema, r Request, holds func(scope string) bool) (*Plan, error)
 	if err != nil {
 		return nil, invalid("scope must be curated, usable or test")
 	}
-	c := &compiler{ds: ds, parent: s.Datasets[s.Parent], holds: holds, orders: map[string]string{}, summaries: r.SummariesOnly}
+	c := &compiler{ds: ds, parent: s.Datasets[s.Parent], holds: holds, orders: map[string]string{}, typed: map[string]string{}, summaries: r.SummariesOnly}
 	p := &Plan{Dataset: ds.Name, Scope: r.Scope}
 
 	// The rows, at the scope, and the parent's for a child dataset. The
@@ -391,7 +394,21 @@ func (c *compiler) resolve(name string) (ref, error) {
 		return ref{}, &Error{Denied: true, msg: "column " + name + " needs " + col.Needs}
 	}
 	c.use(name)
-	return ref{name: name, col: col, sql: alias + `."` + col.Name + `"`}, nil
+	sql := alias + `."` + col.Name + `"`
+	if c.summaries && col.Typed != "" {
+		// What a respondent typed after the value is free text, and a
+		// query of summaries only reads none: for it the column is the
+		// value chosen, wherever the query names it. So no condition of
+		// its can feel its way along what somebody typed, and no key,
+		// dist or mode can hand it back.
+		folded, ok := c.typed[sql]
+		if !ok {
+			folded = "CASE WHEN starts_with(" + sql + ", " + c.arg(col.Typed+TypedSep) + "::text) THEN " + c.arg(col.Typed) + "::text ELSE " + sql + " END"
+			c.typed[sql] = folded
+		}
+		sql = folded
+	}
+	return ref{name: name, col: col, sql: sql}, nil
 }
 
 // cond writes one condition. depth counts and, or and not from the

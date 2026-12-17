@@ -55,6 +55,7 @@ func (c pmdCol) query(v *pmdVocab) pmquery.Column {
 	out := pmquery.Column{
 		Name: c.name, Type: c.typ, Operators: c.operators(), Needs: c.scope,
 		Groupable: c.groupable(), Measures: c.measures(), FreeText: c.freeText, RowsOnly: c.rowsOnly(),
+		Typed: c.typed,
 	}
 	if c.values == nil {
 		return out
@@ -73,8 +74,11 @@ func (c pmdCol) query(v *pmdVocab) pmquery.Column {
 // querySchema is the codebook's columns as a schema to compile against,
 // with the allowed values of the form the survey serves today: an
 // ordered answer is compared by its place among that form's options.
-func (h *PmData) querySchema(ctx context.Context) (*pmquery.Schema, error) {
-	versions, err := h.codebookVersions(ctx)
+// The form versions it lists are the ones the token's codebook does,
+// so a warning about a version that is not listed says no more to a
+// token that reads summaries only than its codebook did.
+func (h *PmData) querySchema(ctx context.Context, summaries bool) (*pmquery.Schema, error) {
+	versions, err := h.versionsFor(ctx, summaries)
 	if err != nil {
 		return nil, err
 	}
@@ -255,7 +259,7 @@ func (h *PmData) QueryPm(
 		q.Measures = append(q.Measures, pmquery.Measure{Fn: x.GetFn(), Col: x.GetCol(), As: x.GetAlias()})
 	}
 
-	schema, err := h.querySchema(ctx)
+	schema, err := h.querySchema(ctx, summaries)
 	if err != nil {
 		return nil, h.fail("query", err)
 	}
@@ -324,12 +328,18 @@ func (h *PmData) QueryPm(
 		if err := groupsHeld(page.Rows, plan.MinGroup(), page.Matched); err != nil {
 			return nil, h.fail("query", err)
 		}
-		// When the whole question matches fewer respondents than the
-		// minimum, how many groups there were is itself an answer: one
-		// says somebody matched, none says nobody did. Neither is said.
-		if page.Matched < plan.MinGroup() {
+		// How many groups were left out is a figure about the
+		// respondents in them, and is held to the rule every other
+		// figure is: told when they number at least the minimum between
+		// them, and otherwise not, so that one group of a few left out
+		// reads as none does. Without that, a condition written to match
+		// one person beside a group large enough to show would be
+		// answered yes or no by this count alone. When the whole
+		// question matches fewer than the minimum, that is said instead.
+		switch {
+		case page.Matched < plan.MinGroup():
 			sup.TooFew = true
-		} else {
+		case page.LeftOutHeld >= plan.MinGroup():
 			sup.SuppressedGroups = int32(page.LeftOut)
 		}
 	}

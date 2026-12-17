@@ -1,8 +1,10 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -10,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/reh3376/career-site/services/api/internal/handlers"
+	"github.com/reh3376/career-site/services/api/internal/pmworkflow"
 	"github.com/reh3376/career-site/services/api/internal/servicetoken"
 )
 
@@ -643,14 +646,25 @@ func TestQueryPmWarnsWhenALimitToAGroupLeavesNothingOut(t *testing.T) {
 // and when a response last changed. A token that reads summaries only
 // is told none of them about fewer respondents than the minimum group
 // size, by the manifest or by the codebook, and is told what any token
-// is told once there are enough.
+// is told once there are enough. A form version is stored with the
+// first response under it, so that one is listed at all says somebody
+// answered it, and when it was first stored says when: such a token is
+// told of the version the survey serves, which is no secret, and of
+// each other version enough answered, and of no time a version was
+// first stored.
 func TestASummariesOnlyTokenIsToldNothingOfAFew(t *testing.T) {
 	// Not in parallel: the counts are the whole scope's, every world's.
-	for name, k := range map[string]int{"a minimum no count reaches": 1_000_000, "a minimum the count reaches": 3} {
+	// Three answer this world's version: a minimum of three lists it, and
+	// a minimum of four, one more than answered it, does not.
+	const seeded = 3
+	for name, k := range map[string]int{"a minimum no count reaches": 1_000_000, "a minimum the count reaches": seeded, "a minimum one over the count": seeded + 1} {
 		w := newPmdWorld(t, handlers.ServiceAuthConfig{Enabled: true, PerMinute: 600, ExportsPerMinute: 60, MinGroupSize: k})
-		for range 3 {
+		for range seeded {
 			w.judge(w.submit(false), "accepted")
 		}
+		// And one accepted response under the version the survey serves,
+		// which such a token is told of however few answered it.
+		w.acceptServed()
 		_, rows := w.token(servicetoken.ScopeCurated)
 		_, only := w.token(servicetoken.ScopeAggregate)
 		full := w.call(pmdManifest, map[string]any{}, bearer(rows)...)
@@ -671,7 +685,7 @@ func TestASummariesOnlyTokenIsToldNothingOfAFew(t *testing.T) {
 		// The version this world stores its responses under, which holds
 		// exactly the three made above.
 		current := w.form
-		if accepted < 3 || !slices.Contains(anyList(full.json["formVersions"]), any(current)) || full.json["maxUpdatedAt"] == nil {
+		if accepted < seeded || !slices.Contains(anyList(full.json["formVersions"]), any(current)) || full.json["maxUpdatedAt"] == nil {
 			t.Fatalf("%s: a token that reads rows is told %v accepted, versions %v, last change %v: want the three seeded, their version and a time",
 				name, accepted, full.json["formVersions"], full.json["maxUpdatedAt"])
 		}
@@ -685,9 +699,68 @@ func TestASummariesOnlyTokenIsToldNothingOfAFew(t *testing.T) {
 			t.Fatalf("%s: a codebook lists no form version %s", name, form)
 			return nil
 		}
-		if len(anyList(sumBook.json["formVersions"])) != len(anyList(fullBook.json["formVersions"])) {
-			t.Errorf("%s: the two codebooks list different form versions", name)
+		listed := func(r reply) (forms []string) {
+			for _, v := range anyList(r.json["formVersions"]) {
+				forms = append(forms, v.(map[string]any)["formVersion"].(string))
+			}
+			return forms
 		}
+		served := pmworkflow.Current.FormVersion
+		if !slices.Contains(listed(fullBook), current) || !slices.Contains(listed(fullBook), served) || version(fullBook, current)["firstServedAt"] == nil {
+			t.Fatalf("%s: a token that reads rows is told of versions %v, and that %s was first stored at %v", name, listed(fullBook), current, version(fullBook, current)["firstServedAt"])
+		}
+		// The version served is listed to anyone, and is the codebook
+		// such a token is given when it names none.
+		if !slices.Contains(listed(sumBook), served) || version(sumBook, served)["current"] != true || sumBook.json["formVersion"] != served {
+			t.Errorf("%s: a summaries-only token's codebook is of %v and lists %v, want the version served, %s", name, sumBook.json["formVersion"], listed(sumBook), served)
+		}
+		for _, v := range anyList(sumBook.json["formVersions"]) {
+			if m := v.(map[string]any); m["firstServedAt"] != nil {
+				t.Errorf("%s: a summaries-only token is told %v was first stored at %v, which is when one respondent answered", name, m["formVersion"], m["firstServedAt"])
+			}
+		}
+		// Listed is not counted: a version it is told of, the one served
+		// above all, has a count and a last submission only when the
+		// minimum answered it.
+		if n, _ := version(fullBook, served)["respondents"].(float64); n < 1 {
+			t.Fatalf("%s: a token that reads rows is told %v accepted respondents answered the version served, want the one made above", name, version(fullBook, served)["respondents"])
+		}
+		for _, v := range anyList(sumBook.json["formVersions"]) {
+			m := v.(map[string]any)
+			want := version(fullBook, m["formVersion"].(string))
+			n, _ := want["respondents"].(float64)
+			switch {
+			case int(n) < k && (m["respondents"] != nil || m["lastSubmittedAt"] != nil):
+				t.Errorf("%s: a summaries-only token's codebook says of %v, which %v answered: %v respondents, last at %v", name, m["formVersion"], n, m["respondents"], m["lastSubmittedAt"])
+			case int(n) >= k && (m["respondents"] != want["respondents"] || m["lastSubmittedAt"] != want["lastSubmittedAt"]):
+				t.Errorf("%s: a summaries-only token's codebook says of %v: %v at %v, and a token that reads rows is told %v at %v",
+					name, m["formVersion"], m["respondents"], m["lastSubmittedAt"], want["respondents"], want["lastSubmittedAt"])
+			}
+		}
+		// No item's history names a version the token is not told of.
+		for _, item := range anyList(sumBook.json["items"]) {
+			for _, v := range anyList(item.(map[string]any)["versions"]) {
+				if form, _ := v.(map[string]any)["formVersion"].(string); !slices.Contains(listed(sumBook), form) {
+					t.Errorf("%s: a summaries-only token's codebook follows %v into %s, a version it does not list", name, item.(map[string]any)["canonicalId"], form)
+				}
+			}
+		}
+		// Asked for by name, and named in a question.
+		byName := w.call(pmdCodebook, map[string]any{"formVersion": current}, bearer(only)...)
+		unknown := w.call(pmdCodebook, map[string]any{"formVersion": "pmd-no-such-version"}, bearer(only)...)
+		asked := w.call(pmdQuery, map[string]any{"dataset": "respondents", "formVersion": current, "groupBy": []any{"role"},
+			"measures": []any{map[string]any{"fn": "count_respondents", "as": "n"}}}, bearer(only)...)
+		nowhere := w.call(pmdQuery, map[string]any{"dataset": "respondents", "formVersion": "pmd-no-such-version", "groupBy": []any{"role"},
+			"measures": []any{map[string]any{"fn": "count_respondents", "as": "n"}}}, bearer(only)...)
+		if asked.status != http.StatusOK || nowhere.status != http.StatusOK || unknown.status != http.StatusNotFound {
+			t.Fatalf("%s: a question of a version: %d and %d, a codebook of none: %d", name, asked.status, nowhere.status, unknown.status)
+		}
+		const notListed = "is not a value the codebook lists for form_version"
+		if !strings.Contains(fmt.Sprint(nowhere.json["warnings"]), notListed) {
+			t.Errorf("%s: a question of a version nobody answered warns %v", name, nowhere.json["warnings"])
+		}
+		// The manifest's count and last change are the whole scope's,
+		// every world's.
 		counts := anyList(sum.json["counts"])
 		if int(accepted) < k {
 			for _, field := range []string{"counts", "formVersions", "consentVersions", "maxUpdatedAt"} {
@@ -695,28 +768,231 @@ func TestASummariesOnlyTokenIsToldNothingOfAFew(t *testing.T) {
 					t.Errorf("%s: a summaries-only token's manifest has %s %v, about fewer than the minimum", name, field, got)
 				}
 			}
-			for _, v := range anyList(sumBook.json["formVersions"]) {
-				m := v.(map[string]any)
-				if m["respondents"] != nil || m["lastSubmittedAt"] != nil {
-					t.Errorf("%s: a summaries-only token's codebook says of %v: %v respondents, last at %v", name, m["formVersion"], m["respondents"], m["lastSubmittedAt"])
-				}
+		} else if len(counts) != 1 || counts[0].(map[string]any)["respondents"] != accepted || sum.json["maxUpdatedAt"] != full.json["maxUpdatedAt"] {
+			t.Errorf("%s: a summaries-only token is told %v, last change %v; want the one count of %v, and %v", name, counts, sum.json["maxUpdatedAt"], accepted, full.json["maxUpdatedAt"])
+		}
+		// What is said of a version goes by who answered that version.
+		if got := version(fullBook, current)["respondents"]; got != float64(seeded) {
+			t.Fatalf("%s: a token that reads rows is told %v answered %s, want %d", name, got, current, seeded)
+		}
+		if seeded < k {
+			// A version a few answered is one it is told nothing of: not
+			// listed, not to be had by name, and a question naming it is
+			// answered as one naming a version nobody answered.
+			if slices.Contains(listed(sumBook), current) || slices.Contains(anyList(sum.json["formVersions"]), any(current)) {
+				t.Errorf("%s: a summaries-only token is told of %s, which fewer than the minimum answered: codebook %v, manifest %v", name, current, listed(sumBook), sum.json["formVersions"])
 			}
-			if version(fullBook, current)["respondents"] == nil {
-				t.Errorf("%s: a token that reads rows is given no count for %s", name, current)
+			if byName.status != http.StatusNotFound || byName.message != unknown.message {
+				t.Errorf("%s: the codebook of a version a few answered: %d %q; of one nobody did: %d %q", name, byName.status, byName.message, unknown.status, unknown.message)
+			}
+			same := func(r reply) string {
+				b, _ := json.Marshal(map[string]any{"rows": r.json["rows"], "suppression": r.json["suppression"], "totalCount": r.json["totalCount"],
+					"warnings": strings.ReplaceAll(fmt.Sprint(r.json["warnings"]), current, "pmd-no-such-version")})
+				return string(b)
+			}
+			if same(asked) != same(nowhere) || !strings.Contains(fmt.Sprint(asked.json["warnings"]), notListed) {
+				t.Errorf("%s: a question of a version a few answered is told apart from one nobody did:\n  %s\n  %s", name, same(asked), same(nowhere))
 			}
 			continue
 		}
-		if len(counts) != 1 || counts[0].(map[string]any)["respondents"] != accepted {
-			t.Errorf("%s: a summaries-only token is told %v, want the one count of %v", name, counts, accepted)
+		if !slices.Contains(listed(sumBook), current) || byName.status != http.StatusOK || strings.Contains(fmt.Sprint(asked.json["warnings"]), notListed) {
+			t.Errorf("%s: a version enough answered: listed in %v, its codebook %d, a question of it warns %v", name, listed(sumBook), byName.status, asked.json["warnings"])
 		}
-		if !slices.Contains(anyList(sum.json["formVersions"]), any(current)) || len(anyList(sum.json["consentVersions"])) == 0 ||
-			sum.json["maxUpdatedAt"] != full.json["maxUpdatedAt"] {
-			t.Errorf("%s: a summaries-only token is told versions %v and %v, last change %v; want %s among them and %v",
-				name, sum.json["formVersions"], sum.json["consentVersions"], sum.json["maxUpdatedAt"], current, full.json["maxUpdatedAt"])
+		if !slices.Contains(anyList(sum.json["formVersions"]), any(current)) || len(anyList(sum.json["consentVersions"])) == 0 {
+			t.Errorf("%s: a summaries-only token's manifest lists versions %v and %v; want %s among them", name, sum.json["formVersions"], sum.json["consentVersions"], current)
 		}
 		got, want := version(sumBook, current), version(fullBook, current)
-		if got["respondents"] != want["respondents"] || got["lastSubmittedAt"] != want["lastSubmittedAt"] || want["respondents"] == nil {
+		if got["respondents"] != want["respondents"] || got["lastSubmittedAt"] != want["lastSubmittedAt"] {
 			t.Errorf("%s: the codebooks say of %s: %v at %v, and %v at %v", name, current, got["respondents"], got["lastSubmittedAt"], want["respondents"], want["lastSubmittedAt"])
 		}
+	}
+}
+
+// acceptServed stores one accepted real response under the version the
+// survey serves, through the survey's own method, and removes it when
+// the test ends. A run made that way is a test run, so it is marked a
+// real one as the owner's console marks one.
+func (w *pmdWorld) acceptServed() string {
+	w.t.Helper()
+	company := "Northfield Builders"
+	r := w.surveyRun(&company)
+	id, _ := r.json["respondentId"].(string)
+	if r.status != http.StatusOK || id == "" {
+		w.t.Fatalf("a run under the version served: %d %v", r.status, r.json)
+	}
+	if err := w.repo.PMWSetTest(w.ctx, id, false, "", w.adminID); err != nil {
+		w.t.Fatalf("make %s a real response: %v", id, err)
+	}
+	w.judge(id, "accepted")
+	return id
+}
+
+// chosen is the world as a token that reads summaries only reads it:
+// a role somebody chose Other for and typed is Other, with what they
+// typed gone, in every dataset.
+func (q *qWorld) chosen() *qWorld {
+	c := *q
+	c.rows, c.parents = map[string][]map[string]any{}, map[string]map[string]any{}
+	for name, rows := range q.rows {
+		for _, row := range rows {
+			cp := maps.Clone(row)
+			if role, _ := cp["role"].(string); strings.HasPrefix(role, "Other: ") {
+				cp["role"] = "Other"
+			}
+			c.rows[name] = append(c.rows[name], cp)
+		}
+	}
+	for _, row := range c.rows["respondents"] {
+		c.parents[row["user_id"].(string)] = row
+	}
+	return &c
+}
+
+// What a respondent types after choosing Other for their role is free
+// text in a column of fixed answers. A token that reads summaries only
+// reads no free text, so it reads the role as Other: as a key, in a
+// dist, as a mode, and in a condition, where what was typed could
+// otherwise be felt out a letter at a time. A token that reads rows
+// reads the column as its rows have it.
+func TestASummariesOnlyTokenReadsTheRoleChosenAndNotWhatWasTyped(t *testing.T) {
+	t.Parallel()
+	const k = 5
+	q := newGroupWorld(t, k)
+	_, only := q.token(servicetoken.ScopeAggregate)
+	type m = map[string]any
+
+	// Ten accepted respondents chose Other and typed a role: six the
+	// same words, four words of their own.
+	var ids []string
+	for _, row := range q.at("curated").rows["respondents"] {
+		ids = append(ids, row["user_id"].(string))
+	}
+	slices.Sort(ids)
+	if len(ids) < 4*k {
+		t.Fatalf("the curated scope holds %d respondents, too few", len(ids))
+	}
+	for i, id := range ids[:10] {
+		words := "Shared words"
+		if i >= 6 {
+			words = fmt.Sprintf("Own words %d", i)
+		}
+		if _, err := q.pool.Exec(q.ctx, `UPDATE pmw_respondents SET role = 'Other', role_other = $2 WHERE public_id = $1`, id, words); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows := q.at("curated")
+	sums := rows.chosen()
+	typed := 0
+	for _, row := range rows.rows["respondents"] {
+		if strings.HasPrefix(row["role"].(string), "Other: ") {
+			typed++
+		}
+	}
+	if typed != 10 {
+		t.Fatalf("%d curated rows hold a typed role, want the ten made above", typed)
+	}
+
+	n := gMeasure{fn: "count_respondents", as: "n"}
+	// Everything it is told, but for the warnings, which hand a caller
+	// back the value it sent ("... is not a value the codebook lists")
+	// and say that of any words, typed by somebody or not.
+	var said [][]byte
+	note := func(pages []reply) {
+		for _, p := range pages {
+			told := maps.Clone(p.json)
+			delete(told, "warnings")
+			said = append(said, []byte(mustJSON(t, told)))
+		}
+	}
+	ask := func(what string, g gQuery) []map[string]any {
+		t.Helper()
+		g.scope, g.token = "curated", only
+		sums.checkGroups(what+", a summaries-only token", g, k, 500)
+		out, pages := q.ask(only, g.body(q.form, 500))
+		note(pages)
+		return out
+	}
+	// As a key: one group of the ten, named Other.
+	byRole := ask("the role as a key", gQuery{dataset: "respondents", keys: []gKey{{col: "role"}}, measures: []gMeasure{n}})
+	if !slices.ContainsFunc(byRole, func(r map[string]any) bool { return r["role"] == "Other" && r["n"] == 10.0 }) {
+		t.Errorf("a summaries-only token grouping by role: %v, want Other with the ten who typed one", byRole)
+	}
+	// In a dist and as a mode, from the respondents and from a child.
+	for _, dataset := range []string{"respondents", "tasks"} {
+		got := ask("the role in a dist and a mode", gQuery{dataset: dataset, keys: []gKey{{col: "is_synthetic"}},
+			measures: []gMeasure{n, {fn: "dist", col: "role", as: "roles"}, {fn: "mode", col: "role", as: "usual"}, {fn: "count", col: "role", as: "given"}}})
+		if len(got) != 1 || got[0]["roles"].(map[string]any)["Other"] == nil {
+			t.Errorf("%s: a summaries-only token's dist of the role: %v, want Other in it", dataset, got)
+		}
+	}
+	ask("the parent's role as a key", gQuery{dataset: "tasks", keys: []gKey{{col: "respondent.role"}, {col: "kcr"}}, measures: []gMeasure{n, {fn: "mean", col: "pain", as: "mean_pain"}}})
+	// In a condition: the option matches all ten, and what was typed
+	// matches nobody, by its start, in whole or in a list.
+	if got := ask("the option in a where", gQuery{dataset: "respondents", where: m{"col": "role", "op": "eq", "value": "Other"}, keys: []gKey{{col: "is_synthetic"}}, measures: []gMeasure{n}}); len(got) != 1 || got[0]["n"] != 10.0 {
+		t.Errorf("a summaries-only token asking for role Other: %v, want the ten", got)
+	}
+	for name, where := range map[string]m{
+		"its start":        {"col": "role", "op": "starts_with", "value": "Other: Sh"},
+		"the whole of it":  {"col": "role", "op": "eq", "value": "Other: Shared words"},
+		"in a list":        {"col": "role", "op": "in", "value": []any{"Other: Shared words", "Other: Own words 6"}},
+		"from a child":     {"col": "respondent.role", "op": "starts_with", "value": "Other: "},
+		"under a not, not": {"not": m{"not": m{"col": "role", "op": "starts_with", "value": "Other: S"}}},
+	} {
+		dataset := "respondents"
+		if name == "from a child" {
+			dataset = "tasks"
+		}
+		got, pages := q.ask(only, gQuery{dataset: dataset, scope: "curated", where: where, keys: []gKey{{col: "is_synthetic"}}, measures: []gMeasure{n}}.body(q.form, 500))
+		sup, _ := pages[0].json["suppression"].(m)
+		if len(got) != 0 || sup["tooFew"] != true {
+			t.Errorf("a summaries-only token asking after what was typed, %s: %v, suppression %v; want what nobody matching is told", name, got, sup)
+		}
+		note(pages)
+		// Told the same whether or not anybody typed it.
+		if name != "under a not, not" && name != "from a child" {
+			never := maps.Clone(where)
+			never["value"] = map[string]any{"its start": "Other: Zz", "the whole of it": "Other: Nobody typed this", "in a list": []any{"Other: Nobody typed this", "Other: Nor this"}}[name]
+			_, other := q.ask(only, gQuery{dataset: dataset, scope: "curated", where: never, keys: []gKey{{col: "is_synthetic"}}, measures: []gMeasure{n}}.body(q.form, 500))
+			strip := func(r reply) string {
+				told := maps.Clone(r.json)
+				for _, field := range []string{"warnings", "asOf", "snapshotHash"} {
+					delete(told, field)
+				}
+				return mustJSON(t, told) + fmt.Sprint(len(anyList(r.json["warnings"])))
+			}
+			if strip(pages[0]) != strip(other[0]) {
+				t.Errorf("what somebody typed is told apart from what nobody did, %s:\n  %s\n  %s", name, strip(pages[0]), strip(other[0]))
+			}
+		}
+		sums.checkGroups("what was typed in a where, "+name, gQuery{dataset: dataset, scope: "curated", token: only, where: where, keys: []gKey{{col: "is_synthetic"}}, measures: []gMeasure{n}}, k, 500)
+	}
+	for _, body := range said {
+		if found := regexp.MustCompile(`(?i)words|Other: `).Find(body); found != nil {
+			t.Errorf("a reply to a summaries-only token holds %q: %.300s", found, body)
+		}
+	}
+	if len(said) < 10 {
+		t.Fatalf("%d replies were read, too few", len(said))
+	}
+
+	// A token that reads rows is given the column as its rows have it.
+	// Six typed the same words and are a group; each of the four who
+	// typed their own is a group of one, and is left out as any is.
+	g := gQuery{dataset: "respondents", scope: "curated", keys: []gKey{{col: "role"}}, measures: []gMeasure{n}}
+	rows.checkGroups("the role as a key, a token that reads rows", g, k, 500)
+	got, _ := q.ask(q.all, g.body(q.form, 500))
+	if !slices.ContainsFunc(got, func(r map[string]any) bool { return r["role"] == "Other: Shared words" && r["n"] == 6.0 }) {
+		t.Errorf("a token that reads rows grouping by role: %v, want the six who typed the same words", got)
+	}
+	for _, r := range got {
+		if role, _ := r["role"].(string); strings.Contains(role, "Own words") || role == "Other" {
+			t.Errorf("a token that reads rows grouping by role is given %v", r)
+		}
+	}
+	dist := gQuery{dataset: "respondents", scope: "curated", keys: []gKey{{col: "is_synthetic"}}, measures: []gMeasure{n, {fn: "dist", col: "role", as: "roles"}}}
+	rows.checkGroups("the role in a dist, a token that reads rows", dist, k, 500)
+	got, pages := q.ask(q.all, dist.body(q.form, 500))
+	if len(got) != 1 || got[0]["roles"].(map[string]any)["Other: Shared words"] != 6.0 || bytes.Contains(pages[0].body, []byte("Own words")) {
+		t.Errorf("a token that reads rows, a dist of the role: %s; want the words six typed and none that one did", pages[0].body)
 	}
 }

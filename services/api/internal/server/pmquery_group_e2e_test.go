@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -256,7 +257,9 @@ func (q *qWorld) keyOf(dataset string, row map[string]any, k gKey) (shown, place
 
 // groups works a grouped query out from the export's rows: the groups
 // of at least k respondents with their measures, in no order; how many
-// groups were under k; and how many respondents matched in all.
+// groups were under k, which is told only when those groups hold at
+// least k respondents between them and is 0 here when they do not; and
+// how many respondents matched in all.
 func (q *qWorld) groups(dataset string, where map[string]any, keys []gKey, ms []gMeasure, k int) (shown []*gGroup, leftOut, matched int) {
 	q.t.Helper()
 	byID := map[string]*gGroup{}
@@ -285,13 +288,20 @@ func (q *qWorld) groups(dataset string, where map[string]any, keys []gKey, ms []
 		g.rows = append(g.rows, row)
 	}
 	total := 0
+	inSmall := map[string]bool{}
 	for _, id := range ids {
 		if g := byID[id]; len(g.users) < k {
 			leftOut++
+			for user := range g.users {
+				inSmall[user] = true
+			}
 		} else {
 			shown = append(shown, g)
 			total += len(g.users)
 		}
+	}
+	if len(inSmall) < k {
+		leftOut = 0
 	}
 	for _, g := range shown {
 		g.vals = map[string]any{}
@@ -341,43 +351,49 @@ func (q *qWorld) measure(dataset string, g *gGroup, m gMeasure, k, total int) an
 			vals, users = append(vals, v), append(users, row["user_id"].(string))
 		}
 	}
-	if m.fn == "count" {
-		return float64(len(vals))
-	}
-	if m.fn == "dist" {
-		rows, people := map[string]float64{}, map[string]map[string]bool{}
-		for i, v := range vals {
-			name := textOf(v)
-			rows[name]++
-			if people[name] == nil {
-				people[name] = map[string]bool{}
-			}
-			people[name][users[i]] = true
+	// Each value given, with its rows and the respondents who gave it.
+	rows, people := map[string]float64{}, map[string]map[string]bool{}
+	gave := map[string]bool{}
+	for i, v := range vals {
+		name := textOf(v)
+		rows[name]++
+		if people[name] == nil {
+			people[name] = map[string]bool{}
 		}
+		people[name][users[i]] = true
+		gave[users[i]] = true
+	}
+	// A dist and a mode are of the values at least k of the group's
+	// respondents gave. One fewer gave is not named.
+	if m.fn == "dist" {
 		out := map[string]any{}
 		for name, n := range rows {
-			out[name] = n
-			if len(people[name]) < k {
-				out[name] = "<k"
+			if len(people[name]) >= k {
+				out[name] = n
 			}
 		}
 		return out
 	}
-	if len(vals) == 0 {
-		return nil
-	}
 	if m.fn == "mode" {
-		counts := map[string]int{}
-		for _, v := range vals {
-			counts[v.(string)]++
-		}
-		best := ""
-		for name, n := range counts {
-			if n > counts[best] || (n == counts[best] && name < best) || counts[best] == 0 {
-				best = name
+		best, most := any(nil), 0.0
+		for name, n := range rows {
+			if len(people[name]) < k {
+				continue
+			}
+			if b, _ := best.(string); best == nil || n > most || (n == most && name < b) {
+				best, most = name, n
 			}
 		}
 		return best
+	}
+	// Every other figure of a column is about the respondents who gave
+	// the column a value: fewer than k of them, and it is not given,
+	// the count of values included.
+	if len(gave) < k {
+		return nil
+	}
+	if m.fn == "count" {
+		return float64(len(vals))
 	}
 	if col.typ == "time" {
 		best := vals[0]
@@ -1016,41 +1032,51 @@ func TestQueryPmSaysTheSameOfAFewAsOfNone(t *testing.T) {
 }
 
 // What a group's figures are made of never includes a group that was
-// left out: a share is of the groups shown, and a dist hides the count
-// of a value too few of the group's respondents gave.
+// left out, and a dist never names a value too few of the group's
+// respondents gave: a share is of the groups shown, and a value a few
+// gave is in no dist, by name or by count.
 func TestQueryPmKeepsSmallGroupsOutOfSharesAndDists(t *testing.T) {
 	t.Parallel()
 	const k = 5
 	q := newGroupWorld(t, k)
 	g := gQuery{
 		dataset: "respondents", keys: []gKey{{col: "role"}},
-		measures: []gMeasure{{fn: "count_respondents", as: "n"}, {fn: "share", as: "portion"}, {fn: "dist", col: "job_size", as: "sizes"}, {fn: "dist", col: "review_status", as: "judged"}},
+		measures: []gMeasure{{fn: "count_respondents", as: "n"}, {fn: "share", as: "portion"}, {fn: "dist", col: "job_size", as: "sizes"}, {fn: "dist", col: "review_status", as: "judged"},
+			{fn: "mode", col: "years_pm", as: "usual_years"}},
 	}
 	q.checkGroups("shares and dists", g, k, 500)
-	rows, _ := q.ask(q.all, g.body(q.form, 500))
-	_, leftOut, _ := q.expectGroups(g, k)
-	if leftOut == 0 || len(rows) < 2 {
-		t.Fatalf("%d roles shown and %d left out: the world no longer has a small role", len(rows), leftOut)
+	rows, pages := q.ask(q.all, g.body(q.form, 500))
+	every, _, _ := q.groups(g.dataset, nil, g.keys, g.measures, 1)
+	if len(every) <= len(rows) || len(rows) < 2 {
+		t.Fatalf("%d roles shown of %d: the world no longer has a small role", len(rows), len(every))
 	}
-	sum, shown, hid := 0.0, 0.0, 0
+	// What each role's dists would hold if a value one respondent gave
+	// were named: the answer must hold fewer.
+	named := map[any]map[string]int{}
+	for _, grp := range every {
+		named[grp.shown[0]] = map[string]int{}
+		for _, name := range []string{"sizes", "judged"} {
+			named[grp.shown[0]][name] = len(grp.vals[name].(map[string]any))
+		}
+	}
+	sum, shown, hid, noMode := 0.0, 0.0, 0, 0
 	for _, row := range rows {
 		part, _ := row["portion"].(float64)
 		n, _ := row["n"].(float64)
 		sum, shown = sum+part, shown+n
 		for _, name := range []string{"sizes", "judged"} {
-			for value, count := range row[name].(map[string]any) {
-				switch c := count.(type) {
-				case string:
-					if c != "<k" {
-						t.Errorf("a dist's hidden count is %q, want <k", c)
-					}
-					hid++
-				case float64:
-					if c < k {
-						t.Errorf("role %v: %s shows %v rows of %q, under the minimum", row["role"], name, c, value)
-					}
+			dist := row[name].(map[string]any)
+			for value, count := range dist {
+				// A count of rows, and on this dataset a row is a
+				// respondent.
+				if c, ok := count.(float64); !ok || c < k {
+					t.Errorf("role %v: %s says %v of %q, which is not a count of at least the minimum", row["role"], name, count, value)
 				}
 			}
+			hid += named[row["role"]][name] - len(dist)
+		}
+		if row["usual_years"] == nil {
+			noMode++
 		}
 	}
 	if math.Abs(sum-1) > 1e-5 {
@@ -1060,7 +1086,201 @@ func TestQueryPmKeepsSmallGroupsOutOfSharesAndDists(t *testing.T) {
 		t.Errorf("the roles shown hold %v respondents of %d: nothing was left out", shown, gUsable)
 	}
 	if hid == 0 {
-		t.Error("no dist hid a count: the world no longer has a value few of a role gave")
+		t.Error("no dist left a value out: the world no longer has a value few of a role gave")
+	}
+	if noMode == 0 {
+		t.Error("every role has a usual answer: the world no longer has a role no value of which enough gave")
+	}
+	// The marker an earlier build put where a small count was, which
+	// said that somebody gave the value.
+	for _, page := range pages {
+		if bytes.Contains(page.body, []byte("<k")) {
+			t.Errorf("an answer marks where a value was left out: %s", page.body)
+		}
+	}
+}
+
+// A figure worked out from a column is about the respondents who gave
+// the column a value. A group can be large and they can be few: twenty
+// marked a task and one said how long it takes. The mean of that
+// group's hours is then one person's answer, so it is not given, and
+// nor is anything else worked out from the column, down to the count
+// of values, which would say "one".
+func TestQueryPmGivesNoFigureFromAColumnFewRespondentsGave(t *testing.T) {
+	t.Parallel()
+	const k = 5
+	q := newGroupWorld(t, k)
+	type m = map[string]any
+	// Every row with no hours, and the rows of a few respondents that
+	// have them: in each group the hours are those few's.
+	for name, few := range map[string][]any{
+		"one":  {q.ids["0"]},
+		"four": {q.ids["0"], q.ids["1"], q.ids["2"], q.ids["3"]},
+		"none": {"pmw_nobodyatall0"},
+	} {
+		where := m{"or": []any{m{"col": "hours", "op": "is_null"}, m{"col": "user_id", "op": "in", "value": few}}}
+		g := gQuery{dataset: "tasks", where: where, keys: []gKey{{col: "is_added"}}}
+		for _, fn := range []string{"count", "sum", "mean", "min", "max", "median", "p25", "p75", "p90", "stddev"} {
+			g.measures = append(g.measures, gMeasure{fn: fn, col: "hours", as: "h_" + fn})
+		}
+		q.checkGroups(name+" gave the column a value", g, k, 500)
+		rows, _ := q.ask(q.all, g.body(q.form, 500))
+		if len(rows) == 0 {
+			t.Fatalf("%s: no group is shown, so nothing was tested", name)
+		}
+		for _, row := range rows {
+			for _, x := range g.measures {
+				if row[x.as] != nil {
+					t.Errorf("%s gave hours, and the answer says their %s is %v", name, x.fn, row[x.as])
+				}
+			}
+		}
+		// The same groups say everything else about themselves.
+		g.measures = []gMeasure{{fn: "count_respondents", as: "n"}, {fn: "count", as: "rows"}, {fn: "mean", col: "pain", as: "mean_pain"}, {fn: "count", col: "pain", as: "pains"}}
+		q.checkGroups(name+" gave the column a value, the group's other figures", g, k, 500)
+		rows, _ = q.ask(q.all, g.body(q.form, 500))
+		for _, row := range rows {
+			if n, _ := row["n"].(float64); n < 2*k || row["mean_pain"] == nil || row["pains"] == nil {
+				t.Errorf("%s: a group of %v is given mean pain %v from %v values", name, row["n"], row["mean_pain"], row["pains"])
+			}
+		}
+	}
+	// Five gave it, the minimum: the figures are theirs and are given.
+	five := []any{q.ids["0"], q.ids["1"], q.ids["2"], q.ids["3"], q.ids["5"]}
+	g := gQuery{dataset: "tasks", where: m{"or": []any{m{"col": "hours", "op": "is_null"}, m{"col": "user_id", "op": "in", "value": five}}},
+		keys: []gKey{{col: "is_synthetic"}}, measures: []gMeasure{{fn: "count", col: "hours", as: "given"}, {fn: "mean", col: "hours", as: "mean_hours"}}}
+	q.checkGroups("five gave the column a value", g, k, 500)
+	rows, _ := q.ask(q.all, g.body(q.form, 500))
+	if len(rows) != 1 || rows[0]["given"] == nil || rows[0]["mean_hours"] == nil {
+		t.Errorf("five respondents gave hours and the answer is %v", rows)
+	}
+}
+
+// How many groups were left out is a figure about the respondents in
+// them, and is held to the rule every other figure is. A question
+// written to match one person beside a group large enough to show is
+// answered the same whether that person is there or not: by the count
+// of groups left out as by everything else.
+func TestQueryPmSaysNothingOfAFewBesideAGroupThatShows(t *testing.T) {
+	t.Parallel()
+	const k = 5
+	q := newGroupWorld(t, k)
+	type m = map[string]any
+	// A task enough respondents marked, and another one of them marked.
+	byTask := map[string]map[string]bool{}
+	for _, row := range q.rows["tasks"] {
+		id := row["task_id"].(string)
+		if byTask[id] == nil {
+			byTask[id] = map[string]bool{}
+		}
+		byTask[id][row["user_id"].(string)] = true
+	}
+	var anchor, other, who string
+	for id, users := range byTask {
+		if len(users) >= 2*k && (anchor == "" || id < anchor) {
+			anchor = id
+		}
+	}
+	for id, users := range byTask {
+		if id == anchor {
+			continue
+		}
+		for user := range users {
+			if other == "" || id+user < other+who {
+				other, who = id, user
+			}
+		}
+	}
+	if anchor == "" || other == "" {
+		t.Fatal("the world no longer has a task enough marked and another")
+	}
+	ms := []gMeasure{{fn: "count_respondents", as: "n"}, {fn: "count", as: "rows"}, {fn: "share", as: "portion"},
+		{fn: "mean", col: "hours", as: "mean_hours"}, {fn: "count", col: "pain", as: "pains"}, {fn: "dist", col: "kcr", as: "marks"}, {fn: "mode", col: "kcr", as: "usual"}}
+	said := func(what string, where m, keys []gKey) string {
+		t.Helper()
+		g := gQuery{dataset: "tasks", where: where, keys: keys, measures: ms}
+		q.checkGroups(what, g, k, 500)
+		_, pages := q.ask(q.all, g.body(q.form, 500))
+		body := m{}
+		for name, v := range pages[0].json {
+			if name != "asOf" && name != "snapshotHash" {
+				body[name] = v
+			}
+		}
+		b, _ := json.Marshal(body)
+		return string(b)
+	}
+	beside := func(target m) m {
+		return m{"or": []any{m{"col": "task_id", "op": "eq", "value": anchor}, m{"and": []any{m{"col": "task_id", "op": "eq", "value": other}, target}}}}
+	}
+	keys := []gKey{{col: "task_id"}}
+	nobody := said("nobody beside a group", beside(m{"col": "user_id", "op": "eq", "value": "pmw_nobodyatall0"}), keys)
+	if !strings.Contains(nobody, strconv.Quote(anchor)) || strings.Contains(nobody, "tooFew") || strings.Contains(nobody, "suppressedGroups") {
+		t.Fatalf("the group that shows, alone: %s", nobody)
+	}
+	few := []any{who}
+	for _, row := range q.rows["tasks"] {
+		if user := row["user_id"].(string); row["task_id"] == other && len(few) < k-1 && !slices.Contains(few, any(user)) {
+			few = append(few, user)
+		}
+	}
+	if len(few) != k-1 {
+		t.Fatalf("%d respondents marked %s, want at least %d", len(few), other, k-1)
+	}
+	for name, target := range map[string]m{
+		"one respondent":  {"col": "user_id", "op": "eq", "value": who},
+		"four of them":    {"col": "user_id", "op": "in", "value": few},
+		"one, by a guess": {"and": []any{m{"col": "user_id", "op": "eq", "value": who}, m{"col": "position", "op": "gte", "value": 0.0}}},
+	} {
+		if got := said(name+" beside a group", beside(target), keys); got != nobody {
+			t.Errorf("%s beside a group that shows is told apart from nobody:\n  %s\n  %s", name, got, nobody)
+		}
+	}
+	// Enough of them beside it, and they are a group of their own.
+	enough := slices.Clone(few)
+	for _, row := range q.rows["tasks"] {
+		if user := row["user_id"].(string); row["task_id"] == other && len(enough) < k && !slices.Contains(enough, any(user)) {
+			enough = append(enough, user)
+		}
+	}
+	if got := said("five beside a group", beside(m{"col": "user_id", "op": "in", "value": enough}), keys); got == nobody || !strings.Contains(got, strconv.Quote(other)) {
+		t.Errorf("five respondents beside a group that shows are not a group: %s", got)
+	}
+
+	// Bins cut to put one respondent's answer in a bin of its own say
+	// nothing of it either: the bin is left out and not counted.
+	jobs := map[float64]map[string]bool{}
+	for _, row := range q.rows["respondents"] {
+		if n, ok := row["active_jobs"].(float64); ok {
+			if jobs[n] == nil {
+				jobs[n] = map[string]bool{}
+			}
+			jobs[n][row["user_id"].(string)] = true
+		}
+	}
+	top := -1.0
+	for n := range jobs {
+		top = max(top, n)
+	}
+	if len(jobs[top]) >= k {
+		t.Fatalf("%d respondents have %v active jobs, the most: want fewer than the minimum", len(jobs[top]), top)
+	}
+	ask := func(edges []float64) (m, []map[string]any) {
+		g := gQuery{dataset: "respondents", where: m{"col": "active_jobs", "op": "not_null"}, keys: []gKey{{col: "active_jobs", bins: edges}},
+			measures: []gMeasure{{fn: "count_respondents", as: "n"}}}
+		q.checkGroups("a bin of a few", g, k, 500)
+		rows, pages := q.ask(q.all, g.body(q.form, 500))
+		sup, _ := pages[0].json["suppression"].(m)
+		return sup, rows
+	}
+	sup, rows := ask([]float64{top})
+	if len(rows) != 1 || sup["suppressedGroups"] != nil || sup["tooFew"] != nil {
+		t.Errorf("a bin holding %d respondents beside one that shows: %v, suppression %v; want the one bin and no word of the other", len(jobs[top]), rows, sup)
+	}
+	// And a bin nobody is in reads the same.
+	supNone, rowsNone := ask([]float64{top + 100})
+	if len(rowsNone) != 1 || fmt.Sprint(supNone) != fmt.Sprint(sup) {
+		t.Errorf("an empty bin beside one that shows: %v, suppression %v; a bin of a few said %v", rowsNone, supNone, sup)
 	}
 }
 

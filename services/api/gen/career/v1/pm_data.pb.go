@@ -1479,7 +1479,9 @@ type PmCodebookFormVersion struct {
 	// The consent version served with it.
 	ConsentVersion string `protobuf:"bytes,2,opt,name=consent_version,json=consentVersion,proto3" json:"consent_version,omitempty"`
 	// When a response was first stored under it; unset for the version
-	// served now before any response is stored under it.
+	// served now before any response is stored under it, and always for a
+	// token that reads summaries only, for which it would say when one
+	// respondent answered.
 	FirstServedAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=first_served_at,json=firstServedAt,proto3" json:"first_served_at,omitempty"`
 	// When the last respondent at the request's scope submitted under it;
 	// unset when there are none, and for a token that reads summaries
@@ -2189,10 +2191,17 @@ type PmMeasure struct {
 	// count (rows, or with `col` rows where it has a value),
 	// count_respondents (distinct respondents; no `col`), sum, mean, min,
 	// max, median, p25, p75, p90, stddev (of a sample), share (the
-	// group's respondents over those of every group shown, 0 to 1; no
-	// `col`), dist (how many rows hold each value, as an object) or mode
-	// (the most common value). The codebook lists the ones each column
-	// takes.
+	// group's respondents over those of every group of at least the
+	// minimum group size, before `having` and `limit_per_group`, 0 to 1;
+	// no `col`), dist (how many rows hold each value, as an object) or
+	// mode (the most common value). The codebook lists the ones each
+	// column takes.
+	//
+	// A measure with a `col` is about the respondents who gave the column
+	// a value. It is null unless at least the minimum group size of the
+	// group's respondents did, count included. A dist names, and a mode
+	// is chosen from, only the values at least that many of the group's
+	// respondents gave.
 	Fn string `protobuf:"bytes,1,opt,name=fn,proto3" json:"fn,omitempty"`
 	// The column it is worked out from, named as in `select`. Empty for
 	// count_respondents and share, optional for count.
@@ -2567,7 +2576,10 @@ type PmSuppression struct {
 	// The minimum group size the answer was held to.
 	K int32 `protobuf:"varint,1,opt,name=k,proto3" json:"k,omitempty"`
 	// How many groups were left out for holding fewer than `k`
-	// respondents. Always 0 when `too_few` is true.
+	// respondents, when those groups hold at least `k` respondents
+	// between them. 0 when they hold fewer, as when none was left out:
+	// the count is a figure about the respondents left out, and is held
+	// to the rule every other figure is. Always 0 when `too_few` is true.
 	SuppressedGroups int32 `protobuf:"varint,2,opt,name=suppressed_groups,json=suppressedGroups,proto3" json:"suppressed_groups,omitempty"`
 	// True when fewer than `k` respondents match the query as a whole,
 	// none included. Then the answer has no rows, and says nothing more:
