@@ -1654,7 +1654,10 @@ export type PmSuppression = Message<"career.v1.PmSuppression"> & {
   /**
    * True when fewer than `k` respondents match the query as a whole,
    * none included. Then the answer has no rows, and says nothing more:
-   * not how many groups there were, and not whether anyone matched.
+   * not how many groups there were, and not whether anyone matched. For
+   * a token that reads summaries only it is also true when `k` or more
+   * match and no group of them holds `k`: told apart, that empty answer
+   * would say small groups exist.
    *
    * @generated from field: bool too_few = 3;
    */

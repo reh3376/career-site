@@ -2587,7 +2587,10 @@ type PmSuppression struct {
 	SuppressedGroups int32 `protobuf:"varint,2,opt,name=suppressed_groups,json=suppressedGroups,proto3" json:"suppressed_groups,omitempty"`
 	// True when fewer than `k` respondents match the query as a whole,
 	// none included. Then the answer has no rows, and says nothing more:
-	// not how many groups there were, and not whether anyone matched.
+	// not how many groups there were, and not whether anyone matched. For
+	// a token that reads summaries only it is also true when `k` or more
+	// match and no group of them holds `k`: told apart, that empty answer
+	// would say small groups exist.
 	TooFew        bool `protobuf:"varint,3,opt,name=too_few,json=tooFew,proto3" json:"too_few,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

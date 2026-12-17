@@ -296,8 +296,8 @@ func TestAGroupedStatementDropsSmallGroupsBeforeAnythingReadsThem(t *testing.T) 
 	// and returns three numbers and no key: the groups, the respondents
 	// in them, and everybody the question matches.
 	stats := every(t, p)["what was left out"].sql
-	if !regexp.MustCompile(`\) q\) SELECT \(SELECT count\(\*\) FROM \(SELECT DISTINCT g1, g2, g3, g4 FROM w WHERE n < (\$[0-9]+)::int\) q\), \(SELECT count\(DISTINCT u\) FROM w WHERE n < (\$[0-9]+)::int\), \(SELECT count\(DISTINCT u\) FROM b\)$`).MatchString(stats) {
-		t.Errorf("what was left out is not three counts:\n%s", stats)
+	if !regexp.MustCompile(`\) q\) SELECT \(SELECT count\(\*\) FROM \(SELECT DISTINCT g1, g2, g3, g4 FROM w WHERE n < (\$[0-9]+)::int\) q\), \(SELECT count\(DISTINCT u\) FROM w WHERE n < (\$[0-9]+)::int\), \(SELECT count\(DISTINCT u\) FROM b\), \(SELECT count\(\*\) FROM \(SELECT DISTINCT g1, g2, g3, g4 FROM w WHERE NOT \(n < (\$[0-9]+)::int\)\) q\)$`).MatchString(stats) {
+		t.Errorf("what was left out is not four counts:\n%s", stats)
 	}
 	// A group is sized there as it is in a page: by its respondents,
 	// each counted once.

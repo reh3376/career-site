@@ -341,9 +341,13 @@ func (h *PmData) QueryPm(
 		// a key can hold are a short list the codebook gives, so a count
 		// equal to the values not shown says each of them is somebody's:
 		// the small groups named after all, by elimination. A token that
-		// reads rows could list them anyway.
+		// reads rows could list them anyway. For the same reason that
+		// token is told "too few" whenever no group holds the minimum,
+		// however many matched: an empty answer that is not "too few"
+		// says at least two small groups exist, and where the key has
+		// two values, which.
 		switch {
-		case page.Matched < plan.MinGroup():
+		case page.Matched < plan.MinGroup(), summaries && page.OfEnough == 0:
 			sup.TooFew = true
 		case !summaries && page.LeftOutHeld >= plan.MinGroup():
 			sup.SuppressedGroups = int32(page.LeftOut)

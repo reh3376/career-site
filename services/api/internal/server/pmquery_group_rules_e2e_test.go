@@ -224,8 +224,24 @@ func TestASummariesOnlyTokenIsNotToldHowManyGroupsWereLeftOut(t *testing.T) {
 	q := newGroupWorld(t, k)
 	_, only := q.token(servicetoken.ScopeAggregate)
 	cur := q.at("curated")
-	tried := 0
+	// An answer as a caller can compare two: everything but the moment
+	// and the hash of the state.
+	told := func(token string, body map[string]any) string {
+		r := q.call(pmdQuery, body, bearer(token)...)
+		if r.status != http.StatusOK {
+			t.Fatalf("%v: %d %s", body, r.status, r.body)
+		}
+		delete(r.json, "asOf")
+		delete(r.json, "snapshotHash")
+		b, _ := json.Marshal(r.json)
+		return string(b)
+	}
+	nobody := map[string]any{"col": "submitted_at", "op": "lt", "value": "2000-01-01T00:00:00Z"}
+	tried, empty := 0, 0
 	for _, g := range []gQuery{
+		{dataset: "tasks", keys: []gKey{{col: "task_id"}, {col: "kcr"}, {col: "role"}, {col: "respondent.firm_size"}}},
+		{dataset: "respondents", keys: []gKey{{col: "role"}, {col: "firm_size"}, {col: "years_pm"}, {col: "job_size"}}},
+		{dataset: "tools", keys: []gKey{{col: "tool_id"}, {col: "uses"}, {col: "role"}, {col: "respondent.years_pm"}}},
 		{dataset: "tasks", keys: []gKey{{col: "kcr"}}, where: map[string]any{"col": "task_id", "op": "eq", "value": itemIDs(pmworkflow.KindTask, 1)[0]}},
 		{dataset: "tasks", keys: []gKey{{col: "role"}, {col: "kcr"}}},
 		{dataset: "tasks", keys: []gKey{{col: "task_id"}, {col: "kcr"}}},
@@ -236,8 +252,29 @@ func TestASummariesOnlyTokenIsNotToldHowManyGroupsWereLeftOut(t *testing.T) {
 		g.measures, g.scope = []gMeasure{{fn: "count_respondents", as: "n"}}, "curated"
 		// The reference counts the groups left out when they hold at
 		// least k respondents between them: the cases worth asking.
-		shown, leftOut, _ := cur.groups(g.dataset, g.where, g.keys, g.measures, k)
-		if leftOut == 0 || len(shown) == 0 {
+		shown, leftOut, matched := cur.groups(g.dataset, g.where, g.keys, g.measures, k)
+		if leftOut == 0 {
+			continue
+		}
+		if len(shown) == 0 {
+			// Enough respondents match, every one in a group of a few. A
+			// token that reads rows is told how many groups that was. To
+			// a token that reads summaries only, an empty answer that is
+			// not "too few" would say small groups exist, so it is given
+			// the answer a question nobody matches gets.
+			if matched < k {
+				continue
+			}
+			empty++
+			body := g.body(q.form, 500)
+			none := gQuery{dataset: g.dataset, keys: g.keys, measures: g.measures, scope: g.scope, where: nobody}.body(q.form, 500)
+			const tooFew = `"suppression":{"k":5,"tooFew":true}`
+			if got, want := told(only, body), told(only, none); got != want || !strings.Contains(got, tooFew) || strings.Contains(got, `"rows"`) {
+				t.Errorf("%s: %d respondents match in %d groups of a few, and a summaries-only token is told\n  %s\nof a question nobody matches\n  %s", g, matched, leftOut, got, want)
+			}
+			if got := told(q.plain, body); !strings.Contains(got, fmt.Sprintf(`"suppression":{"k":5,"suppressedGroups":%d}`, leftOut)) || strings.Contains(got, `"rows"`) {
+				t.Errorf("%s: a token that reads rows is told %s, want no rows and %d groups left out", g, got, leftOut)
+			}
 			continue
 		}
 		tried++
@@ -260,8 +297,8 @@ func TestASummariesOnlyTokenIsNotToldHowManyGroupsWereLeftOut(t *testing.T) {
 			}
 		}
 	}
-	if tried < 3 {
-		t.Fatalf("only %d of the groupings leave out groups holding %d respondents between them beside a group that shows: the fixture no longer asks the question", tried, k)
+	if tried < 3 || empty < 1 {
+		t.Fatalf("%d of the groupings leave out groups holding %d respondents between them beside a group that shows, and %d have no group to show: the fixture no longer asks the question", tried, k, empty)
 	}
 }
 

@@ -603,10 +603,13 @@ func (g gQuery) String() string {
 }
 
 // expectGroups is the answer the reference gives a grouped query: the
-// groups in order, and how many were left out.
-func (q *qWorld) expectGroups(g gQuery, k int) (want []*gGroup, leftOut, matched int) {
+// groups in order, how many were left out, how many respondents the
+// question matched, and how many groups hold at least k before any
+// having.
+func (q *qWorld) expectGroups(g gQuery, k int) (want []*gGroup, leftOut, matched, ofEnough int) {
 	q.t.Helper()
 	shown, leftOut, matched := q.groups(g.dataset, g.where, g.keys, g.measures, k)
+	ofEnough = len(shown)
 	for _, grp := range shown {
 		if g.keep == nil || g.keep(grp) {
 			want = append(want, grp)
@@ -626,17 +629,18 @@ func (q *qWorld) expectGroups(g gQuery, k int) (want []*gGroup, leftOut, matched
 		}
 		want = kept
 	}
-	return want, leftOut, matched
+	return want, leftOut, matched, ofEnough
 }
 
 // checkGroups asks a grouped query at a page size and holds every page
 // of the answer to the reference: the same groups, in the same order,
 // with the same figures, the same count of what was left out, and no
 // group under k anywhere. A token that reads summaries only is held to
-// being told no count of what was left out, whatever it was.
+// being told no count of what was left out, whatever it was, and "too
+// few" whenever no group holds k.
 func (q *qWorld) checkGroups(what string, g gQuery, k, limit int) {
 	q.t.Helper()
-	want, leftOut, matched := q.expectGroups(g, k)
+	want, leftOut, matched, ofEnough := q.expectGroups(g, k)
 	token := g.token
 	if token == "" {
 		token = q.all
@@ -674,7 +678,7 @@ func (q *qWorld) checkGroups(what string, g gQuery, k, limit int) {
 			fail("page %d says suppression %v, want k %d", i+1, page.json["suppression"], k)
 			return
 		}
-		wantLeft, wantFew := float64(leftOut), matched < k
+		wantLeft, wantFew := float64(leftOut), matched < k || q.rowless[token] && ofEnough == 0
 		if wantFew || q.rowless[token] {
 			wantLeft = 0
 		}
@@ -798,7 +802,7 @@ func TestQueryPmOrdersGroupsEveryWay(t *testing.T) {
 		{{col: "hours", bins: []float64{1, 3, 5}}, {col: "task_id"}},
 	} {
 		g := gQuery{dataset: "tasks", keys: keys, measures: measures}
-		if want, _, _ := q.expectGroups(g, k); len(want) < 12 {
+		if want, _, _, _ := q.expectGroups(g, k); len(want) < 12 {
 			t.Fatalf("%v makes %d groups, too few to tell one order from another", keys, len(want))
 		}
 		names := []string{keys[0].col, keys[1].col, "mean_pain", "n", "usual_group", "latest", "spread"}
@@ -892,7 +896,7 @@ func TestQueryPmFiltersGroupsBeforeAndAfter(t *testing.T) {
 		keep:     func(x *gGroup) bool { return x.shown[0] == "1-3" || x.shown[0] == ">=5" },
 	}
 	q.checkGroups("having on a bin", bins, k, 500)
-	if want, _, _ := q.expectGroups(bins, k); len(want) != 2 {
+	if want, _, _, _ := q.expectGroups(bins, k); len(want) != 2 {
 		t.Fatalf("the having on a bin keeps %d groups, want 2", len(want))
 	}
 }

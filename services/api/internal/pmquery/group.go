@@ -42,7 +42,9 @@ import (
 // a few left out, and none, read the same. The handler tells it to a
 // token that reads rows and never to one that reads summaries only: a
 // key's possible values are a short list, and a count of the ones not
-// shown would say which of them a few respondents hold.
+// shown would say which of them a few respondents hold. For the same
+// reason that token is told "too few" whenever no group holds k: an
+// empty answer that is not "too few" says small groups exist.
 
 // GroupKey is one key of a group_by: a column as it stands, a time cut
 // to a bucket, or a number sorted into bins.
@@ -571,11 +573,13 @@ func (p *Plan) groupCount(asOf time.Time) (string, []any) {
 
 // Stats writes the statement that says what a grouped query left out:
 // how many groups hold fewer respondents than the minimum, how many
-// respondents those groups hold between them, and how many respondents
-// the question matches in all. The last two are for the server alone.
-// They decide whether the first may be told (it is a figure about the
-// respondents left out, so it may not when they number fewer than the
-// minimum), and are never themselves part of an answer.
+// respondents those groups hold between them, how many respondents the
+// question matches in all, and how many groups hold at least the
+// minimum. The last three are for the server alone. They decide what
+// may be said (the first is a figure about the respondents left out,
+// so it may not be told when they number fewer than the minimum; and
+// an answer with no group of the minimum is "too few" to a token that
+// reads summaries only), and are never themselves part of an answer.
 func (p *Plan) Stats(asOf time.Time) (string, []any) {
 	args := slices.Clone(p.args)
 	add := func(v any) string {
@@ -590,7 +594,8 @@ func (p *Plan) Stats(asOf time.Time) (string, []any) {
 		", w AS (SELECT " + keys + ", u, count(*) OVER (PARTITION BY " + keys + ") AS n FROM (SELECT DISTINCT " + keys + ", u FROM b) q)" +
 		" SELECT (SELECT count(*) FROM (SELECT DISTINCT " + keys + " FROM w WHERE " + small + ") q)," +
 		" (SELECT count(DISTINCT u) FROM w WHERE " + small + ")," +
-		" (SELECT count(DISTINCT u) FROM b)"
+		" (SELECT count(DISTINCT u) FROM b)," +
+		" (SELECT count(*) FROM (SELECT DISTINCT " + keys + " FROM w WHERE NOT (" + small + ")) q)"
 	return compact(q, args)
 }
 

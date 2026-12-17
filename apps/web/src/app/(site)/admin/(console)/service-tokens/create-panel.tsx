@@ -12,8 +12,9 @@ const FIELD =
 const LABEL = "font-mono uppercase tracking-[0.14em] text-ink-3";
 
 // The two kinds of token. One reads responses, and summaries of them.
-// The other reads summaries only: it is for handing to something that
-// should see figures and never a response.
+// The other reads summaries only: it is for handing to a holder the
+// owner trusts, which should see figures and is never served a response.
+// It is least privilege, not anonymity (ADR 0037).
 const KINDS = [
   {
     value: "rows",
@@ -24,7 +25,7 @@ const KINDS = [
     value: "summaries",
     label: "Summaries only",
     scope: "pmw.read.aggregate",
-    note: "Counts, averages and the like for groups of respondents, from the responses you accepted. Never a response, a respondent's id, a company or anything a respondent typed, and never a group smaller than the minimum group size (5 unless the server is set otherwise).",
+    note: "Counts, averages and the like for groups of respondents, from the responses you accepted. It is never served a response, a respondent's id, a company or anything a respondent typed, or a group smaller than the minimum group size (5 unless the server is set otherwise). Give it only to a holder you trust: the figures are not anonymous, and someone set on it can work out one respondent's answers from them.",
   },
 ] as const;
 
