@@ -227,10 +227,19 @@ func (h *Contact) SubmitContact(
 
 	// A message about a test run (FR-PMW-14) says so in its subject, in
 	// the inbox and the owner's mail, so a test removal request is never
-	// taken for a real one. The label comes from the stored flag, not from
-	// anything the page sends. A response that is gone or cannot be read
-	// is not labelled; the message goes through either way.
-	if pmwRespondent != "" {
+	// taken for a real one. When the message names a response, the label
+	// comes from that response's stored flag and from nothing the page
+	// sends: a real respondent's removal request must never be filed as
+	// a test because of how the page was opened. A response that is gone
+	// or cannot be read is not labelled; the message goes through either
+	// way.
+	//
+	// A question names no response, so there is nothing stored to ask.
+	// One sent from the survey's test link is labelled on the page's word
+	// (owner's decision, 2026-12-16). The worst a false word can do is
+	// put the label on a real question, which still arrives.
+	switch {
+	case pmwRespondent != "":
 		test, err := h.users.PMWIsTest(ctx, pmwRespondent)
 		if err != nil {
 			h.log.Warn("survey message names a response that could not be read", slog.String("error", err.Error()))
@@ -238,6 +247,8 @@ func (h *Contact) SubmitContact(
 		if test {
 			subject += " (test run)"
 		}
+	case pmw && msg.GetPmwTest():
+		subject += " (test run)"
 	}
 
 	ipHash, userAgent := hashIPBytes(ClientIP(req)), req.Header().Get("User-Agent")

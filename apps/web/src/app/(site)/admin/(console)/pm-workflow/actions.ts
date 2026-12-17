@@ -45,6 +45,30 @@ export async function setPmwTestAction(formData: FormData): Promise<void> {
   revalidatePath(`/admin/pm-workflow/${id}`);
 }
 
+// Corrects the company a response was given under (FR-PMW-20), to join
+// two spellings the grouping rule keeps apart or to fix a typo. The api
+// holds the name to the survey's own rule and works the key out again.
+// A name it refuses comes back to the page as the reason, since a
+// correction that silently did nothing would look like one that worked.
+export async function setPmwCompanyAction(formData: FormData): Promise<void> {
+  const cookie = await getSessionCookie();
+  if (!cookie) return;
+  const id = String(formData.get("respondent_id") ?? "");
+  const r = await callApi({
+    path: `${SVC}/SetPmWorkflowCompany`,
+    body: { respondentId: id, company: String(formData.get("company") ?? ""), note: String(formData.get("note") ?? "") },
+    cookie,
+  });
+  revalidatePath("/admin/pm-workflow");
+  revalidatePath(`/admin/pm-workflow/${id}`);
+  if (!r.ok) {
+    const body = (await r.json().catch(() => ({}))) as { message?: string };
+    const why = body.message ?? `The change was not saved (${r.status}).`;
+    redirect(`/admin/pm-workflow/${encodeURIComponent(id)}?company_error=${encodeURIComponent(why)}#company`);
+  }
+  redirect(`/admin/pm-workflow/${encodeURIComponent(id)}#company`);
+}
+
 // Deletes a response because its respondent asked. Needs the confirm
 // box ticked: this is the one irreversible action on the page.
 export async function withdrawPmwAction(formData: FormData): Promise<void> {

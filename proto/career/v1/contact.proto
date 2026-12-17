@@ -117,6 +117,13 @@ message SubmitContactRequest {
     max_len: 16
     pattern: "^(pmw_[a-z2-7]{12})?$"
   }];
+  // Set by the survey's contact page when it was opened from the test
+  // link (FSD FR-PMW-14), so a question sent while testing is labelled a
+  // test run like a removal request about one. Used only when the
+  // message names no response: one that does is labelled from the
+  // response's own stored flag, never from this. Ignored outside
+  // SUPPORT_CATEGORY_PM_WORKFLOW.
+  bool pmw_test = 14;
 
   // How the member wants a reply.
   enum ReplyChannel {

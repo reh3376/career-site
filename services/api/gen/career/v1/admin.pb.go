@@ -17948,7 +17948,8 @@ type CreateServiceTokenRequest struct {
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// The scopes to grant. `pmw.read.curated` is required, since no
 	// method can be called without it; `pmw.read.usable` and
-	// `pmw.read.test` are each an explicit choice.
+	// `pmw.read.test` are each an explicit choice of more rows, and
+	// `pmw.read.company` of the columns that name a respondent's company.
 	Scopes []string `protobuf:"bytes,2,rep,name=scopes,proto3" json:"scopes,omitempty"`
 	// Days until it expires: 30, 90 or 365. 0 means 90.
 	ExpiresInDays int32 `protobuf:"varint,3,opt,name=expires_in_days,json=expiresInDays,proto3" json:"expires_in_days,omitempty"`

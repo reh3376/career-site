@@ -31,6 +31,12 @@ const SCOPES = [
     note: "Responses made from the test link. Never mixed with real ones.",
     required: false,
   },
+  {
+    value: "pmw.read.company",
+    label: "Company names",
+    note: "Adds each respondent's company name and key to the rows the other scopes read. Without it a token sees only a group id that does not say which company.",
+    required: false,
+  },
 ];
 
 // Makes a token. The token it returns is shown once, here, and the

@@ -7,12 +7,14 @@ import { loadPmwForm } from "./form-data";
 import { SurveyLoader } from "./survey-loader";
 
 // The PM workflow review (docs/fsd-pm-workflow.md). Public, recruited by
-// link, anonymous by default. The instrument comes from the api so the
+// link. It asks for no name; since 2026-12-16 it asks for the
+// respondent's company (FR-PMW-20), so nothing here calls it anonymous
+// any longer. The instrument comes from the api so the
 // page and the validator can never disagree about what a task is.
 
 const TITLE = "How do project managers really spend their week?";
 const DESCRIPTION =
-  "A draft of a construction PM's day, week, month and year. Mark it up to match how you really work. About 30 to 45 minutes, anonymous.";
+  "A draft of a construction PM's day, week, month and year. Mark it up to match how you really work. About 30 to 45 minutes.";
 
 // noindex comes from the section's layout. The card image is the
 // survey's own (opengraph-image.tsx beside this file), not the site's:

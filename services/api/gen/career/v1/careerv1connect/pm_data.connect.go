@@ -14,6 +14,12 @@
 // uses. No scope reaches an excluded response, a follow-up address, a
 // curator's note, the review history, or any other part of the site.
 //
+// A respondent's company is the one thing a token reads in two ways
+// (FR-PMD-17, ADR 0035). Every row carries `company_group`, an opaque
+// id the responses of one company share. `company_name` and
+// `company_key` say which company, and are on a row only for a token
+// holding `pmw.read.company`; without it they are left out, not refused.
+//
 // "Users" here are survey respondents, known only by the random id
 // issued when they submitted (`pmw_` and twelve characters). A request
 // names one as `respondent_id`; every row carries it as `user_id`, the

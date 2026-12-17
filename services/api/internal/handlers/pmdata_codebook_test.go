@@ -65,7 +65,8 @@ func TestTheCodebookListsEveryColumnOfEveryView(t *testing.T) {
 // corrected, and the values follow the form version asked about.
 func TestTheCodebookVersionNamesItsColumns(t *testing.T) {
 	pinned := map[string]string{
-		"pmw-codebook-1": "46aab0ca13586f37",
+		// pmw-codebook-1 was the six datasets before the company columns.
+		"pmw-codebook-2": "267fca8b2922ded2",
 	}
 	want, ok := pinned[pmdCodebookVersion]
 	if !ok {
@@ -81,8 +82,8 @@ func codebookFingerprint() string {
 	h := sha256.New()
 	for _, name := range pmdDatasetOrder {
 		for _, c := range pmdColumns[name] {
-			fmt.Fprintf(h, "%s.%s|%s|%t|%t|%t|%t|%t|%s|%s\n", name, c.name, c.typ, c.nullable, c.freeText, c.ordered,
-				c.groupable(), c.values != nil, strings.Join(c.operators(), ","), strings.Join(c.measures(), ","))
+			fmt.Fprintf(h, "%s.%s|%s|%t|%t|%t|%t|%t|%t|%s|%s|%s\n", name, c.name, c.typ, c.nullable, c.freeText, c.ordered,
+				c.groupable(), c.values != nil, c.identifying, c.needs(), strings.Join(c.operators(), ","), strings.Join(c.measures(), ","))
 		}
 	}
 	return hex.EncodeToString(h.Sum(nil))[:16]
@@ -136,8 +137,17 @@ func TestEveryColumnHasItsRules(t *testing.T) {
 				t.Errorf("%s: %v", where, err)
 				continue
 			}
-			if !pc.Sortable || !pc.Filterable || pc.Scope != "pmw.read.curated" || len(pc.Operators) < 6 || len(pc.Measures) == 0 {
+			if !pc.Sortable || !pc.Filterable || len(pc.Operators) < 6 || len(pc.Measures) == 0 {
 				t.Errorf("%s: %+v", where, pc)
+			}
+			// What can name a firm needs the company scope, and nothing
+			// else does: every other column is read with curated.
+			wantScope := "pmw.read.curated"
+			if c.name == "company_name" || c.name == "company_key" {
+				wantScope = "pmw.read.company"
+			}
+			if pc.Scope != wantScope || pc.Identifying != (wantScope == "pmw.read.company") {
+				t.Errorf("%s: scope %s, identifying %t", where, pc.Scope, pc.Identifying)
 			}
 			if c.typ == colString && !slices.Contains(pc.Operators, "contains") {
 				t.Errorf("%s: text without contains", where)
@@ -148,6 +158,15 @@ func TestEveryColumnHasItsRules(t *testing.T) {
 		}
 		if cols[0].name != "user_id" || cols[0].groupable() {
 			t.Errorf("%s: user_id first, and never a group key", name)
+		}
+		// Every dataset ends with the company: the group every token
+		// reads, then the two that say which firm.
+		n := len(cols)
+		if cols[n-3].name != "company_group" || cols[n-2].name != "company_name" || cols[n-1].name != "company_key" {
+			t.Errorf("%s does not end with the three company columns", name)
+		}
+		if !cols[n-3].groupable() || cols[n-2].groupable() || !cols[n-1].groupable() {
+			t.Errorf("%s: the group and the key are group keys, the typed name is not", name)
 		}
 	}
 	// The ranges the form offers are ordered as the form offers them.
@@ -236,5 +255,21 @@ func TestTheMinimumGroupSizeIsNeverBelowThree(t *testing.T) {
 		if got := NewServiceAuth(nil, nil, ServiceAuthConfig{MinGroupSize: set}).Config().MinGroupSize; got != want {
 			t.Errorf("PMD_MIN_GROUP_SIZE=%d gives %d, want %d", set, got, want)
 		}
+	}
+}
+
+// A token is withheld exactly the columns whose scope it lacks: the
+// company's name and key without pmw.read.company, nothing with it.
+func TestATokenIsWithheldWhatItsScopesDoNotCover(t *testing.T) {
+	without := withheld(&ServiceCaller{Scopes: []string{"pmw.read.curated", "pmw.read.usable", "pmw.read.test"}})
+	if !slices.Equal(without, []string{"company_name", "company_key"}) {
+		t.Errorf("without the company scope a token is withheld %v", without)
+	}
+	if with := withheld(&ServiceCaller{Scopes: []string{"pmw.read.curated", "pmw.read.company"}}); len(with) != 0 {
+		t.Errorf("with the company scope a token is still withheld %v", with)
+	}
+	// The scope adds columns and never rows: it is not a data scope.
+	if got := readable(&ServiceCaller{Scopes: []string{"pmw.read.curated", "pmw.read.company"}}); !slices.Equal(got, []string{"curated"}) {
+		t.Errorf("the company scope opened the data scopes %v", got)
 	}
 }

@@ -32,8 +32,13 @@ type Response struct {
 	WantsFollowup bool
 }
 
-// Profile is the optional "about you" block. Empty means not given.
+// Profile is the "about you" block. Company is required (company.go);
+// every other field is optional, and empty means not given.
 type Profile struct {
+	// Company is the name as given, cleaned. CompanyKey is what it
+	// groups under. Check fills both from what was typed; a caller
+	// never supplies the key.
+	Company, CompanyKey                                            string
 	Role, RoleOther, FirmSize, YearsPM, JobSize, JobTypes, Support string
 	ActiveJobs                                                     *int
 }
@@ -105,6 +110,14 @@ func (in *Instrument) Check(r *Response) error {
 	}
 
 	p := &r.Profile
+	// The one required answer. Checked before anything else about the
+	// response, so a respondent who left it out is told that and not
+	// something about a task further down.
+	name, key, problem := CheckCompany(p.Company)
+	if problem != CompanyOK {
+		return invalid("%s", CompanyMessages[problem])
+	}
+	p.Company, p.CompanyKey = name, key
 	for _, f := range []*string{&p.Role, &p.RoleOther, &p.FirmSize, &p.YearsPM, &p.JobSize, &p.JobTypes, &p.Support} {
 		*f = strings.TrimSpace(*f)
 	}
@@ -294,6 +307,11 @@ func checkBounds(r *Response) error {
 		return nil
 	}
 	p := r.Profile
+	// Far past any name, before the rule normalises it: the rule's own
+	// limit is on the cleaned name and says so in plainer words.
+	if len(p.Company) > 400 {
+		return invalid("%s", CompanyMessages[CompanyLength])
+	}
 	if p.ActiveJobs != nil && (*p.ActiveJobs < 0 || *p.ActiveJobs > 100) {
 		return invalid("active jobs must be between 0 and 100")
 	}

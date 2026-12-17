@@ -14,6 +14,12 @@
 // uses. No scope reaches an excluded response, a follow-up address, a
 // curator's note, the review history, or any other part of the site.
 //
+// A respondent's company is the one thing a token reads in two ways
+// (FR-PMD-17, ADR 0035). Every row carries `company_group`, an opaque
+// id the responses of one company share. `company_name` and
+// `company_key` say which company, and are on a row only for a token
+// holding `pmw.read.company`; without it they are left out, not refused.
+//
 // "Users" here are survey respondents, known only by the random id
 // issued when they submitted (`pmw_` and twelve characters). A request
 // names one as `respondent_id`; every row carries it as `user_id`, the
@@ -100,7 +106,9 @@ type GetPmDataManifestResponse struct {
 	FormVersions []string `protobuf:"bytes,4,rep,name=form_versions,json=formVersions,proto3" json:"form_versions,omitempty"`
 	// Every consent version among the respondents the token can read.
 	ConsentVersions []string `protobuf:"bytes,5,rep,name=consent_versions,json=consentVersions,proto3" json:"consent_versions,omitempty"`
-	// The datasets and their columns, in the order a row carries them.
+	// The datasets and the columns this token's rows carry, in the order
+	// a row carries them. A column whose scope the token lacks is not
+	// listed (the codebook describes every column, with its scope).
 	Datasets []*PmDataDataset `protobuf:"bytes,6,rep,name=datasets,proto3" json:"datasets,omitempty"`
 	// Respondents by scope and review status, for the token's scopes only.
 	Counts []*PmDataCount `protobuf:"bytes,7,rep,name=counts,proto3" json:"counts,omitempty"`
@@ -285,6 +293,7 @@ type PmDataDataset struct {
 	// respondents, tasks, tools, time_split, open_answers or answers.
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// Column names, from the dataset's view, in order; user_id first.
+	// Without `pmw.read.company`, all but company_name and company_key.
 	Columns       []string `protobuf:"bytes,2,rep,name=columns,proto3" json:"columns,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1497,9 +1506,12 @@ type PmCodebookColumn struct {
 	// Whether it is text the respondent typed, which may name people or
 	// places and is never a group key.
 	FreeText bool `protobuf:"varint,11,opt,name=free_text,json=freeText,proto3" json:"free_text,omitempty"`
-	// Whether it can identify a respondent or their firm on its own.
+	// Whether it can identify a respondent or their firm on its own:
+	// true for company_name and company_key.
 	Identifying bool `protobuf:"varint,12,opt,name=identifying,proto3" json:"identifying,omitempty"`
-	// The token scope needed to read it.
+	// The token scope needed to read it: `pmw.read.company` for an
+	// identifying column, `pmw.read.curated` for every other. A token
+	// without a column's scope gets its rows without that column.
 	Scope string `protobuf:"bytes,13,opt,name=scope,proto3" json:"scope,omitempty"`
 	// The measures a grouped query can take of it.
 	Measures      []string `protobuf:"bytes,14,rep,name=measures,proto3" json:"measures,omitempty"`

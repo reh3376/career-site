@@ -22,6 +22,9 @@ import (
 var servedInstruments = map[string]string{
 	"pmw-2026-12-15.2 pmw-consent-2026-12-15.2": "e44453288bd40e06",
 	"pmw-2026-12-15.3 pmw-consent-2026-12-15.3": "c4fea8a1d45bd64c",
+	// The required company question and the consent text that goes with
+	// it (2026-12-16).
+	"pmw-2026-12-16.4 pmw-consent-2026-12-16.4": "f566313881f7c3f9",
 }
 
 // ConsentVersion -> fingerprint of the consent text alone, so a new
@@ -30,6 +33,7 @@ var servedInstruments = map[string]string{
 var servedConsent = map[string]string{
 	"pmw-consent-2026-12-15.2": "2aaceadbd77c69ec",
 	"pmw-consent-2026-12-15.3": "51f65c85bff421b5",
+	"pmw-consent-2026-12-16.4": "cece79a1e1fad17f",
 }
 
 func fingerprint(t *testing.T, v any) string {

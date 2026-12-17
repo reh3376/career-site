@@ -392,8 +392,15 @@ type SubmitContactRequest struct {
 	// Checked for shape in the handler, not against the responses, so a
 	// request about a response already removed still reaches the owner.
 	PmwRespondentId string `protobuf:"bytes,13,opt,name=pmw_respondent_id,json=pmwRespondentId,proto3" json:"pmw_respondent_id,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Set by the survey's contact page when it was opened from the test
+	// link (FSD FR-PMW-14), so a question sent while testing is labelled a
+	// test run like a removal request about one. Used only when the
+	// message names no response: one that does is labelled from the
+	// response's own stored flag, never from this. Ignored outside
+	// SUPPORT_CATEGORY_PM_WORKFLOW.
+	PmwTest       bool `protobuf:"varint,14,opt,name=pmw_test,json=pmwTest,proto3" json:"pmw_test,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SubmitContactRequest) Reset() {
@@ -517,6 +524,13 @@ func (x *SubmitContactRequest) GetPmwRespondentId() string {
 	return ""
 }
 
+func (x *SubmitContactRequest) GetPmwTest() bool {
+	if x != nil {
+		return x.PmwTest
+	}
+	return false
+}
+
 // Submission receipt.
 type SubmitContactResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -576,7 +590,7 @@ const file_career_v1_contact_proto_rawDesc = "" +
 	"\x19GetContactOptionsResponse\x12\"\n" +
 	"\favailability\x18\x01 \x01(\tR\favailability\x121\n" +
 	"\x14location_preferences\x18\x02 \x01(\tR\x13locationPreferences\x125\n" +
-	"\bchannels\x18\x03 \x03(\v2\x19.career.v1.ContactChannelR\bchannels\"\xa4\x06\n" +
+	"\bchannels\x18\x03 \x03(\v2\x19.career.v1.ContactChannelR\bchannels\"\xbf\x06\n" +
 	"\x14SubmitContactRequest\x12$\n" +
 	"\asubject\x18\x01 \x01(\tB\n" +
 	"\xbaH\ar\x05\x10\x01\x18\xc8\x01R\asubject\x12$\n" +
@@ -596,7 +610,8 @@ const file_career_v1_contact_proto_rawDesc = "" +
 	" \x01(\tB\b\xbaH\x05r\x03\x18\xd0\x0fR\vhiringJdUrl\x127\n" +
 	"\x13hiring_target_start\x18\v \x01(\tB\a\xbaH\x04r\x02\x18dR\x11hiringTargetStart\x128\n" +
 	"\x14dt_session_public_id\x18\f \x01(\tB\a\xbaH\x04r\x02\x18@R\x11dtSessionPublicId\x12J\n" +
-	"\x11pmw_respondent_id\x18\r \x01(\tB\x1e\xbaH\x1br\x19\x18\x102\x15^(pmw_[a-z2-7]{12})?$R\x0fpmwRespondentId\"b\n" +
+	"\x11pmw_respondent_id\x18\r \x01(\tB\x1e\xbaH\x1br\x19\x18\x102\x15^(pmw_[a-z2-7]{12})?$R\x0fpmwRespondentId\x12\x19\n" +
+	"\bpmw_test\x18\x0e \x01(\bR\apmwTest\"b\n" +
 	"\fReplyChannel\x12\x1d\n" +
 	"\x19REPLY_CHANNEL_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13REPLY_CHANNEL_EMAIL\x10\x01\x12\x1a\n" +

@@ -72,6 +72,7 @@ const SCOPE_LABEL: Record<string, string> = {
   "pmw.read.curated": "curated",
   "pmw.read.usable": "usable",
   "pmw.read.test": "test runs",
+  "pmw.read.company": "company names",
 };
 
 // A live token this close to its end is called out, so its holder can

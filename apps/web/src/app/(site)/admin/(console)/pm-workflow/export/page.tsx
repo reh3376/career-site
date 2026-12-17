@@ -5,6 +5,7 @@ import { callApi } from "@/lib/api-fetch";
 import { getSessionCookie } from "@/lib/session";
 
 import type { DatasetTable } from "../csv";
+import { COMPANY_KEY } from "../types";
 import { JsonExport } from "../downloads";
 import { ExportBuilder } from "./builder";
 
@@ -35,7 +36,7 @@ const TEST_SCOPE = { v: "test", label: "Test runs", note: "test data only, never
 const USER_ID = /^pmw_[a-z2-7]{12}$/;
 const MAX_IDS = 500;
 
-type Search = { dataset?: string; scope?: string; ids?: string | string[] };
+type Search = { dataset?: string; scope?: string; ids?: string | string[]; company?: string };
 
 function parseIds(raw: Search["ids"]): { ids: string[]; bad: string[] } {
   const tokens = (Array.isArray(raw) ? raw : [raw ?? ""]).flatMap((s) => s.split(/[\s,]+/)).filter(Boolean);
@@ -45,9 +46,10 @@ function parseIds(raw: Search["ids"]): { ids: string[]; bad: string[] } {
   };
 }
 
-function href(dataset: string, scope: string, ids: string[]): string {
+function href(dataset: string, scope: string, ids: string[], company: string): string {
   const q = new URLSearchParams({ dataset, scope });
   if (ids.length) q.set("ids", ids.join(","));
+  if (company) q.set("company", company);
   return `/admin/pm-workflow/export?${q}`;
 }
 
@@ -76,6 +78,11 @@ export default async function PmwExport({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const { ids, bad } = parseIds(sp.ids);
   const dataset = DATASETS.find((d) => d.v === sp.dataset)?.v ?? "answers";
+  // One company's rows (FR-PMW-20): the builder opens with its
+  // company_key column filtered to exactly this key. It is a filter the
+  // builder shows and can clear, not a narrower load, so what is in the
+  // file is always what the screen says.
+  const company = sp.company && COMPANY_KEY.test(sp.company) ? sp.company : "";
   // Respondents named by id are wanted whatever their review status, so
   // a list of ids starts at "everything"; a whole-survey file starts at
   // the curated set.
@@ -125,6 +132,7 @@ export default async function PmwExport({ searchParams }: { searchParams: Promis
         className="mt-8 rounded-md border border-line bg-paper-2 px-5 py-5"
       >
         <input type="hidden" name="dataset" value={dataset} />
+        {company ? <input type="hidden" name="company" value={company} /> : null}
         <fieldset>
           <legend className="font-mono text-[11px] tracking-[0.14em] text-ink-3 uppercase">Responses</legend>
           <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2">
@@ -162,7 +170,7 @@ export default async function PmwExport({ searchParams }: { searchParams: Promis
         {DATASETS.map((d) => (
           <Link
             key={d.v}
-            href={href(d.v, scope, ids)}
+            href={href(d.v, scope, ids, company)}
             aria-current={d.v === dataset ? "page" : undefined}
             className={`rounded-md border px-3 py-1 no-underline ${d.v === dataset ? "border-accent text-accent" : "border-line text-ink-2"}`}
           >
@@ -192,7 +200,12 @@ export default async function PmwExport({ searchParams }: { searchParams: Promis
       ) : null}
 
       {table && table.rows.length > 0 ? (
-        <ExportBuilder key={href(dataset, scope, ids)} table={table} filenameBase={`pm-workflow-${dataset}-${scope}${who}`} />
+        <ExportBuilder
+          key={href(dataset, scope, ids, company)}
+          table={table}
+          filenameBase={`pm-workflow-${dataset}-${scope}${who}${company ? `-${company}` : ""}`}
+          initialFilters={company && table.columns.includes("company_key") ? { company_key: `=${company}` } : undefined}
+        />
       ) : table ? (
         <p className="mt-8 text-sm text-ink-3">
           {testScope

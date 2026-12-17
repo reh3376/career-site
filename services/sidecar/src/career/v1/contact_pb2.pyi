@@ -57,7 +57,7 @@ class GetContactOptionsResponse(_message.Message):
     def __init__(self, availability: _Optional[str] = ..., location_preferences: _Optional[str] = ..., channels: _Optional[_Iterable[_Union[ContactChannel, _Mapping]]] = ...) -> None: ...
 
 class SubmitContactRequest(_message.Message):
-    __slots__ = ("subject", "message", "reply_channel", "conversation_id", "category", "name", "email", "turnstile_token", "hiring_role", "hiring_jd_url", "hiring_target_start", "dt_session_public_id", "pmw_respondent_id")
+    __slots__ = ("subject", "message", "reply_channel", "conversation_id", "category", "name", "email", "turnstile_token", "hiring_role", "hiring_jd_url", "hiring_target_start", "dt_session_public_id", "pmw_respondent_id", "pmw_test")
     class ReplyChannel(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
         __slots__ = ()
         REPLY_CHANNEL_UNSPECIFIED: _ClassVar[SubmitContactRequest.ReplyChannel]
@@ -79,6 +79,7 @@ class SubmitContactRequest(_message.Message):
     HIRING_TARGET_START_FIELD_NUMBER: _ClassVar[int]
     DT_SESSION_PUBLIC_ID_FIELD_NUMBER: _ClassVar[int]
     PMW_RESPONDENT_ID_FIELD_NUMBER: _ClassVar[int]
+    PMW_TEST_FIELD_NUMBER: _ClassVar[int]
     subject: str
     message: str
     reply_channel: SubmitContactRequest.ReplyChannel
@@ -92,7 +93,8 @@ class SubmitContactRequest(_message.Message):
     hiring_target_start: str
     dt_session_public_id: str
     pmw_respondent_id: str
-    def __init__(self, subject: _Optional[str] = ..., message: _Optional[str] = ..., reply_channel: _Optional[_Union[SubmitContactRequest.ReplyChannel, str]] = ..., conversation_id: _Optional[str] = ..., category: _Optional[_Union[SupportCategory, str]] = ..., name: _Optional[str] = ..., email: _Optional[str] = ..., turnstile_token: _Optional[str] = ..., hiring_role: _Optional[str] = ..., hiring_jd_url: _Optional[str] = ..., hiring_target_start: _Optional[str] = ..., dt_session_public_id: _Optional[str] = ..., pmw_respondent_id: _Optional[str] = ...) -> None: ...
+    pmw_test: bool
+    def __init__(self, subject: _Optional[str] = ..., message: _Optional[str] = ..., reply_channel: _Optional[_Union[SubmitContactRequest.ReplyChannel, str]] = ..., conversation_id: _Optional[str] = ..., category: _Optional[_Union[SupportCategory, str]] = ..., name: _Optional[str] = ..., email: _Optional[str] = ..., turnstile_token: _Optional[str] = ..., hiring_role: _Optional[str] = ..., hiring_jd_url: _Optional[str] = ..., hiring_target_start: _Optional[str] = ..., dt_session_public_id: _Optional[str] = ..., pmw_respondent_id: _Optional[str] = ..., pmw_test: _Optional[bool] = ...) -> None: ...
 
 class SubmitContactResponse(_message.Message):
     __slots__ = ("ticket_id",)

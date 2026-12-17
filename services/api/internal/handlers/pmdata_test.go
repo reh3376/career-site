@@ -92,7 +92,7 @@ func TestPmDataRefusesAResponseOverTheSizeCap(t *testing.T) {
 	})
 	resp := pmworkflow.Response{
 		Consent: true, FormVersion: in.FormVersion, ConsentVersion: in.ConsentVersion,
-		Profile: pmworkflow.Profile{Role: "Project manager", FirmSize: "11-50"},
+		Profile: pmworkflow.Profile{Company: "Northfield Builders", Role: "Project manager", FirmSize: "11-50"},
 		Tasks:   []pmworkflow.TaskAnswer{{TaskID: "M01", KCR: "keep"}},
 	}
 	if err := in.Check(&resp); err != nil {

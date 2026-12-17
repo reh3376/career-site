@@ -16,7 +16,7 @@ class GetPmWorkflowFormRequest(_message.Message):
     def __init__(self) -> None: ...
 
 class GetPmWorkflowFormResponse(_message.Message):
-    __slots__ = ("form_version", "consent_version", "consent_paragraphs", "sections", "tools", "time_splits", "questions", "profile_options", "collect_contact")
+    __slots__ = ("form_version", "consent_version", "consent_paragraphs", "sections", "tools", "time_splits", "questions", "profile_options", "collect_contact", "company_question")
     FORM_VERSION_FIELD_NUMBER: _ClassVar[int]
     CONSENT_VERSION_FIELD_NUMBER: _ClassVar[int]
     CONSENT_PARAGRAPHS_FIELD_NUMBER: _ClassVar[int]
@@ -26,6 +26,7 @@ class GetPmWorkflowFormResponse(_message.Message):
     QUESTIONS_FIELD_NUMBER: _ClassVar[int]
     PROFILE_OPTIONS_FIELD_NUMBER: _ClassVar[int]
     COLLECT_CONTACT_FIELD_NUMBER: _ClassVar[int]
+    COMPANY_QUESTION_FIELD_NUMBER: _ClassVar[int]
     form_version: str
     consent_version: str
     consent_paragraphs: _containers.RepeatedScalarFieldContainer[str]
@@ -35,7 +36,20 @@ class GetPmWorkflowFormResponse(_message.Message):
     questions: _containers.RepeatedCompositeFieldContainer[PmwQuestion]
     profile_options: PmwProfileOptions
     collect_contact: bool
-    def __init__(self, form_version: _Optional[str] = ..., consent_version: _Optional[str] = ..., consent_paragraphs: _Optional[_Iterable[str]] = ..., sections: _Optional[_Iterable[_Union[PmwSection, _Mapping]]] = ..., tools: _Optional[_Iterable[_Union[PmwTool, _Mapping]]] = ..., time_splits: _Optional[_Iterable[_Union[PmwTimeSplitRow, _Mapping]]] = ..., questions: _Optional[_Iterable[_Union[PmwQuestion, _Mapping]]] = ..., profile_options: _Optional[_Union[PmwProfileOptions, _Mapping]] = ..., collect_contact: _Optional[bool] = ...) -> None: ...
+    company_question: PmwCompanyQuestion
+    def __init__(self, form_version: _Optional[str] = ..., consent_version: _Optional[str] = ..., consent_paragraphs: _Optional[_Iterable[str]] = ..., sections: _Optional[_Iterable[_Union[PmwSection, _Mapping]]] = ..., tools: _Optional[_Iterable[_Union[PmwTool, _Mapping]]] = ..., time_splits: _Optional[_Iterable[_Union[PmwTimeSplitRow, _Mapping]]] = ..., questions: _Optional[_Iterable[_Union[PmwQuestion, _Mapping]]] = ..., profile_options: _Optional[_Union[PmwProfileOptions, _Mapping]] = ..., collect_contact: _Optional[bool] = ..., company_question: _Optional[_Union[PmwCompanyQuestion, _Mapping]] = ...) -> None: ...
+
+class PmwCompanyQuestion(_message.Message):
+    __slots__ = ("label", "help", "min_length", "max_length")
+    LABEL_FIELD_NUMBER: _ClassVar[int]
+    HELP_FIELD_NUMBER: _ClassVar[int]
+    MIN_LENGTH_FIELD_NUMBER: _ClassVar[int]
+    MAX_LENGTH_FIELD_NUMBER: _ClassVar[int]
+    label: str
+    help: str
+    min_length: int
+    max_length: int
+    def __init__(self, label: _Optional[str] = ..., help: _Optional[str] = ..., min_length: _Optional[int] = ..., max_length: _Optional[int] = ...) -> None: ...
 
 class PmwSection(_message.Message):
     __slots__ = ("id", "title", "intro", "hours_unit", "groups", "added_task_slots")
@@ -108,7 +122,7 @@ class PmwProfileOptions(_message.Message):
     def __init__(self, roles: _Optional[_Iterable[str]] = ..., firm_sizes: _Optional[_Iterable[str]] = ..., years_pm: _Optional[_Iterable[str]] = ..., job_sizes: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class PmwProfile(_message.Message):
-    __slots__ = ("role", "role_other", "firm_size", "years_pm", "active_jobs", "job_size", "job_types", "support")
+    __slots__ = ("role", "role_other", "firm_size", "years_pm", "active_jobs", "job_size", "job_types", "support", "company")
     ROLE_FIELD_NUMBER: _ClassVar[int]
     ROLE_OTHER_FIELD_NUMBER: _ClassVar[int]
     FIRM_SIZE_FIELD_NUMBER: _ClassVar[int]
@@ -117,6 +131,7 @@ class PmwProfile(_message.Message):
     JOB_SIZE_FIELD_NUMBER: _ClassVar[int]
     JOB_TYPES_FIELD_NUMBER: _ClassVar[int]
     SUPPORT_FIELD_NUMBER: _ClassVar[int]
+    COMPANY_FIELD_NUMBER: _ClassVar[int]
     role: str
     role_other: str
     firm_size: str
@@ -125,7 +140,8 @@ class PmwProfile(_message.Message):
     job_size: str
     job_types: str
     support: str
-    def __init__(self, role: _Optional[str] = ..., role_other: _Optional[str] = ..., firm_size: _Optional[str] = ..., years_pm: _Optional[str] = ..., active_jobs: _Optional[int] = ..., job_size: _Optional[str] = ..., job_types: _Optional[str] = ..., support: _Optional[str] = ...) -> None: ...
+    company: str
+    def __init__(self, role: _Optional[str] = ..., role_other: _Optional[str] = ..., firm_size: _Optional[str] = ..., years_pm: _Optional[str] = ..., active_jobs: _Optional[int] = ..., job_size: _Optional[str] = ..., job_types: _Optional[str] = ..., support: _Optional[str] = ..., company: _Optional[str] = ...) -> None: ...
 
 class PmwTaskAnswer(_message.Message):
     __slots__ = ("task_id", "kcr", "frequency", "hours", "tools", "pain", "note")
@@ -234,7 +250,7 @@ class SubmitPmWorkflowResponse(_message.Message):
     def __init__(self, respondent_id: _Optional[str] = ...) -> None: ...
 
 class PmwResponseSummary(_message.Message):
-    __slots__ = ("respondent_id", "submitted_at", "form_version", "role", "firm_size", "review_status", "review_reason", "answered_tasks", "seconds_to_complete", "has_contact", "synthetic")
+    __slots__ = ("respondent_id", "submitted_at", "form_version", "role", "firm_size", "review_status", "review_reason", "answered_tasks", "seconds_to_complete", "has_contact", "synthetic", "company", "company_key")
     RESPONDENT_ID_FIELD_NUMBER: _ClassVar[int]
     SUBMITTED_AT_FIELD_NUMBER: _ClassVar[int]
     FORM_VERSION_FIELD_NUMBER: _ClassVar[int]
@@ -246,6 +262,8 @@ class PmwResponseSummary(_message.Message):
     SECONDS_TO_COMPLETE_FIELD_NUMBER: _ClassVar[int]
     HAS_CONTACT_FIELD_NUMBER: _ClassVar[int]
     SYNTHETIC_FIELD_NUMBER: _ClassVar[int]
+    COMPANY_FIELD_NUMBER: _ClassVar[int]
+    COMPANY_KEY_FIELD_NUMBER: _ClassVar[int]
     respondent_id: str
     submitted_at: _timestamp_pb2.Timestamp
     form_version: str
@@ -257,7 +275,19 @@ class PmwResponseSummary(_message.Message):
     seconds_to_complete: int
     has_contact: bool
     synthetic: bool
-    def __init__(self, respondent_id: _Optional[str] = ..., submitted_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., form_version: _Optional[str] = ..., role: _Optional[str] = ..., firm_size: _Optional[str] = ..., review_status: _Optional[str] = ..., review_reason: _Optional[str] = ..., answered_tasks: _Optional[int] = ..., seconds_to_complete: _Optional[int] = ..., has_contact: _Optional[bool] = ..., synthetic: _Optional[bool] = ...) -> None: ...
+    company: str
+    company_key: str
+    def __init__(self, respondent_id: _Optional[str] = ..., submitted_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., form_version: _Optional[str] = ..., role: _Optional[str] = ..., firm_size: _Optional[str] = ..., review_status: _Optional[str] = ..., review_reason: _Optional[str] = ..., answered_tasks: _Optional[int] = ..., seconds_to_complete: _Optional[int] = ..., has_contact: _Optional[bool] = ..., synthetic: _Optional[bool] = ..., company: _Optional[str] = ..., company_key: _Optional[str] = ...) -> None: ...
+
+class PmwCompanyCount(_message.Message):
+    __slots__ = ("company_key", "company", "count")
+    COMPANY_KEY_FIELD_NUMBER: _ClassVar[int]
+    COMPANY_FIELD_NUMBER: _ClassVar[int]
+    COUNT_FIELD_NUMBER: _ClassVar[int]
+    company_key: str
+    company: str
+    count: int
+    def __init__(self, company_key: _Optional[str] = ..., company: _Optional[str] = ..., count: _Optional[int] = ...) -> None: ...
 
 class PmwStatusCount(_message.Message):
     __slots__ = ("status", "count")
@@ -268,26 +298,30 @@ class PmwStatusCount(_message.Message):
     def __init__(self, status: _Optional[str] = ..., count: _Optional[int] = ...) -> None: ...
 
 class ListPmWorkflowResponsesRequest(_message.Message):
-    __slots__ = ("review_status", "include_synthetic", "test_runs")
+    __slots__ = ("review_status", "include_synthetic", "test_runs", "company_key")
     REVIEW_STATUS_FIELD_NUMBER: _ClassVar[int]
     INCLUDE_SYNTHETIC_FIELD_NUMBER: _ClassVar[int]
     TEST_RUNS_FIELD_NUMBER: _ClassVar[int]
+    COMPANY_KEY_FIELD_NUMBER: _ClassVar[int]
     review_status: str
     include_synthetic: bool
     test_runs: bool
-    def __init__(self, review_status: _Optional[str] = ..., include_synthetic: _Optional[bool] = ..., test_runs: _Optional[bool] = ...) -> None: ...
+    company_key: str
+    def __init__(self, review_status: _Optional[str] = ..., include_synthetic: _Optional[bool] = ..., test_runs: _Optional[bool] = ..., company_key: _Optional[str] = ...) -> None: ...
 
 class ListPmWorkflowResponsesResponse(_message.Message):
-    __slots__ = ("responses", "counts", "statuses", "reasons")
+    __slots__ = ("responses", "counts", "statuses", "reasons", "companies")
     RESPONSES_FIELD_NUMBER: _ClassVar[int]
     COUNTS_FIELD_NUMBER: _ClassVar[int]
     STATUSES_FIELD_NUMBER: _ClassVar[int]
     REASONS_FIELD_NUMBER: _ClassVar[int]
+    COMPANIES_FIELD_NUMBER: _ClassVar[int]
     responses: _containers.RepeatedCompositeFieldContainer[PmwResponseSummary]
     counts: _containers.RepeatedCompositeFieldContainer[PmwStatusCount]
     statuses: _containers.RepeatedScalarFieldContainer[str]
     reasons: _containers.RepeatedScalarFieldContainer[str]
-    def __init__(self, responses: _Optional[_Iterable[_Union[PmwResponseSummary, _Mapping]]] = ..., counts: _Optional[_Iterable[_Union[PmwStatusCount, _Mapping]]] = ..., statuses: _Optional[_Iterable[str]] = ..., reasons: _Optional[_Iterable[str]] = ...) -> None: ...
+    companies: _containers.RepeatedCompositeFieldContainer[PmwCompanyCount]
+    def __init__(self, responses: _Optional[_Iterable[_Union[PmwResponseSummary, _Mapping]]] = ..., counts: _Optional[_Iterable[_Union[PmwStatusCount, _Mapping]]] = ..., statuses: _Optional[_Iterable[str]] = ..., reasons: _Optional[_Iterable[str]] = ..., companies: _Optional[_Iterable[_Union[PmwCompanyCount, _Mapping]]] = ...) -> None: ...
 
 class GetPmWorkflowResponseRequest(_message.Message):
     __slots__ = ("respondent_id",)
@@ -448,6 +482,22 @@ class SetPmWorkflowTestRequest(_message.Message):
     def __init__(self, respondent_id: _Optional[str] = ..., test: _Optional[bool] = ..., note: _Optional[str] = ...) -> None: ...
 
 class SetPmWorkflowTestResponse(_message.Message):
+    __slots__ = ("summary",)
+    SUMMARY_FIELD_NUMBER: _ClassVar[int]
+    summary: PmwResponseSummary
+    def __init__(self, summary: _Optional[_Union[PmwResponseSummary, _Mapping]] = ...) -> None: ...
+
+class SetPmWorkflowCompanyRequest(_message.Message):
+    __slots__ = ("respondent_id", "company", "note")
+    RESPONDENT_ID_FIELD_NUMBER: _ClassVar[int]
+    COMPANY_FIELD_NUMBER: _ClassVar[int]
+    NOTE_FIELD_NUMBER: _ClassVar[int]
+    respondent_id: str
+    company: str
+    note: str
+    def __init__(self, respondent_id: _Optional[str] = ..., company: _Optional[str] = ..., note: _Optional[str] = ...) -> None: ...
+
+class SetPmWorkflowCompanyResponse(_message.Message):
     __slots__ = ("summary",)
     SUMMARY_FIELD_NUMBER: _ClassVar[int]
     summary: PmwResponseSummary

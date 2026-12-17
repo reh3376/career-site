@@ -66,7 +66,7 @@ func TestTheCodebookFollowsItemsThroughStoredVersions(t *testing.T) {
 		in.FormVersion = version
 		resp := pmworkflow.Response{
 			Consent: true, FormVersion: version, ConsentVersion: in.ConsentVersion,
-			Profile: pmworkflow.Profile{Role: "Project manager"},
+			Profile: pmworkflow.Profile{Company: "Northfield Builders", Role: "Project manager"},
 			Tasks:   []pmworkflow.TaskAnswer{{TaskID: "M01", KCR: "keep"}}, Synthetic: test,
 		}
 		if err := in.Check(&resp); err != nil {
@@ -87,7 +87,7 @@ func TestTheCodebookFollowsItemsThroughStoredVersions(t *testing.T) {
 	if r.status != http.StatusOK {
 		t.Fatalf("codebook: %d %s", r.status, r.body)
 	}
-	if r.json["codebookVersion"] != "pmw-codebook-1" || r.json["formVersion"] != a || r.json["minGroupSize"] != float64(5) {
+	if r.json["codebookVersion"] != "pmw-codebook-2" || r.json["formVersion"] != a || r.json["minGroupSize"] != float64(5) {
 		t.Errorf("codebook head: version %v, form %v, min group %v", r.json["codebookVersion"], r.json["formVersion"], r.json["minGroupSize"])
 	}
 

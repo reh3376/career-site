@@ -23,6 +23,9 @@ export type PmwForm = {
   questions?: { id: string; text: string }[];
   profileOptions?: { roles?: string[]; firmSizes?: string[]; yearsPm?: string[]; jobSizes?: string[] };
   collectContact?: boolean;
+  // The one required question (FSD FR-PMW-20). The rule a name is held
+  // to is in company.ts.
+  companyQuestion?: { label?: string; help?: string; minLength?: number; maxLength?: number };
 };
 
 export type TaskState = {
@@ -45,6 +48,7 @@ export type ToolState = {
 export type Draft = {
   consent: boolean;
   profile: {
+    company: string;
     role: string;
     roleOther: string;
     firmSize: string;
@@ -86,6 +90,7 @@ export const emptyTool = (): ToolState => ({
 export const emptyDraft = (): Draft => ({
   consent: false,
   profile: {
+    company: "",
     role: "",
     roleOther: "",
     firmSize: "",

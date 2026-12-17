@@ -5,7 +5,7 @@ import type { Metadata } from "next";
 import { callApi } from "@/lib/api-fetch";
 import { getSessionCookie } from "@/lib/session";
 
-import { setPmwReviewAction, setPmwTestAction, withdrawPmwAction } from "../actions";
+import { setPmwCompanyAction, setPmwReviewAction, setPmwTestAction, withdrawPmwAction } from "../actions";
 import { RespondentCsv } from "../downloads";
 import { STATUS_LABEL, minutes, type PmwSummary } from "../types";
 
@@ -38,8 +38,15 @@ type Detail = {
 const H2 = "mt-10 font-mono text-[11px] tracking-[0.14em] text-ink-3 uppercase";
 const FIELD = "rounded-md border border-line bg-canvas px-3 py-2 text-sm text-ink";
 
-export default async function PmwResponse({ params }: { params: Promise<{ id: string }> }) {
+export default async function PmwResponse({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ company_error?: string }>;
+}) {
   const { id } = await params;
+  const { company_error: companyError } = await searchParams;
   const cookie = await getSessionCookie();
   if (!cookie) notFound();
   const r = await callApi({
@@ -107,7 +114,9 @@ export default async function PmwResponse({ params }: { params: Promise<{ id: st
                   ? "Marked as a test run"
                   : h.kind === "real"
                     ? "Marked as a real response"
-                    : `${STATUS_LABEL[h.status ?? ""]}${h.reason ? ` (${h.reason})` : ""}`}{" "}
+                    : h.kind === "company"
+                      ? "Company corrected"
+                      : `${STATUS_LABEL[h.status ?? ""]}${h.reason ? ` (${h.reason})` : ""}`}{" "}
                 · {h.reviewerEmail}
                 {h.note ? ` · ${h.note}` : ""}
               </li>
@@ -130,6 +139,62 @@ export default async function PmwResponse({ params }: { params: Promise<{ id: st
         <input name="note" placeholder="Why (kept in the history, never exported)" className={`${FIELD} mt-3 w-full`} />
         <button type="submit" className="mt-3 rounded-md border border-accent px-6 py-2 text-sm text-accent">
           {s.synthetic ? "Mark as a real response" : "Mark as a test run"}
+        </button>
+      </form>
+
+      {/* The company is what responses are grouped by (FR-PMW-20). The key
+          is worked out by the api from the name; correcting the name is
+          how two spellings the rule keeps apart are joined. */}
+      <form
+        id="company"
+        action={setPmwCompanyAction}
+        className="mt-6 scroll-mt-24 rounded-md border border-line px-5 py-5"
+        data-testid="company-form"
+      >
+        <input type="hidden" name="respondent_id" value={s.respondentId} />
+        <h2 className="font-mono text-[11px] tracking-[0.14em] text-ink-3 uppercase">Company</h2>
+        {s.company ? (
+          <p className="mt-2 text-sm text-ink-2">
+            <span className="text-ink" data-testid="company-name">
+              {s.company}
+            </span>{" "}
+            · groups under{" "}
+            <Link
+              href={`/admin/pm-workflow?${s.synthetic ? "lane=test&" : "status=all&"}company=${s.companyKey ?? ""}`}
+              className="font-mono text-accent"
+              data-testid="company-key"
+            >
+              {s.companyKey}
+            </Link>
+          </p>
+        ) : (
+          <p className="mt-2 text-sm text-ink-2">
+            None given: this response is to a form version from before the question was asked.
+          </p>
+        )}
+        <p className="mt-2 text-sm text-ink-3">
+          To join it with another spelling, or fix a typo, enter the company as it should read. The grouping key is
+          worked out again, and the change, with the name it replaced, is kept in the history above.
+        </p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <input
+            name="company"
+            defaultValue={s.company ?? ""}
+            maxLength={80}
+            required
+            aria-label="Company"
+            placeholder="Company"
+            className={FIELD}
+          />
+          <input name="note" placeholder="Why (kept in the history, never exported)" className={FIELD} />
+        </div>
+        {companyError ? (
+          <p role="alert" className="mt-3 text-sm text-signal" data-testid="company-error">
+            {companyError}
+          </p>
+        ) : null}
+        <button type="submit" className="mt-3 rounded-md border border-accent px-6 py-2 text-sm text-accent">
+          Save company
         </button>
       </form>
 

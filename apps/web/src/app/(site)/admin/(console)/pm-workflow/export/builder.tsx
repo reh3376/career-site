@@ -27,9 +27,20 @@ const SUGGEST = 25;
 const LABEL = "font-mono text-[11px] tracking-[0.14em] text-ink-3 uppercase";
 const SMALL = "rounded-md border border-line px-3 py-1 text-sm text-ink-2 hover:border-accent hover:text-accent";
 
-export function ExportBuilder({ table, filenameBase }: { table: DatasetTable; filenameBase: string }) {
+export function ExportBuilder({
+  table,
+  filenameBase,
+  initialFilters,
+}: {
+  table: DatasetTable;
+  filenameBase: string;
+  // Filters the builder opens with, such as one company's rows. They
+  // are ordinary filters: shown under their headings and cleared like
+  // any other.
+  initialFilters?: Record<string, string>;
+}) {
   const [keep, setKeep] = useState<ReadonlySet<string>>(() => new Set(table.columns));
-  const [filters, setFilters] = useState<Record<string, string>>({});
+  const [filters, setFilters] = useState<Record<string, string>>(() => ({ ...(initialFilters ?? {}) }));
   // Rows unticked by hand. They stay out of the file whatever the
   // filters say, until ticked again.
   const [unticked, setUnticked] = useState<ReadonlySet<number>>(() => new Set());

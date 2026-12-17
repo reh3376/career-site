@@ -19,7 +19,7 @@ export type CreateState = {
 
 // The scopes a token can hold, in the contract's order. The first is
 // required: every method of the data API declares it.
-const SCOPES = ["pmw.read.curated", "pmw.read.usable", "pmw.read.test"];
+const SCOPES = ["pmw.read.curated", "pmw.read.usable", "pmw.read.test", "pmw.read.company"];
 const DAYS = [30, 90, 365];
 
 async function readError(resp: Response): Promise<string> {

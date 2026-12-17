@@ -86,6 +86,15 @@ service PmWorkflowService {
     option (career.v1.auth) = AUTH_LEVEL_ADMIN;
     option (career.v1.audit) = AUDIT_LEVEL_RECORDED;
   }
+  // Corrects the company a response was given under: to join two
+  // spellings the grouping rule keeps apart, or to fix a typo. The name
+  // is held to the same rule as the survey's own field and its grouping
+  // key is worked out again; the change is kept in the response's
+  // history. The audit row records the correction, not the name.
+  rpc SetPmWorkflowCompany(SetPmWorkflowCompanyRequest) returns (SetPmWorkflowCompanyResponse) {
+    option (career.v1.auth) = AUTH_LEVEL_ADMIN;
+    option (career.v1.audit) = AUDIT_LEVEL_RECORDED;
+  }
 }
 
 // ------------------------------------------------------------- instrument
@@ -120,6 +129,25 @@ message GetPmWorkflowFormResponse {
   // (ContactService.SubmitContact, SUPPORT_CATEGORY_PM_WORKFLOW).
   reserved 10;
   reserved "contact_email";
+  // The company question, the one answer the form requires.
+  PmwCompanyQuestion company_question = 11;
+}
+
+// The company question as the form shows it (FSD FR-PMW-20). Part of
+// the instrument, so a form version's stored definition records what
+// was asked and within what limits. The rule a name is held to is the
+// api's (the browser applies the same one so a problem shows beside the
+// field): letters, digits, spaces and & ' . , - / ( ) +, starting with
+// a letter or a digit, and not a way of declining to answer.
+message PmwCompanyQuestion {
+  // The field's label.
+  string label = 1;
+  // The line of help under the field.
+  string help = 2;
+  // Fewest characters a name may have, after cleaning.
+  int32 min_length = 3;
+  // Most characters a name may have, after cleaning.
+  int32 max_length = 4;
 }
 
 // One workflow section, such as "Every week".
@@ -216,6 +244,12 @@ message PmwProfile {
   string job_types = 7 [(buf.validate.field).string.max_len = 200];
   // Who supports the respondent, free text.
   string support = 8 [(buf.validate.field).string.max_len = 200];
+  // The company the respondent works for. Required on a submission, and
+  // held to the rule PmwCompanyQuestion describes; a response without
+  // one, or with one the rule refuses, is refused with the reason. On a
+  // stored response it is the name as given and cleaned, or empty for a
+  // response to a form version before the question existed.
+  string company = 9 [(buf.validate.field).string.max_len = 400];
 }
 
 // The respondent's mark-up of one draft task, or of a task they added.
@@ -393,6 +427,22 @@ message PmwResponseSummary {
   // Whether this is a test run (submitted through the test link or an
   // agent, or marked as a test by the owner).
   bool synthetic = 11;
+  // The company as given and cleaned, or as the owner corrected it.
+  // Empty for a response to a form version before the question existed.
+  string company = 12;
+  // The key the company groups under: lower-case words joined by
+  // hyphens, worked out by the api from the name.
+  string company_key = 13;
+}
+
+// One company among the listed responses.
+message PmwCompanyCount {
+  // The grouping key.
+  string company_key = 1;
+  // The name most of its responses gave.
+  string company = 2;
+  // How many responses it has in the lane.
+  int32 count = 3;
 }
 
 // One count per review status.
@@ -423,6 +473,9 @@ message ListPmWorkflowResponsesRequest {
   // Test runs only, instead of real responses. The counts stay those of
   // the real responses.
   bool test_runs = 3;
+  // Only responses from this company, by grouping key. Empty for every
+  // company.
+  string company_key = 4 [(buf.validate.field).string.max_len = 200];
 }
 
 // The response list.
@@ -435,6 +488,10 @@ message ListPmWorkflowResponsesResponse {
   repeated string statuses = 3;
   // The exclusion reasons, in the order a form should offer them.
   repeated string reasons = 4;
+  // The companies in the lane asked for (real responses, or test runs),
+  // whatever their status, most responses first. Not narrowed by
+  // company_key, so the list can offer the other companies.
+  repeated PmwCompanyCount companies = 5;
 }
 
 // Asks for one response.
@@ -680,6 +737,29 @@ message SetPmWorkflowTestRequest {
 
 // The response as it now stands.
 message SetPmWorkflowTestResponse {
+  // The updated list row.
+  PmwResponseSummary summary = 1;
+}
+
+// Corrects the company of one response.
+message SetPmWorkflowCompanyRequest {
+  // Anonymous respondent id.
+  string respondent_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 40
+  }];
+  // The company's name, held to the same rule as the survey's field.
+  string company = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 400
+  }];
+  // Why, kept in the response's history beside the name it replaced.
+  // Never exported.
+  string note = 3 [(buf.validate.field).string.max_len = 2000];
+}
+
+// The response as it now stands.
+message SetPmWorkflowCompanyResponse {
   // The updated list row.
   PmwResponseSummary summary = 1;
 }

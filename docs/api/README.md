@@ -132,7 +132,7 @@ curl -sS -X POST https://<host>/api/career.v1.SystemService/GetVersion \
 | [`HiringService`](#hiringservice) | Requirements as editable, versioned rows, the match record a run produced, the override of a judgment, the follow-up questions to the candidate, and the settings the framework reads. | 14 |
 | [`PilotService`](#pilotservice) | The pilot: one sitting per participant per instrument version. | 15 |
 | [`PmDataService`](#pmdataservice) | Reads the PM workflow review's curated datasets with a service token. | 7 |
-| [`PmWorkflowService`](#pmworkflowservice) | Collects, curates and exports PM workflow review responses. | 9 |
+| [`PmWorkflowService`](#pmworkflowservice) | Collects, curates and exports PM workflow review responses. | 10 |
 | [`SidecarService`](#sidecarservice) | Embedding, reranking, classification, and batch jobs. _(internal)_ | 9 |
 
 ## AuthService
@@ -1260,6 +1260,7 @@ message with the sender's context and replies from their mailbox.
 | `hiringTargetStart` | `string` | string | `string: max_len: 100` | Free-text "target start" the sender's hiring cycle is aiming at, e.g. "ASAP", "Q1 2027", "flexible". Populated by the form when category = HIRING_INQUIRY; ignored otherwise. |
 | `dtSessionPublicId` | `string` | string | `string: max_len: 64` | The decision-test run this feedback came from, as the session's public id. Set only by the thanks page, with SUPPORT_CATEGORY_DECISION_TEST_FEEDBACK; ignored for every other category. It is what lets the admin console show that a note came from somebody who actually finished the test, rather than from somebody who says they did. |
 | `pmwRespondentId` | `string` | string | `string: max_len: 16 pattern: "^(pmw_[a-z2-7]{12)?$"` | The PM workflow review response a message is about, as the respondent's user_id (pmw_ and 12 base32 characters). Set only by the survey's contact page, with SUPPORT_CATEGORY_PM_WORKFLOW, and needed for a removal request; ignored for every other category. Checked for shape in the handler, not against the responses, so a request about a response already removed still reaches the owner. |
+| `pmwTest` | `bool` | boolean |  | Set by the survey's contact page when it was opened from the test link (FSD FR-PMW-14), so a question sent while testing is labelled a test run like a removal request about one. Used only when the message names no response: one that does is labelled from the response's own stored flag, never from this. Ignored outside SUPPORT_CATEGORY_PM_WORKFLOW. |
 
 **Response** — [`SubmitContactResponse`](#submitcontactresponse)
 
@@ -1283,7 +1284,8 @@ message with the sender's context and replies from their mailbox.
   "hiringJdUrl": "string",
   "hiringTargetStart": "string",
   "dtSessionPublicId": "string",
-  "pmwRespondentId": "string"
+  "pmwRespondentId": "string",
+  "pmwTest": true
 }
 ```
 
@@ -2584,7 +2586,7 @@ only the SHA-256 of its secret is stored.
 | Field (JSON) | Type | JSON encoding | Rules | Description |
 |---|---|---|---|---|
 | `name` | `string` | string | `string: min_len: 1 max_len: 80` | A name to know it by, for example `claude-cloud`. Two live tokens may share a name, which is how one is rotated. |
-| `scopes` | `string`[] | array of string | `repeated: min_items: 1 max_items: 8 items: string: max_len: 64` | The scopes to grant. `pmw.read.curated` is required, since no method can be called without it; `pmw.read.usable` and `pmw.read.test` are each an explicit choice. |
+| `scopes` | `string`[] | array of string | `repeated: min_items: 1 max_items: 8 items: string: max_len: 64` | The scopes to grant. `pmw.read.curated` is required, since no method can be called without it; `pmw.read.usable` and `pmw.read.test` are each an explicit choice of more rows, and `pmw.read.company` of the columns that name a respondent's company. |
 | `expiresInDays` | `int32` | number | `int32: in: 0 in: 30 in: 90 in: 365` | Days until it expires: 30, 90 or 365. 0 means 90. |
 | `reason` | `string` | string | `string: max_len: 1000` | Why the token is being made; kept with the row and in the audit log. |
 
@@ -6758,7 +6760,7 @@ _No fields; send `{}`._
 | `currentConsentVersion` | `string` | string |  | The consent version the survey serves today. |
 | `formVersions` | `string`[] | array of string |  | Every form version among the respondents the token can read. |
 | `consentVersions` | `string`[] | array of string |  | Every consent version among the respondents the token can read. |
-| `datasets` | [`PmDataDataset`](#pmdatadataset)[] | array of object |  | The datasets and their columns, in the order a row carries them. |
+| `datasets` | [`PmDataDataset`](#pmdatadataset)[] | array of object |  | The datasets and the columns this token's rows carry, in the order a row carries them. A column whose scope the token lacks is not listed (the codebook describes every column, with its scope). |
 | `counts` | [`PmDataCount`](#pmdatacount)[] | array of object |  | Respondents by scope and review status, for the token's scopes only. |
 | `maxUpdatedAt` | `Timestamp` | string (RFC 3339, UTC) |  | When a respondent the token can read last changed; unset when it can read none. Pass it as `updated_since` next time. |
 | `limits` | [`PmDataLimits`](#pmdatalimits) | object |  | The limits this API holds a caller to. |
@@ -7007,6 +7009,7 @@ Collects, curates and exports PM workflow review responses.
 | [`GetPmWorkflowDataset`](#pmworkflowservice-getpmworkflowdataset) | `/api/career.v1.PmWorkflowService/GetPmWorkflowDataset` | Admin | default | `GetPmWorkflowDatasetRequest` → `GetPmWorkflowDatasetResponse` | Returns one dataset as rows of cells for the admin export builder, which picks the rows and columns a CSV carries. |
 | [`WithdrawPmWorkflowResponse`](#pmworkflowservice-withdrawpmworkflowresponse) | `/api/career.v1.PmWorkflowService/WithdrawPmWorkflowResponse` | Admin | default | `WithdrawPmWorkflowResponseRequest` → `WithdrawPmWorkflowResponseResponse` | Deletes a response and everything it holds because the respondent asked, keeping only a tombstone (respondent id, when, who, why) so the deletion itself is on record. |
 | [`SetPmWorkflowTest`](#pmworkflowservice-setpmworkflowtest) | `/api/career.v1.PmWorkflowService/SetPmWorkflowTest` | Admin | default | `SetPmWorkflowTestRequest` → `SetPmWorkflowTestResponse` | Marks a response as a test run, or back as a real response. |
+| [`SetPmWorkflowCompany`](#pmworkflowservice-setpmworkflowcompany) | `/api/career.v1.PmWorkflowService/SetPmWorkflowCompany` | Admin | default | `SetPmWorkflowCompanyRequest` → `SetPmWorkflowCompanyResponse` | Corrects the company a response was given under: to join two spellings the grouping rule keeps apart, or to fix a typo. |
 
 ### PmWorkflowService.GetPmWorkflowForm
 
@@ -7032,6 +7035,7 @@ _No fields; send `{}`._
 | `questions` | [`PmwQuestion`](#pmwquestion)[] | array of object |  | The open questions in display order. |
 | `profileOptions` | [`PmwProfileOptions`](#pmwprofileoptions) | object |  | Choices for the optional profile fields. |
 | `collectContact` | `bool` | boolean |  | Whether the form shows the optional follow-up email box. |
+| `companyQuestion` | [`PmwCompanyQuestion`](#pmwcompanyquestion) | object |  | The company question, the one answer the form requires. |
 
 <details><summary>Example request body</summary>
 
@@ -7092,7 +7096,8 @@ the consent text and leaves has given nothing.
     "activeJobs": 0,
     "jobSize": "string",
     "jobTypes": "string",
-    "support": "string"
+    "support": "string",
+    "company": "string"
   },
   "taskAnswers": [
     {
@@ -7170,6 +7175,7 @@ Lists responses with their review status, newest first, for
 | `reviewStatus` | `string` | string | `string: in: "" in: "all" in: "unreviewed" in: "accepted" in: "hold" in: "excluded"` | Only responses with this status; "all" or empty for every status, "unreviewed" for those not yet reviewed. |
 | `includeSynthetic` | `bool` | boolean |  | Real responses and test runs together, test runs flagged. The console lists one or the other instead (test_runs). |
 | `testRuns` | `bool` | boolean |  | Test runs only, instead of real responses. The counts stay those of the real responses. |
+| `companyKey` | `string` | string | `string: max_len: 200` | Only responses from this company, by grouping key. Empty for every company. |
 
 **Response** — [`ListPmWorkflowResponsesResponse`](#listpmworkflowresponsesresponse)
 
@@ -7179,6 +7185,7 @@ Lists responses with their review status, newest first, for
 | `counts` | [`PmwStatusCount`](#pmwstatuscount)[] | array of object |  | Counts per status across every non-synthetic response. |
 | `statuses` | `string`[] | array of string |  | The status vocabulary, in the order a form should offer it. |
 | `reasons` | `string`[] | array of string |  | The exclusion reasons, in the order a form should offer them. |
+| `companies` | [`PmwCompanyCount`](#pmwcompanycount)[] | array of object |  | The companies in the lane asked for (real responses, or test runs), whatever their status, most responses first. Not narrowed by company_key, so the list can offer the other companies. |
 
 <details><summary>Example request body</summary>
 
@@ -7186,7 +7193,8 @@ Lists responses with their review status, newest first, for
 {
   "reviewStatus": "string",
   "includeSynthetic": true,
-  "testRuns": true
+  "testRuns": true,
+  "companyKey": "string"
 }
 ```
 
@@ -7409,6 +7417,42 @@ under the test scope; the change is kept in the response's history.
 {
   "respondentId": "string",
   "test": true,
+  "note": "string"
+}
+```
+
+</details>
+
+### PmWorkflowService.SetPmWorkflowCompany
+
+`POST /api/career.v1.PmWorkflowService/SetPmWorkflowCompany` · **Auth:** Admin · **Rate limit:** default/min
+
+Corrects the company a response was given under: to join two
+spellings the grouping rule keeps apart, or to fix a typo. The name
+is held to the same rule as the survey's own field and its grouping
+key is worked out again; the change is kept in the response's
+history. The audit row records the correction, not the name.
+
+**Request** — [`SetPmWorkflowCompanyRequest`](#setpmworkflowcompanyrequest)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `respondentId` | `string` | string | `string: min_len: 1 max_len: 40` | Anonymous respondent id. |
+| `company` | `string` | string | `string: min_len: 1 max_len: 400` | The company's name, held to the same rule as the survey's field. |
+| `note` | `string` | string | `string: max_len: 2000` | Why, kept in the response's history beside the name it replaced. Never exported. |
+
+**Response** — [`SetPmWorkflowCompanyResponse`](#setpmworkflowcompanyresponse)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `summary` | [`PmwResponseSummary`](#pmwresponsesummary) | object |  | The updated list row. |
+
+<details><summary>Example request body</summary>
+
+```json
+{
+  "respondentId": "string",
+  "company": "string",
   "note": "string"
 }
 ```
@@ -8518,6 +8562,7 @@ Contact form.
 | `hiringTargetStart` | `string` | string | `string: max_len: 100` | Free-text "target start" the sender's hiring cycle is aiming at, e.g. "ASAP", "Q1 2027", "flexible". Populated by the form when category = HIRING_INQUIRY; ignored otherwise. |
 | `dtSessionPublicId` | `string` | string | `string: max_len: 64` | The decision-test run this feedback came from, as the session's public id. Set only by the thanks page, with SUPPORT_CATEGORY_DECISION_TEST_FEEDBACK; ignored for every other category. It is what lets the admin console show that a note came from somebody who actually finished the test, rather than from somebody who says they did. |
 | `pmwRespondentId` | `string` | string | `string: max_len: 16 pattern: "^(pmw_[a-z2-7]{12)?$"` | The PM workflow review response a message is about, as the respondent's user_id (pmw_ and 12 base32 characters). Set only by the survey's contact page, with SUPPORT_CATEGORY_PM_WORKFLOW, and needed for a removal request; ignored for every other category. Checked for shape in the handler, not against the responses, so a request about a response already removed still reaches the owner. |
+| `pmwTest` | `bool` | boolean |  | Set by the survey's contact page when it was opened from the test link (FSD FR-PMW-14), so a question sent while testing is labelled a test run like a removal request about one. Used only when the message names no response: one that does is labelled from the response's own stored flag, never from this. Ignored outside SUPPORT_CATEGORY_PM_WORKFLOW. |
 
 ### SubmitContactResponse
 
@@ -11257,7 +11302,7 @@ Request to create a service token.
 | Field (JSON) | Type | JSON encoding | Rules | Description |
 |---|---|---|---|---|
 | `name` | `string` | string | `string: min_len: 1 max_len: 80` | A name to know it by, for example `claude-cloud`. Two live tokens may share a name, which is how one is rotated. |
-| `scopes` | `string`[] | array of string | `repeated: min_items: 1 max_items: 8 items: string: max_len: 64` | The scopes to grant. `pmw.read.curated` is required, since no method can be called without it; `pmw.read.usable` and `pmw.read.test` are each an explicit choice. |
+| `scopes` | `string`[] | array of string | `repeated: min_items: 1 max_items: 8 items: string: max_len: 64` | The scopes to grant. `pmw.read.curated` is required, since no method can be called without it; `pmw.read.usable` and `pmw.read.test` are each an explicit choice of more rows, and `pmw.read.company` of the columns that name a respondent's company. |
 | `expiresInDays` | `int32` | number | `int32: in: 0 in: 30 in: 90 in: 365` | Days until it expires: 30, 90 or 365. 0 means 90. |
 | `reason` | `string` | string | `string: max_len: 1000` | Why the token is being made; kept with the row and in the audit log. |
 
@@ -13560,7 +13605,7 @@ What the calling token can read, and how.
 | `currentConsentVersion` | `string` | string |  | The consent version the survey serves today. |
 | `formVersions` | `string`[] | array of string |  | Every form version among the respondents the token can read. |
 | `consentVersions` | `string`[] | array of string |  | Every consent version among the respondents the token can read. |
-| `datasets` | [`PmDataDataset`](#pmdatadataset)[] | array of object |  | The datasets and their columns, in the order a row carries them. |
+| `datasets` | [`PmDataDataset`](#pmdatadataset)[] | array of object |  | The datasets and the columns this token's rows carry, in the order a row carries them. A column whose scope the token lacks is not listed (the codebook describes every column, with its scope). |
 | `counts` | [`PmDataCount`](#pmdatacount)[] | array of object |  | Respondents by scope and review status, for the token's scopes only. |
 | `maxUpdatedAt` | `Timestamp` | string (RFC 3339, UTC) |  | When a respondent the token can read last changed; unset when it can read none. Pass it as `updated_since` next time. |
 | `limits` | [`PmDataLimits`](#pmdatalimits) | object |  | The limits this API holds a caller to. |
@@ -13583,7 +13628,7 @@ One dataset and its columns.
 | Field (JSON) | Type | JSON encoding | Rules | Description |
 |---|---|---|---|---|
 | `name` | `string` | string |  | respondents, tasks, tools, time_split, open_answers or answers. |
-| `columns` | `string`[] | array of string |  | Column names, from the dataset's view, in order; user_id first. |
+| `columns` | `string`[] | array of string |  | Column names, from the dataset's view, in order; user_id first. Without `pmw.read.company`, all but company_name and company_key. |
 
 ### PmDataCount
 
@@ -13771,8 +13816,8 @@ One column of a dataset.
 | `groupable` | `bool` | boolean |  | Whether rows can be grouped on it. Never for user_id or free text. |
 | `operators` | `string`[] | array of string |  | The filter operators it takes. |
 | `freeText` | `bool` | boolean |  | Whether it is text the respondent typed, which may name people or places and is never a group key. |
-| `identifying` | `bool` | boolean |  | Whether it can identify a respondent or their firm on its own. |
-| `scope` | `string` | string |  | The token scope needed to read it. |
+| `identifying` | `bool` | boolean |  | Whether it can identify a respondent or their firm on its own: true for company_name and company_key. |
+| `scope` | `string` | string |  | The token scope needed to read it: `pmw.read.company` for an identifying column, `pmw.read.curated` for every other. A token without a column's scope gets its rows without that column. |
 | `measures` | `string`[] | array of string |  | The measures a grouped query can take of it. |
 
 ### PmCodebookItem
@@ -13822,6 +13867,23 @@ The current instrument.
 | `questions` | [`PmwQuestion`](#pmwquestion)[] | array of object |  | The open questions in display order. |
 | `profileOptions` | [`PmwProfileOptions`](#pmwprofileoptions) | object |  | Choices for the optional profile fields. |
 | `collectContact` | `bool` | boolean |  | Whether the form shows the optional follow-up email box. |
+| `companyQuestion` | [`PmwCompanyQuestion`](#pmwcompanyquestion) | object |  | The company question, the one answer the form requires. |
+
+### PmwCompanyQuestion
+
+The company question as the form shows it (FSD FR-PMW-20). Part of
+the instrument, so a form version's stored definition records what
+was asked and within what limits. The rule a name is held to is the
+api's (the browser applies the same one so a problem shows beside the
+field): letters, digits, spaces and & ' . , - / ( ) +, starting with
+a letter or a digit, and not a way of declining to answer.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `label` | `string` | string |  | The field's label. |
+| `help` | `string` | string |  | The line of help under the field. |
+| `minLength` | `int32` | number |  | Fewest characters a name may have, after cleaning. |
+| `maxLength` | `int32` | number |  | Most characters a name may have, after cleaning. |
 
 ### PmwSection
 
@@ -13907,6 +13969,7 @@ The optional profile.
 | `jobSize` | `string` | string | `string: max_len: 40` | One of PmwProfileOptions.job_sizes, or empty. |
 | `jobTypes` | `string` | string | `string: max_len: 200` | Typical job types, free text. |
 | `support` | `string` | string | `string: max_len: 200` | Who supports the respondent, free text. |
+| `company` | `string` | string | `string: max_len: 400` | The company the respondent works for. Required on a submission, and held to the rule PmwCompanyQuestion describes; a response without one, or with one the rule refuses, is refused with the reason. On a stored response it is the name as given and cleaned, or empty for a response to a form version before the question existed. |
 
 ### PmwTaskAnswer
 
@@ -14013,6 +14076,18 @@ One row of the admin list.
 | `secondsToComplete` | `int32` | number |  | Seconds from opening the page to submitting. |
 | `hasContact` | `bool` | boolean |  | Whether a follow-up email was left. |
 | `synthetic` | `bool` | boolean |  | Whether this is a test run (submitted through the test link or an agent, or marked as a test by the owner). |
+| `company` | `string` | string |  | The company as given and cleaned, or as the owner corrected it. Empty for a response to a form version before the question existed. |
+| `companyKey` | `string` | string |  | The key the company groups under: lower-case words joined by hyphens, worked out by the api from the name. |
+
+### PmwCompanyCount
+
+One company among the listed responses.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `companyKey` | `string` | string |  | The grouping key. |
+| `company` | `string` | string |  | The name most of its responses gave. |
+| `count` | `int32` | number |  | How many responses it has in the lane. |
 
 ### PmwStatusCount
 
@@ -14032,6 +14107,7 @@ Asks for the response list.
 | `reviewStatus` | `string` | string | `string: in: "" in: "all" in: "unreviewed" in: "accepted" in: "hold" in: "excluded"` | Only responses with this status; "all" or empty for every status, "unreviewed" for those not yet reviewed. |
 | `includeSynthetic` | `bool` | boolean |  | Real responses and test runs together, test runs flagged. The console lists one or the other instead (test_runs). |
 | `testRuns` | `bool` | boolean |  | Test runs only, instead of real responses. The counts stay those of the real responses. |
+| `companyKey` | `string` | string | `string: max_len: 200` | Only responses from this company, by grouping key. Empty for every company. |
 
 ### ListPmWorkflowResponsesResponse
 
@@ -14043,6 +14119,7 @@ The response list.
 | `counts` | [`PmwStatusCount`](#pmwstatuscount)[] | array of object |  | Counts per status across every non-synthetic response. |
 | `statuses` | `string`[] | array of string |  | The status vocabulary, in the order a form should offer it. |
 | `reasons` | `string`[] | array of string |  | The exclusion reasons, in the order a form should offer them. |
+| `companies` | [`PmwCompanyCount`](#pmwcompanycount)[] | array of object |  | The companies in the lane asked for (real responses, or test runs), whatever their status, most responses first. Not narrowed by company_key, so the list can offer the other companies. |
 
 ### GetPmWorkflowResponseRequest
 
@@ -14194,6 +14271,24 @@ Marks a response as a test run or as a real response.
 | `note` | `string` | string | `string: max_len: 2000` | Why, kept in the response's history. Never exported. |
 
 ### SetPmWorkflowTestResponse
+
+The response as it now stands.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `summary` | [`PmwResponseSummary`](#pmwresponsesummary) | object |  | The updated list row. |
+
+### SetPmWorkflowCompanyRequest
+
+Corrects the company of one response.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `respondentId` | `string` | string | `string: min_len: 1 max_len: 40` | Anonymous respondent id. |
+| `company` | `string` | string | `string: min_len: 1 max_len: 400` | The company's name, held to the same rule as the survey's field. |
+| `note` | `string` | string | `string: max_len: 2000` | Why, kept in the response's history beside the name it replaced. Never exported. |
+
+### SetPmWorkflowCompanyResponse
 
 The response as it now stands.
 
