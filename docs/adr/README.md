@@ -22,3 +22,4 @@ The reasoning in a record is historical and is not rewritten. Where a later chan
 | [0033](0033-a-separately-built-service-behind-the-proxy.md) | Run a separately built service behind the site's proxy, at a path | Accepted 2026-11-27 |
 | [0034](0034-a-service-auth-level-for-programs.md) | A fourth auth level for programs: a scoped service token, checked by the same interceptor | Accepted 2026-12-15 |
 | [0035](0035-a-company-is-served-as-an-opaque-group.md) | A respondent's company is served as an opaque group; its name needs a scope of its own | Accepted 2026-12-16 |
+| [0036](0036-a-query-is-compiled-against-the-codebook.md) | A query is compiled against the codebook; nothing a caller sends becomes SQL | Accepted 2026-12-16 |
