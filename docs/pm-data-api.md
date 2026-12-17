@@ -1689,7 +1689,7 @@ decoded and parsed `data` of an export.
 | `TOKEN_MAIN` | The token under test, holding `pmw.read.curated` and `pmw.read.test`. This is what the owner's specification gives an agent: the judged data, and test runs to check its own work against. |
 | `TOKEN_CURATED` | A token holding only `pmw.read.curated`. Needed for 11.5. |
 | `TOKEN_COMPANY` | A token holding `pmw.read.curated`, `pmw.read.test` and `pmw.read.company`. Needed only for the tests marked *company*. Whether a tester holds one is the owner's choice: it reads company names (section 12). |
-| `TOKEN_SUMMARY` | A token holding only `pmw.read.aggregate`, made with "Summaries only" chosen. Needed for tests G22 to G28 (11.14). |
+| `TOKEN_SUMMARY` | A token holding only `pmw.read.aggregate`, made with "Summaries only" chosen. Needed for tests G22 to G28, G39 and G40 (11.14); G38 uses one too and is the owner's. |
 | The fixture | Four test runs, one in each state (11.2). Needs the owner once, before the run. |
 | Owner's help | For 11.10 only: revoking a token and reading the console. |
 
