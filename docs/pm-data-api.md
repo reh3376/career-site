@@ -9,8 +9,10 @@ below checked.
 The survey itself is at `/pm_workflow`. What it collects, how responses
 are judged and what the scopes mean are specified in
 [`fsd-pm-workflow.md`](fsd-pm-workflow.md); the requirements are
-FR-PMD-01 to 16 in [`FSD.md`](FSD.md) §5.18, and the reasoning for a
-token-only auth level is [ADR 0034](adr/0034-a-service-auth-level-for-programs.md).
+FR-PMD-01 to 17 in [`FSD.md`](FSD.md) §5.18, the reasoning for a
+token-only auth level is [ADR 0034](adr/0034-a-service-auth-level-for-programs.md),
+and for serving a company as an opaque group is
+[ADR 0035](adr/0035-a-company-is-served-as-an-opaque-group.md).
 The wire contract is [`proto/career/v1/pm_data.proto`](../proto/career/v1/pm_data.proto).
 
 Where to find what a tester asks first:
@@ -25,6 +27,7 @@ Where to find what a tester asks first:
 | What each column holds and what can be asked of it; following a question across form versions | 5.7 and 6 |
 | Rate and size limits | 9 |
 | Where a token's calls are recorded, and who can read that | 10 |
+| How to group responses by company, and who reads a company's name | 4 and 6.1 |
 | Test rows in each state: accepted, on hold, excluded, withdrawn | 11.2 |
 | Where the build differs from the owner's specification | 13 |
 
@@ -33,7 +36,7 @@ Where to find what a tester asks first:
 Seven read-only procedures under
 `https://rogerhenley.dev/api/career.v1.PmDataService/`. Each is an HTTP
 `POST` with a JSON body and a bearer token. A token is made by the site's
-owner, carries one to three scopes, and reads only the survey's datasets:
+owner, carries one to four scopes, and reads only the survey's datasets:
 it opens no other part of the site, and no session opens this API. Every
 call is recorded against the token that made it.
 
@@ -145,8 +148,8 @@ the admin console:
 | test run | Made from the test link, or marked as a test by the owner. `is_synthetic` is true. |
 | withdrawn | Deleted at the respondent's request. Nothing of it remains but its id. |
 
-A token holds one to three scopes, and a request names the one it wants
-in its `scope` field:
+A token holds one to four scopes. Three say which rows it reads, and a
+request names the one it wants in its `scope` field:
 
 | Request `scope` | Token scope needed | Holds |
 |---|---|---|
@@ -158,6 +161,21 @@ in its `scope` field:
 
 Real and test data never mix: no real scope returns a test run, and the
 test scope returns nothing else. `curated` is a subset of `usable`.
+
+The fourth scope, `pmw.read.company`, adds columns and never rows. Every
+dataset ends with three columns about the respondent's company
+(section 6.1):
+
+| Column | Read with | Holds |
+|---|---|---|
+| `company_group` | any token | An opaque id shared by everyone who named the same company. It does not say which company. |
+| `company_name`, `company_key` | `pmw.read.company` | The company's name, and the key its spellings share. |
+
+A token without `pmw.read.company` is not refused anything: its rows,
+its exports and its manifest's column lists leave the two columns out.
+A request never names this scope, and it opens no row another scope
+does not. With only `curated` beside it, a token reads the company of
+accepted real responses and of nothing else.
 
 ### What no scope can read
 
@@ -199,7 +217,7 @@ Response:
 | `currentConsentVersion` | string | The consent text it serves today. |
 | `formVersions` | string[] | Form versions among the respondents this token can read. |
 | `consentVersions` | string[] | Consent versions among them. |
-| `datasets[]` | `{name, columns[]}` | The six datasets and their columns, in the order a CSV carries them. |
+| `datasets[]` | `{name, columns[]}` | The six datasets and the columns this token's rows carry, in the order a CSV carries them. Without `pmw.read.company` that is every column but `company_name` and `company_key`. |
 | `counts[]` | `{scope, status, respondents}` | Respondents by scope and review status, only for scopes the token holds. Status is `accepted`, `hold` or `unreviewed`. |
 | `maxUpdatedAt` | time | When any readable respondent last changed. Absent when there are none. |
 | `limits` | object | `defaultPageSize` 100, `maxPageSize` 500, `requestsPerMinute`, `exportsPerMinute`, `maxRespondentIds` 1000, `maxResponseBytes` 8388608. |
@@ -209,10 +227,10 @@ Response:
   "token": {"id": "wl4ezof5sbav", "name": "analysis-agent",
             "scopes": ["pmw.read.curated", "pmw.read.usable", "pmw.read.test"],
             "expiresAt": "2027-01-15T00:28:23.786979Z"},
-  "currentFormVersion": "pmw-2026-12-15.3",
-  "currentConsentVersion": "pmw-consent-2026-12-15.3",
-  "formVersions": ["pmw-2026-12-15.3"],
-  "consentVersions": ["pmw-consent-2026-12-15.3"],
+  "currentFormVersion": "pmw-2026-12-16.4",
+  "currentConsentVersion": "pmw-consent-2026-12-16.4",
+  "formVersions": ["pmw-2026-12-15.3", "pmw-2026-12-16.4"],
+  "consentVersions": ["pmw-consent-2026-12-15.3", "pmw-consent-2026-12-16.4"],
   "datasets": [{"name": "respondents", "columns": ["user_id", "submitted_at", "..."]}, "..."],
   "counts": [{"scope": "curated", "status": "accepted", "respondents": 5},
              {"scope": "usable", "status": "accepted", "respondents": 5},
@@ -269,7 +287,9 @@ every call from the request.
 ### 5.3 `GetPmRespondent`
 
 One respondent, whole: the respondent's row with `tasks`, `tools`,
-`time_split` and `open_answers` nested as lists.
+`time_split` and `open_answers` nested as lists. A nested row leaves out
+the columns every dataset repeats from the respondent (the first nine
+and the company's), since they are on the respondent itself.
 
 Request: `{"respondentId": "pmw_7hizw5xckuk4"}`
 
@@ -283,7 +303,8 @@ issued. A caller cannot tell which.
 ```json
 {"respondent": {
   "user_id": "pmw_7hizw5xckuk4", "review_status": "accepted", "curated": true, "usable": true,
-  "role": "Project manager", "firm_size": "11-50", "...": "the rest of the respondents row",
+  "role": "Project manager", "firm_size": "11-50", "company_group": "cg_4f1c2a9be07d",
+  "...": "the rest of the respondents row",
   "tasks": [{"section_id": "daily", "task_group": "", "task_id": "D01",
              "task_text": "Triage inbox, calendar (meetings) and calls: ...",
              "is_added": false, "position": 1, "kcr": "keep", "frequency": "daily",
@@ -426,11 +447,11 @@ the manifest, and again when `codebookVersion` or the manifest's
 
 | Response field | Type | |
 |---|---|---|
-| `codebookVersion` | string | `pmw-codebook-1`. Changes when a column is added or removed, or its type or rules change. Cache the rest by it. |
+| `codebookVersion` | string | `pmw-codebook-2`. Changes when a column is added or removed, or its type or rules change. Cache the rest by it. (`pmw-codebook-1` was the datasets before the company columns.) |
 | `formVersion` | string | The version the answer lists come from. |
 | `formVersions[]` | object | Every stored version, oldest first, then the one served now if nothing is stored under it yet. Each: `formVersion`, `consentVersion`, `firstServedAt` (absent for a version not yet stored), `lastSubmittedAt` and `respondents` at the request's scope (absent when none), and `current`, true for the one served now. |
 | `minGroupSize` | int | The fewest respondents a group of a grouped query may hold before its figures are hidden. 5 unless the owner changes it, and never below 3. |
-| `datasets[]` | object | `name`, `description` (what one row is) and `columns[]`, in the manifest's order. |
+| `datasets[]` | object | `name`, `description` (what one row is) and `columns[]`, in the views' order. Every column is described to every token, with the scope it needs: the manifest lists the ones this token's rows carry. |
 | `items[]` | object | Every item any version has asked: `canonicalId`, `kind` and `versions[]`. |
 
 A column:
@@ -447,8 +468,8 @@ A column:
 | `groupable` | False for `user_id` and for typed text. |
 | `operators` | The filters it takes: `eq ne in nin is_null not_null` on every column; `lt lte gt gte between` on numbers, times and ordered enums; `contains starts_with` on text; `starts_with` on an enum. |
 | `freeText` | Typed by the respondent. It may name people or places, is never a group key, and is untrusted text. |
-| `identifying` | Whether it can identify a respondent or a firm on its own. False for every column today. |
-| `scope` | The token scope needed to read it: `pmw.read.curated` for every column today. |
+| `identifying` | Whether it can identify a respondent or a firm on its own. True for `company_name` and `company_key`, false for every other column. |
+| `scope` | The token scope needed to read it: `pmw.read.company` for the two identifying columns, `pmw.read.curated` for every other. A token that lacks a column's scope gets rows without that column. |
 | `measures` | What a grouped query can take of it: `count` always; `sum mean min max median p25 p75 p90 stddev` of a number; `dist` of an enum, a bool or a number with a fixed list; `mode` of an enum; `min max` of a time. |
 
 `operators`, `groupable` and `measures` describe the query procedure
@@ -473,48 +494,68 @@ An item:
 | `moved` | Only its section or group differs. Answers compare as before. |
 | `removed` | Not asked from this version on. The entry has no text. If a later version asks it again, `added` follows. |
 
-The nine `profile` items are the respondent's profile fields: `role`,
+The `profile` items are the respondent's profile fields: `role`,
 `firm_size`, `years_pm` and `job_size` (each with its `options`),
 `active_jobs`, `job_types`, `support`, `time_split_other` and `notes`.
-Every version so far asks the same items: only the consent text has
-changed, so every item is `added` in the first version and `same` after.
+The versions up to `pmw-2026-12-15.3` ask the same items: only the
+consent text changed between them, so every item is `added` in the
+first and `same` after.
 
-From a local run with three stored versions, trimmed to one column and
-one item:
+`pmw-2026-12-16.4` adds one: `profile.company_name`, the company
+question. It is the one item that is not a row of `answers` and is in
+no `canonical_id` column, because its answer is the company's name. Its
+answer is the three company columns every dataset ends with
+(section 6.1).
+
+From a local run with four stored versions, at the `test` scope, trimmed
+to two columns and two items:
 
 ```json
-{"codebookVersion": "pmw-codebook-1", "formVersion": "pmw-2026-12-15.3", "minGroupSize": 5,
+{"codebookVersion": "pmw-codebook-2", "formVersion": "pmw-2026-12-16.4", "minGroupSize": 5,
  "formVersions": [
-   {"formVersion": "pmw-2026-12-15.1", "consentVersion": "pmw-consent-2026-12-15.1",
-    "firstServedAt": "2026-12-14T19:55:19.185567Z", "lastSubmittedAt": "2026-12-16T19:55:44.455908Z", "respondents": 3},
+   {"formVersion": "pmw-2026-12-15", "consentVersion": "pmw-consent-2026-12-15",
+    "firstServedAt": "2026-12-15T17:43:08.923318Z", "lastSubmittedAt": "2026-12-15T17:43:08.924004Z", "respondents": 1},
    {"formVersion": "pmw-2026-12-15.2", "consentVersion": "pmw-consent-2026-12-15.2",
-    "firstServedAt": "2026-12-15T19:55:19.247524Z"},
+    "firstServedAt": "2026-12-15T18:32:53.576369Z", "lastSubmittedAt": "2026-12-15T18:33:15.536211Z", "respondents": 2},
    {"formVersion": "pmw-2026-12-15.3", "consentVersion": "pmw-consent-2026-12-15.3",
-    "firstServedAt": "2026-12-16T19:55:19.047440Z", "lastSubmittedAt": "2026-12-16T19:55:44.458822Z",
-    "respondents": 3, "current": true}],
+    "firstServedAt": "2026-12-15T19:35:08.645929Z", "lastSubmittedAt": "2026-12-16T00:38:17.970886Z", "respondents": 11},
+   {"formVersion": "pmw-2026-12-16.4", "consentVersion": "pmw-consent-2026-12-16.4",
+    "firstServedAt": "2026-12-16T17:44:05.328289Z", "lastSubmittedAt": "2026-12-17T02:24:44.483095Z",
+    "respondents": 23, "current": true}],
  "datasets": [{"name": "tasks", "description": "One row per task a respondent marked up, the ones they added included.",
    "columns": [
+     "...",
      {"name": "pain", "type": "int", "nullable": true,
       "description": "How painful the task is, 1 (easy) to 5 (painful); null when not given.",
       "allowedValues": [1, 2, 3, 4, 5], "ordered": true, "sortable": true, "filterable": true, "groupable": true,
       "operators": ["eq", "ne", "in", "nin", "is_null", "not_null", "lt", "lte", "gt", "gte", "between"],
       "scope": "pmw.read.curated",
       "measures": ["count", "sum", "mean", "min", "max", "median", "p25", "p75", "p90", "stddev", "dist"]},
-     "..."]}],
+     "...",
+     {"name": "company_key", "type": "string",
+      "description": "The company's grouping key: lower-case words joined by hyphens, with accents, a leading \"the\" and trailing legal forms removed, so spellings of one name share a key; empty when none was asked.",
+      "sortable": true, "filterable": true, "groupable": true,
+      "operators": ["eq", "ne", "in", "nin", "is_null", "not_null", "contains", "starts_with"],
+      "identifying": true, "scope": "pmw.read.company", "measures": ["count"]}]}],
  "items": [
    {"canonicalId": "task.D01", "kind": "task", "versions": [
-     {"formVersion": "pmw-2026-12-15.1", "itemId": "D01", "change": "added", "sectionId": "daily", "hoursUnit": "hours per week",
+     {"formVersion": "pmw-2026-12-15", "itemId": "D01", "change": "added", "sectionId": "daily", "hoursUnit": "hours per week",
       "text": "Triage inbox, calendar (meetings) and calls: RFIs, submittal returns, sub questions, owner requests."},
      {"formVersion": "pmw-2026-12-15.2", "itemId": "D01", "change": "same", "sectionId": "daily", "hoursUnit": "hours per week",
       "text": "Triage inbox, calendar (meetings) and calls: RFIs, submittal returns, sub questions, owner requests."},
      "..."]},
+   "...",
+   {"canonicalId": "profile.company_name", "kind": "profile", "versions": [
+     {"formVersion": "pmw-2026-12-16.4", "itemId": "company_name", "text": "Company", "change": "added"}]},
    "..."]}
 ```
 
 Zero values are left out, as everywhere (section 3): a version with no
 respondents at the scope has no `respondents` and no `lastSubmittedAt`,
 a task with no group has no `group`, and `freeText`, `identifying` and
-`current` appear only when true.
+`current` appear only when true. That response was served to a token
+without `pmw.read.company`: the codebook describes `company_key` to it
+all the same, and its rows leave the column out.
 
 ## 6. The datasets
 
@@ -525,8 +566,11 @@ the only identifier of a respondent anywhere in the API.
 Every dataset but `respondents` begins with the same nine columns, so a
 file stands on its own, and ends with `canonical_id`:
 `user_id, submitted_at, form_version, is_synthetic, review_status, usable, curated, role, firm_size`.
+Every dataset, `respondents` included, ends with the same three:
+`company_group, company_name, company_key` (section 6.1). The last two
+are served only to a token holding `pmw.read.company` (section 4).
 
-| Dataset | One row per | Columns after the shared nine |
+| Dataset | One row per | Columns between the shared nine and the last three |
 |---|---|---|
 | `respondents` | respondent | See below. |
 | `tasks` | task a respondent marked or added | `section_id, task_group, task_id, task_text, is_added, position, kcr, frequency, hours, hours_unit, tools, pain, note, canonical_id` |
@@ -535,8 +579,8 @@ file stands on its own, and ends with `canonical_id`:
 | `open_answers` | open question a respondent answered | `question_id, question_text, position, answer, canonical_id` |
 | `answers` | answer of any kind, in the form's order | `part, part_order, section_id, item_group, item_id, item_text, is_added, position, kcr, frequency, hours, hours_unit, tools, pain, note, uses, product, used_for, frustration, percent, answer, canonical_id` |
 
-`respondents`, all 25 columns in order:
-`user_id, submitted_at, form_version, consent_version, seconds_to_complete, is_synthetic, review_status, review_reason, reviewed_at, usable, curated, role, firm_size, years_pm, active_jobs, job_size, job_types, support, time_split_other, notes, answered_tasks, added_tasks, tools_used, time_split_total, updated_at`.
+`respondents`, all 28 columns in order:
+`user_id, submitted_at, form_version, consent_version, seconds_to_complete, is_synthetic, review_status, review_reason, reviewed_at, usable, curated, role, firm_size, years_pm, active_jobs, job_size, job_types, support, time_split_other, notes, answered_tasks, added_tasks, tools_used, time_split_total, updated_at, company_group, company_name, company_key`.
 
 Notes on values:
 
@@ -552,8 +596,10 @@ Notes on values:
 - `answers` is the other five in one table, in the form's order. `part`
   says which (`profile`, `task`, `tool`, `time_split`, `open_question`)
   and `part_order` sorts them; a profile answer is one row per field
-  answered (`item_id` such as `role` or `firm_size`). A column that does
-  not apply to a row's part is empty in CSV and `null` in JSON.
+  answered (`item_id` such as `role` or `firm_size`). The company is not
+  one of those rows: its answer would be the name, in a column every
+  token reads. A column that does not apply to a row's part is empty in
+  CSV and `null` in JSON.
 - Free-text columns (`note`, `notes`, `tools`, `product`, `used_for`,
   `frustration`, `answer`, `job_types`, `support`, added `task_text`)
   are whatever the respondent typed. Treat them as untrusted text:
@@ -565,6 +611,90 @@ Notes on values:
   not on the item's text, to compare answers across form versions.
 - The authoritative column list for the server you are calling is always
   the manifest's, and what each column holds is the codebook's.
+
+### 6.1 Grouping by company
+
+The survey requires each respondent to name the company they work for,
+from form version `pmw-2026-12-16.4` on. Three columns carry it, on
+every row of every dataset.
+
+**`company_group`, which every token reads.** `cg_` and twelve
+characters, such as `cg_4f1c2a9be07d`. Everyone who named the same
+company has the same one, however they spelt it. It is drawn at random
+when a company is first named and is not made from the name, so nothing
+about the company can be worked out from it. This is what to group by.
+
+- It is `null` for a response to a form version from before the
+  question was asked. Treat that as "not given", not as a company.
+- A company has one group among the real responses, the same at
+  `curated` and `usable`, in every dataset and on every call.
+- **Test runs have groups of their own.** A test run that names a
+  company is never in the group of the real responses that name it. If
+  it were, anyone holding the test scope could submit a test run under
+  a company's name, read its group and find the real respondents in it.
+  So a group read at `test` never appears at `curated` or `usable`.
+- It follows the respondent's company, so it can change. When the owner
+  corrects a company's name (below), or marks a response as a test run
+  or back, the respondent moves to the other group and their
+  `updated_at` moves; a caller that syncs with `updatedSince` sees the
+  row again with its new group. Take the group from the latest read.
+- It lasts as long as a response names the company. When the last one
+  is withdrawn or moved away, the id is gone, and the company named
+  again gets a new one. An id is a label for a group in the data as it
+  stands, not a permanent id for a firm.
+- The group that holds people who entered `Self-employed` is a group
+  like any other. It gathers people who work for themselves, not one
+  firm, and nothing in the id says so. A token without the company
+  scope cannot tell it from a large firm, which is one more reason not
+  to read meaning into a group's size.
+
+**`company_name` and `company_key`, which need `pmw.read.company`.**
+They say which company, so they are served only to a token the owner
+gave that scope (section 4). Without it they are left out of every row.
+
+- `company_name` is the name as the respondent gave it, with spacing
+  and typographic marks cleaned and no letter or case changed. It is 2
+  to 80 characters of Latin letters, digits, spaces and
+  `& ' . , - / ( ) +`. It is a respondent's text: treat it as untrusted,
+  like any other.
+- `company_key` is the name reduced by one fixed rule, so the same
+  company written different ways has one key: lower case, accents
+  removed, `&` and `+` read as "and", apostrophes and full stops closed
+  up, every other mark a word break, a leading "the" dropped, trailing
+  legal forms dropped (inc, incorporated, llc, lc, ltd, limited, corp,
+  corporation, co, company, lp, llp, pllc, plc, pc), words joined by
+  hyphens. It always matches `^[a-z0-9]+(-[a-z0-9]+)*$`. At one scope,
+  one key has one group and one group one key.
+- Both are `""` exactly when `company_group` is `null`.
+
+| `company_name` as given | `company_key` | `company_group` |
+|---|---|---|
+| `Northfield Builders` | `northfield-builders` | `cg_4f1c2a9be07d` |
+| `NORTHFIELD BUILDERS, INC.` | `northfield-builders` | `cg_4f1c2a9be07d` |
+| `The Northfield Builders Co.` | `northfield-builders` | `cg_4f1c2a9be07d` |
+| `Harlow & Reyes Construction LLC` | `harlow-and-reyes-construction` | `cg_90b3d5e1a27c` |
+| `O'Malley Mechanical` | `omalley-mechanical` | `cg_1e6a08c4f3b9` |
+| `Self-employed` | `self-employed` | `cg_c27d94a6e015` |
+
+(These names and ids are invented.)
+
+What to rely on, and what not to:
+
+- **The rule does not guess.** An abbreviation, a typo, a trading name
+  or a division gets a key, and so a group, of its own. The owner joins
+  them by correcting the name in the console, which works the key out
+  again and moves the respondent to that key's group.
+- **A group id hides the name, not the person.** At a small firm, a
+  group of one or two beside a role and a firm size may be one
+  individual, whatever the group is called. The owner's rule for
+  anything made from this data is that a summary must not let anyone
+  identify a respondent, and the consent tells respondents that company
+  names are not published. So report no figure for a group with fewer
+  respondents than the codebook's `minGroupSize` (5 unless the owner
+  changes it), with the company scope or without it.
+- **With the company scope, keep the names out of what is written
+  down.** Use them to check the grouping and to label work in progress.
+  A summary names no company.
 
 ## 7. Keeping a copy in step
 
@@ -720,6 +850,7 @@ decoded and parsed `data` of an export.
 | `PMD_BASE` | The server: `https://rogerhenley.dev`, or `http://localhost` for the local stack. |
 | `TOKEN_MAIN` | The token under test, holding `pmw.read.curated` and `pmw.read.test`. This is what the owner's specification gives an agent: the judged data, and test runs to check its own work against. |
 | `TOKEN_CURATED` | A token holding only `pmw.read.curated`. Needed for 11.5. |
+| `TOKEN_COMPANY` | A token holding `pmw.read.curated`, `pmw.read.test` and `pmw.read.company`. Needed only for the tests marked *company*. Whether a tester holds one is the owner's choice: it reads company names (section 12). |
 | The fixture | Four test runs, one in each state (11.2). Needs the owner once, before the run. |
 | Owner's help | For 11.10 only: revoking a token and reading the console. |
 
@@ -749,7 +880,8 @@ scope through the owner's judgement:
   {"consent": true, "synthetic": true,
    "formVersion": "<formVersion>", "consentVersion": "<consentVersion>",
    "startedAtMs": "<now in milliseconds, as a string>",
-   "profile": {"role": "<one of profileOptions.roles>", "firmSize": "<one of profileOptions.firmSizes>"},
+   "profile": {"company": "API Test Co <your run id>", "role": "<one of profileOptions.roles>",
+               "firmSize": "<one of profileOptions.firmSizes>"},
    "taskAnswers": [{"taskId": "<a task id from sections>", "kcr": "keep", "frequency": "daily",
                     "hours": 5, "pain": 2, "note": "api test <your run id>"}],
    "toolAnswers": [{"toolId": "<a tool id>", "uses": "yes", "product": "api test"}],
@@ -758,7 +890,11 @@ scope through the owner's judgement:
   ```
 
   The response is `{"respondentId": "pmw_..."}`. Put a string unique to
-  your run in a `note`, so its rows can be found again.
+  your run in a `note`, so its rows can be found again. `profile.company`
+  is required (section 6.1): a response without one, or with one the
+  rule refuses, gets 400 `invalid_argument` with the reason, and nothing
+  is stored. Use an invented name, never a real company's, and keep to
+  letters, digits and spaces in the run id you put in it.
 - **Real responses** come from people taking the survey. Do not submit
   one without `"synthetic": true` on production: it would be counted as
   a real respondent.
@@ -815,21 +951,33 @@ Make one test run first (11.2) and call its id `R`.
 | D10 | D8 | The time split percentages sum to `time_split_total`; `answered_tasks` equals the length of `tasks`. |
 | D11 | `CALL(GetPmInstrument, {})` and with `formVersion` from S1 | 200. `definition.sections`, `tools`, `timeSplits`, `questions` and `consentParagraphs` are non-empty. Every `task_id`, `tool_id`, `split_id` and `question_id` in D8 that is not `is_added` appears in the definition, with the same text. |
 | D12 | `CALL(GetPmInstrument, {"formVersion": "no-such-version"})` | 404 `not_found`. |
+| D13 | D1 and D8, for `R`, with `TOKEN_MAIN` | `company_group` matches `^cg_[0-9a-f]{12}$` and is the same in both. Neither body has a `company_name` or `company_key` key, and the name sent in 11.2 is nowhere in either. In D8, no row of the four nested lists carries any of the three. |
+| D14 | S1 | With `TOKEN_MAIN`, every dataset's `columns` end with `company_group` and hold neither `company_name` nor `company_key`. *company*: with `TOKEN_COMPANY` they end with `company_group, company_name, company_key`. |
+| D15 | `CALL(ExportPmDataset, ...)` for each of the six datasets at `test`, `respondentIds` `[R]`, as `csv` and as `json`, and `dataset` `all` | Every row for `R` carries the same `company_group` as D13. No header, key or value holds the company's name or its key. In `answers`, no row has `item_id` `company_name`: the company is not an answer row. |
+| D16 | Make three more test runs whose companies are the first name written three ways (for example upper case, with `, Inc.` after it, and with `The` before it), then D1 | All four rows have the same `company_group`. |
+| D17 | Make one test run with a different company, then D1 | Its `company_group` differs from D16's. |
+| D18 | Submit the 11.2 body with `profile.company` left out; as `""`; as `"n/a"`; as `"12345"`; as `"Acme <b>"`; as 81 letters | 400 `invalid_argument` each time, with a message that says what is wrong, and no new row at any scope. This is the survey's own check, not the data API's. |
+| D19 | `CALL(GetPmInstrument, {})` | `definition.companyQuestion` has a `label`, a `help`, `minLength` 2 and `maxLength` 80. A response to an earlier form version, if any is readable, has `company_group` `null`. |
+| D20 | *company*: D1, D8 and D15 with `TOKEN_COMPANY` | Every row for `R` also carries `company_name`, the name sent in 11.2, cleaned, and `company_key`, the key section 6.1's rule gives it, matching `^[a-z0-9]+(-[a-z0-9]+)*$`. `company_group` is D13's. D16's four runs have one `company_key` and each its own `company_name` as sent; D17's has another key. |
+| D21 | *company*: every row read with `TOKEN_COMPANY` at one scope | One `company_key` has one `company_group` and one group one key. `company_key` is `""` exactly when `company_name` is, and exactly when `company_group` is `null`. |
+| D22 | D1 at `test` against D2 at `curated` (and D3, *usable*) | No `company_group` read at `test` appears at `curated` or `usable`: test runs have groups of their own. |
+| D23 | *owner*: the owner withdraws one of D16's four runs, then D1; then the owner withdraws D17's run, and a new test run is made under D17's company, then D1 | The three left keep D16's `company_group`. The new run's group is not the one D17's run had: a group goes with its last response. |
 
 The codebook:
 
 | Id | Send | Expect |
 |---|---|---|
-| C1 | `CALL(GetPmCodebook, {})` | 200. `codebookVersion` is `pmw-codebook-1`; `formVersion` is S1's `currentFormVersion`; `minGroupSize` is at least 3. |
-| C2 | from C1 | `datasets` names the same six as the manifest, and each dataset's column names, in order, are exactly the manifest's `columns` for it. |
-| C3 | from C1 | Every column has a `type` from the six, a `description`, `sortable` and `filterable` true, `scope` `pmw.read.curated`, and at least `eq ne in nin is_null not_null` in `operators`. Every `enum` column has `allowedValues`. `user_id` and every `freeText` column have `groupable` false. Only `string` columns have `contains`. |
+| C1 | `CALL(GetPmCodebook, {})` | 200. `codebookVersion` is `pmw-codebook-2`; `formVersion` is S1's `currentFormVersion`; `minGroupSize` is at least 3. |
+| C2 | from C1 | `datasets` names the same six as the manifest. Each dataset's column names, in order, leaving out those whose `scope` the token does not hold, are exactly the manifest's `columns` for it. With `TOKEN_MAIN` that leaves out `company_name` and `company_key`; *company*: with `TOKEN_COMPANY`, nothing. |
+| C3 | from C1 | Every column has a `type` from the six, a `description`, `sortable` and `filterable` true, and at least `eq ne in nin is_null not_null` in `operators`. `company_name` and `company_key` have `scope` `pmw.read.company` and `identifying` true, in all six datasets; every other column has `scope` `pmw.read.curated` and no `identifying`. Every `enum` column has `allowedValues`. `user_id` and every `freeText` column have `groupable` false; `company_group` and `company_key` have it true. Only `string` columns have `contains`. |
 | C4 | from C1 | `formVersions` holds every `formVersion` the manifest lists, oldest first by `firstServedAt`, and exactly one has `current` true: S1's `currentFormVersion`. |
 | C5 | from C1, against D8 | Every row in `R`'s `tasks`, `tools`, `time_split` and `open_answers` that is not `is_added` has a `canonical_id` that is in `items`, of the matching `kind`, and the item's entry for `R`'s form version has `R`'s row's id and text. Every `is_added` row has `canonical_id` `null`. |
 | C6 | from C1 | Every `canonicalId` is `<kind>.<itemId>` and appears once. In each item, `versions` begins with `added`, and no version appears twice. |
 | C7 | from C1 | `respondents.role`'s `allowedValues` equal `GetPmWorkflowForm`'s `profileOptions.roles`, in order, and the same for `firm_size`, `years_pm` and `job_size`, which are `ordered`. |
 | C8 | `CALL(GetPmCodebook, {"scope": "test", "dataset": "tasks"})` | 200, one dataset. The form versions' `respondents` add up to the number of rows D1 found at `test`. |
 | C9 | `CALL(GetPmCodebook, {"formVersion": "no-such-version"})`; `{"dataset": "contacts"}`; `{"scope": "everything"}` | 404 `not_found`; 400; 400. |
-| C10 | export `tasks` and `answers` for `R` (as E5 and E8) | The last column is `canonical_id`, set on every row as in C5; in `answers` a `profile` row's is `profile.<item_id>`. |
+| C10 | export `tasks` and `answers` for `R` (as E5 and E8) | `canonical_id` is the last column before the company's, set on every row as in C5; in `answers` a `profile` row's is `profile.<item_id>`. |
+| C11 | from C1 | `items` has `profile.company_name`, a `profile` item whose first version, `added`, is `pmw-2026-12-16.4`. No dataset's `canonical_id` column lists it among its `allowedValues`. |
 
 ### 11.5 Scopes
 
@@ -843,6 +991,8 @@ The codebook:
 | P6 | with `TOKEN_MAIN`: any procedure with `scope` `everything`, `excluded`, `all`, `*` | 400 `invalid_argument`. |
 | P7 | with `TOKEN_MAIN`, if it does not hold `pmw.read.usable`: `ListPmRespondents`, `ExportPmDataset` (`dataset: respondents`) and `ListPmRemovals` with `scope` `usable` | Three times 403 `permission_denied`, message naming `pmw.read.usable`. The manifest's `counts` has no `usable` entry. |
 | P8 | *fixture*: `ListPmRespondents` and a `respondents` export at `curated` | Neither holds `FA`: accepted, and still a test run. |
+| P9 | with `TOKEN_MAIN`: S1 | `token.scopes` does not hold `pmw.read.company`, and D13 to D15 hold: a token is never refused for lacking it, only served fewer columns. |
+| P10 | *company*, if the owner makes a token holding only `pmw.read.curated` and `pmw.read.company`: `ListPmRespondents` and a `respondents` export with `scope` `test`, and `GetPmRespondent` for `R` | Twice 403 `permission_denied` naming `pmw.read.test`, and 404: the company scope opens no row. |
 
 ### 11.6 Exports
 
@@ -855,9 +1005,9 @@ The codebook:
 | E5 | `{"dataset": "tasks", "scope": "test", "respondentIds": [R]}` | Only rows whose `user_id` is `R`, and as many as `R` has tasks. |
 | E6 | `{"dataset": "tasks", "scope": "curated", "respondentIds": [R]}` | 200 with `rowCount` absent (zero) and a header-only file: `R` is not curated, and an id the scope does not hold matches nothing. |
 | E7 | `{"dataset": "all", "scope": "test", "format": "json", "respondentIds": [R]}` | 200. A list with one object, equal to D8's `respondent`. |
-| E8 | `{"dataset": "answers", "scope": "test", "respondentIds": [R]}` | One row for every answer `R` gave. The rows whose `part` is `task`, `tool`, `time_split` and `open_question` number the same as D8's four lists, and there is one `profile` row for each profile field `R` answered. |
+| E8 | `{"dataset": "answers", "scope": "test", "respondentIds": [R]}` | One row for every answer `R` gave. The rows whose `part` is `task`, `tool`, `time_split` and `open_question` number the same as D8's four lists, and there is one `profile` row for each profile field `R` answered, the company apart (D15). |
 | E9 | `filename` across E1 and E2 | Ends in `.csv` or `.json` to match, and names the dataset and scope. |
-| E10 | every dataset at every scope | No two datasets disagree about a respondent: `review_status`, `usable`, `curated`, `role` and `firm_size` for a `user_id` are the same in all six. |
+| E10 | every dataset at every scope | No two datasets disagree about a respondent: `review_status`, `usable`, `curated`, `role`, `firm_size` and `company_group` for a `user_id` are the same in all six. |
 
 Exports are limited to ten a minute. E1 and E2 are up to 36 calls: wait
 when told to (section 9).
@@ -958,6 +1108,9 @@ response body, and every decoded export.
 | L4 | `review_status` everywhere | Never `excluded`. |
 | L5 | `is_synthetic` at `curated` and `usable`; at `test` | Always false; always true. |
 | L6 | Any body or header returned by any call | Never contains a token, yours or another. |
+| L7 | `company_group` everywhere | `null`, or matches `^cg_[0-9a-f]{12}$`. |
+| L8 | With `TOKEN_MAIN` and `TOKEN_CURATED`: every body and decoded export of the run | No key named `company_name` or `company_key`, and none of the company names sent in 11.2, in any spelling or as a key. |
+| L9 | Anything you write down from real data | Names no company and gives no figure for a group with fewer respondents than `minGroupSize` (section 6.1). |
 
 ### 11.12 What to report
 
@@ -976,6 +1129,13 @@ For each test: its id, pass or fail, and for a failure the request
   one with Curated and Test runs ticked (`TOKEN_MAIN`), and one with
   Curated alone (`TOKEN_CURATED`). Tick Usable on the first only if the
   holder should read real responses before you have judged them.
+- **Company names**: leave it unticked unless the holder must read
+  which company each respondent named. Without it a token still groups
+  by company, through a group id that does not say which. With it, the
+  token reads names you told respondents are not published, so give it
+  to as few holders as you can. For the test plan it is a third token
+  (`TOKEN_COMPANY`: Curated, Test runs and Company names), which reads
+  only test runs' invented companies unless real responses are accepted.
 - **Prepare the fixture** (section 11.2): on `/admin/pm-workflow`, open
   the Test runs lane and the four test runs the tester named. On each
   one's page: for `fixture accept`, Curate, Accepted, Save judgement;
@@ -1016,6 +1176,8 @@ Where the two disagree, this page describes the server.
 | Every call is recorded, including refusals. | Every call that carried a valid token is. A request refused for its shape before the token is read leaves no row (section 10). | There is no token yet to record it against. |
 | Curated is ticked by default when a token is made. | Every token holds `pmw.read.curated`; it cannot be left off. | Every procedure needs it, so a token without it could call nothing. |
 | Nothing about fields the server does not know. | Refused with `400` (section 3). | A misspelt field that is quietly ignored returns the wrong data with a `200`. |
+| The survey asks for no company, and no dataset has one. | From form version `pmw-2026-12-16.4` the survey requires the respondent's company. Every dataset ends with `company_group`, `company_name` and `company_key` (section 6.1); the last two need the token scope `pmw.read.company`. A test run submitted without a valid company is refused. | The owner's decisions of 2026-12-16: to tell survey takers apart and group them by company, and that a token reads an opaque group id, not the name, unless it is given the name. |
+| Three token scopes. | Four. `pmw.read.company` adds the two company columns to rows another scope reads, and is never named by a request. | The same decision. |
 
 Not different, and worth saying because a tester will check: the token
 format, the single `invalid service token` answer, `403` for a scope not
@@ -1036,4 +1198,5 @@ differences a tester holding it should expect.
 | The request takes `formVersion` and `dataset`. | It also takes `scope`, the scope the form versions' counts are taken at. | Without it the counts would be at `curated` only, and a token holding `test` could not see its own test runs counted. |
 | A form version has `formVersion`, `firstServedAt`, `lastSubmittedAt` and `respondents`. | It also has `consentVersion` and `current`, and the version served now is listed before anyone has answered it, with no `firstServedAt`. | So a caller can tell a new version from an unanswered one. |
 | Column types include `object`. | No column is an `object`: none of the six datasets has one. | |
-| `identifying` and the scope `pmw.read.company`. | Every column has `identifying` false and the scope `pmw.read.curated`. | Nothing served today can identify a respondent or a firm on its own; the company columns, when they come, will be the first. |
+| `identifying` and the scope `pmw.read.company`. | Built: `company_name` and `company_key` are `identifying` and need the scope. Until the query procedure exists, a token without the scope is served rows without the two columns; the specified `403` for naming such a column in a request comes with it, since no request names a column yet. | A token that never asked for the columns should not be refused its export for them. |
+| A company's group is not mentioned. | `company_group`, an opaque id every token reads. | The owner's decision of 2026-12-16: a caller can group by company without being told which. |

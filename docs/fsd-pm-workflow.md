@@ -1,6 +1,6 @@
 # PM workflow review: specification
 
-Status: built and tested in a branch, not deployed. FSD §5.17 (FR-PMW-01..19) is the requirement record; this file is the design behind it.
+Status: built and tested in a branch, not deployed. FSD §5.17 (FR-PMW-01..21) is the requirement record; this file is the design behind it.
 
 ## What it is
 
@@ -26,6 +26,8 @@ The content comes from the owner's PM Workflow Review worksheet, with every comp
 | 2026-12-15 | The consent text is approved for launch (`pmw-consent-2026-12-15.3`, served with `pmw-2026-12-15.3`). It says raw responses may be read by the people analysing them and the software tools they use, including AI assistants, because the read-only data API planned next lets an AI assistant in the owner's own project read them. |
 | 2026-12-15 | Tests never mix with real data. A test link, `/pm_workflow?test=1`, stores a response as a test run, and the console can mark any response as a test run, or back. Test runs are listed apart and exported only under a scope of their own. |
 | 2026-12-15 | The test link shows no bot check, so a test run goes end to end for a person or an agent; the bot-check widget follows the page's own mode (light unless the visitor chose the OT mode) rather than the device's dark setting; the test link and the survey's own link keep separate saved drafts; a picked answer shows at full strength at once, with no fade. |
+| 2026-12-16 | A question sent from the survey's test link is labelled a test run too, as a message about a test run already was. |
+| 2026-12-16 | Survey takers are told apart and grouped by company. The Company field is required, and its text is governed so that a program can group responses by company. |
 | 2026-12-15 | The page opens in the owner's own words: the list is a general starting point and not exhaustive, he is asking so he can build better tools for project managers, and it takes about 30 to 45 minutes. The link preview and card say 30 to 45 minutes too. The questions and the consent are unchanged, so the versions stay at .3. |
 
 ## Respondent flow
@@ -47,6 +49,37 @@ It also leaves no visitor identity (FR-PMW-16). The proxy sets no anonymous-visi
 The survey shows no email address. `/pm_workflow/contact` takes a question or comment, or a removal request with the respondent's `user_id` (the thanks page links it with the id filled in), and an optional reply address. It posts `SubmitContact` with `SUPPORT_CATEGORY_PM_WORKFLOW`, behind Turnstile like any anonymous message. For that category the api never reads the session, stores no IP hash and no user agent, and sends a `contact.submitted` event without visitor identity; the id is checked for shape only, so a request about a response already withdrawn still arrives (`support_messages.pmw_respondent_id`, migration 00081). The owner's notification and the admin inbox link the id to the response, where the withdraw button is. Removal stays a person's decision: nobody's response is deleted because somebody else typed its id. A LinkedIn message is offered beside the form, with a note that it shows who the sender is.
 
 A shared link previews as the survey's own (FR-PMW-19): `icon.svg`, a generated Apple touch icon and a generated 1200x630 card in the survey's mark and colours, where the rest of the site shows its photograph.
+
+## Company (migration 00085)
+
+Responses are grouped by the company each respondent works for (owner's decision, 2026-12-16; FR-PMW-20 and 21). Company is the one answer the survey requires. Everything else stays optional.
+
+**Three values are stored.** `company` is the name as the respondent gave it, cleaned. `company_key` is the name reduced by one fixed rule on the server, so spellings of one name share a key. `company_group` is an opaque id the responses of one key share, which is what a program outside the console groups by (below). Nothing a browser sends is trusted for the key or the group.
+
+**What a name may be.** 2 to 80 characters after cleaning; Latin letters (accents allowed), digits, spaces and `& ' . , - / ( ) +`; it starts with a letter or a digit and has at least one letter. Non-answers are refused by name: n/a, none, unknown, private, confidential, "my company", tbd and the like, with or without a legal form after them. A respondent who works for themselves is asked for their business name or "Self-employed".
+
+**Cleaning** changes no letter and no case: Unicode compatibility forms are folded (NFKC), typographic apostrophes and dashes are written plainly, runs of white space become one space, and the ends are trimmed.
+
+**The key** is lower case with accents removed; `&` and `+` read as "and"; apostrophes and full stops close up; every other mark separates words; a leading "the" is dropped; trailing legal forms are dropped (inc, incorporated, llc, lc, ltd, limited, corp, corporation, co, company, lp, llp, pllc, plc, pc), and a trailing "and" with them; the words are joined by hyphens. Its shape is `^[a-z0-9]+(-[a-z0-9]+)*$`. So "Northfield Builders", "NORTHFIELD BUILDERS, INC." and "The Northfield Builders Co." all group under `northfield-builders`. (Every company name in the code, tests and documents is invented.)
+
+**What the rule does not do** is guess. An abbreviation, a typo, a trading name or a division name gets a key of its own. Joining them is the owner's judgement, made on the response's page in the console: entering the name as it should read works the key out again (`SetPmWorkflowCompany`, admin, audited). The change is appended to the response's history with the name it replaced, and moves `updated_at`, so anything that syncs by time sees it.
+
+**One rule, two places.** The api's rule is `internal/pmworkflow/company.go`; the browser's is `company.ts`, there so a respondent sees a problem beside the field and not after pressing Submit at the bottom of a long form. Both run the same cases, `internal/pmworkflow/testdata/company_vectors.json`, including the words each problem is told in, so one cannot drift from the other without a failing build.
+
+**In the data.** `company_group`, `company_name` and `company_key` are the last three columns of all six datasets (appended, so no existing column moved). The company is not a row of `answers`: its answer would be the name, in a column every reader has. A response to a form version from before the question has the name and key empty and no group. The database holds them to their shape with CHECK constraints: name and key both empty or neither, the name trimmed and at most 80 characters, the key in its shape, a group exactly when there is a key.
+
+**The group, and who reads the name** (owner's decision, 2026-12-16; FR-PMD-17; [ADR 0035](adr/0035-a-company-is-served-as-an-opaque-group.md)). A program reading through the data API may group respondents by company and may not learn which company unless its token is given that. So the API serves `company_group` to every token, and `company_name` and `company_key` only to a token holding `pmw.read.company`; without the scope the two columns are left out of every row, export and column list. The console and its CSV carry all three.
+
+- The group is `cg_` and twelve hex digits, random. It is not a hash of the key: a firm's name can be guessed and hashed.
+- Test runs have groups of their own. Anyone with the test link can submit a test run under any company name; were it in the real responses' group, a holder of the test scope could find the real respondents of a named company.
+- The group is a column of `pmw_respondents`, set by a trigger (`pmw_set_company_group`) from the other responses of the same key on the same side of real and test, under an advisory lock so two first responses from one company take turns. There is no table of keys and ids: it would keep a company's key after its last response was withdrawn, and a sole trader's company is their own name.
+- So a group changes when the owner corrects a company or marks a response as a test run or back (`updated_at` moves each time), and ends with the last response that names its company. A company named again gets a new id.
+
+**In the console.** The list shows each response's company, the companies of the lane with a count each, and narrows to one by `?company=<key>`; a company's rows open in the export builder with the `company_key` column already filtered.
+
+**What a company name is not.** It is in no event and no log line, and it is not in the audit row of a submission. The audit row of a correction records that it was made, on which response and by whom, and not the name: the audit log outlives a withdrawal, and the name must not. What a company was changed from and to is in the response's history, which is deleted with it.
+
+**Consent.** A survey that requires a company name is no longer anonymous in the plain sense: at a small firm, a company beside a role points at a person. So the .4 consent text no longer uses the word. It says no name is asked, that the company is asked and why, and that company names are not published; the page description, the preview card and the footer stopped saying "anonymous" as well. That text was drafted with this change and approved by the owner on 2026-12-16.
 
 ## Identity: user_id
 
@@ -111,7 +144,7 @@ Never exported: `pmw_contacts`, `review_note`, the internal id. CSV cells that s
 The owner asked on 2026-12-15 for the same data to be readable by a program, since the purpose of the survey is the data. `PmDataService` (FSD §5.18, [ADR 0034](adr/0034-a-service-auth-level-for-programs.md)) is that: seven read-only procedures a scoped service token opens and no session does. The reference, with examples and a test plan for whoever is handed a token, is [`pm-data-api.md`](pm-data-api.md).
 
 - **Tokens** are made on `/admin/service-tokens`: a name, the scopes, 30, 90 or 365 days. The token is shown once and only a hash of its secret is kept. The page lists each token's state, last use and call count, shows its last hundred calls, and revokes it.
-- **Scopes** are `pmw.read.curated`, `pmw.read.usable` and `pmw.read.test`, and a request names `curated`, `usable` or `test`. The first two are the export's own filters, so the console and the API cannot come to mean different things by them. `test` differs in one way: the console shows every test run, and the API never serves an excluded response at any scope, a test run included. There is no `everything`.
+- **Scopes** that read rows are `pmw.read.curated`, `pmw.read.usable` and `pmw.read.test`, and a request names `curated`, `usable` or `test`. A fourth, `pmw.read.company`, adds the company's name and key to the rows another scope reads and is named by no request (Company, above). The first two are the export's own filters, so the console and the API cannot come to mean different things by them. `test` differs in one way: the console shows every test run, and the API never serves an excluded response at any scope, a test run included. There is no `everything`.
 - **What it reads** is the six views and `pmw_instruments.definition`, and nothing else. `v_pmw_respondents` gains `updated_at` as its last column, which is what a caller syncs changes by; it shows in the console's respondents export too.
 - **Removals** (`v_pmw_removals`, `ListPmRemovals`): the ids that have left a scope, as an id, a time and a reason. `withdrawn` is a deleted response, gone from every scope. `out_of_scope` is a stored response that was once readable at the scope and no longer is, worked out from its history: once accepted and not curated now; once real and not usable now; once a test run and not one now. The owner's decision B: a holder of copies must be able to purge them.
 - **Never served**, by construction and not by a scope that could be granted: `pmw_contacts` (the consent says the address is kept out of every dataset), `review_note`, the review history and who made it, excluded responses, withdrawn responses beyond their id, and the survey's contact messages.
@@ -134,7 +167,7 @@ Testing the survey never mixes with the real responses (owner's decision, 2026-1
 - **The test link.** `/pm_workflow?test=1` stores the response as a test run (`?synthetic=1`, the name agents were given first, works too). The form and the thanks page say "Test run". The test link shows no bot check (owner's decision, 2026-12-15), so a test run goes end to end for a person or for an agent, which cannot pass the check; it is capped per address instead (Abuse controls). To test the bot check itself, answer through the survey's own link and mark the response as a test run afterwards. The test link keeps its own saved draft on the device, apart from the survey's own link, so answers typed while testing never turn up in a real response.
 - **Marking afterwards.** A response's page in the console marks it as a test run, or back as a real response (`SetPmWorkflowTest`, admin, audited): for a test sent without the test link, or a real respondent who was given it. The change is appended to the response's history with a note and moves its `updated_at`, so anything that syncs changes by time sees it leave or join the real data. The review verdict stays as it was.
 - **Kept apart.** The console lists test runs in a lane of their own, and the real counts leave them out. The `curated`, `usable` and `everything` scopes never hold a test run, and the `test` scope holds nothing else. A test run's own CSV comes from the test scope and is named `pm-workflow-test-<user_id>.csv`.
-- **Contact.** A message from the survey's contact page about a test run gets " (test run)" added to its subject, in the inbox and the owner's mail. The label comes from the stored flag, not from the page.
+- **Contact.** A message from the survey's contact page about a test run gets " (test run)" added to its subject, in the inbox and the owner's mail. When the message names a response, the label comes from that response's stored flag and from nothing the page says. A question names no response, so one sent from the test link is labelled from the page (owner's decision, 2026-12-16): the test link is kept across the survey's own links (header, thanks page, contact page and back), the contact page says "Test run", and the form sends `pmw_test`. The flag only labels a subject. It is ignored outside the survey's category and decides nothing about any response.
 
 ## Changing the instrument
 
