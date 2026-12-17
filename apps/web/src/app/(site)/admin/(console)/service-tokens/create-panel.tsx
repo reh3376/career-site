@@ -11,12 +11,31 @@ const FIELD =
   "mt-1 block w-full border border-line-strong bg-canvas px-2 py-1.5 font-mono text-sm text-ink outline-none focus:border-accent";
 const LABEL = "font-mono uppercase tracking-[0.14em] text-ink-3";
 
-// What each scope lets a token read, in the words the page uses.
+// The two kinds of token. One reads responses, and summaries of them.
+// The other reads summaries only: it is for handing to a holder the
+// owner trusts, which should see figures and is never served a response.
+// It is least privilege, not anonymity (ADR 0037).
+const KINDS = [
+  {
+    value: "rows",
+    label: "Responses",
+    note: "Rows of responses, and summaries of them. Choose which responses below.",
+  },
+  {
+    value: "summaries",
+    label: "Summaries only",
+    scope: "pmw.read.aggregate",
+    note: "Counts, averages and the like for groups of respondents, from the responses you accepted. It is never served a response, a respondent's id, a company or anything a respondent typed, or a group smaller than the minimum group size (5 unless the server is set otherwise). Give it only to a holder you trust: the figures are not anonymous, and someone set on it can work out one respondent's answers from them.",
+  },
+] as const;
+
+// What each scope lets a token that reads responses read, in the words
+// the page uses.
 const SCOPES = [
   {
     value: "pmw.read.curated",
     label: "Curated",
-    note: "Responses you accepted. Every token has this one.",
+    note: "Responses you accepted. Every token that reads responses has this one.",
     required: true,
   },
   {
@@ -44,6 +63,7 @@ const SCOPES = [
 export function CreatePanel({ site }: { site: string }) {
   const [state, formAction] = useActionState(createServiceTokenAction, initial);
   const [copied, setCopied] = useState("");
+  const [kind, setKind] = useState<"rows" | "summaries">("rows");
 
   async function copy(what: string, text: string) {
     try {
@@ -95,6 +115,38 @@ export function CreatePanel({ site }: { site: string }) {
         </div>
 
         <fieldset className="m-0 border-0 p-0">
+          <legend className={"text-xs " + LABEL}>kind</legend>
+          <div className="mt-2 grid gap-2">
+            {KINDS.map((k) => (
+              <label key={k.value} className="flex items-start gap-3 text-sm text-ink">
+                <input
+                  type="radio"
+                  name="kind"
+                  value={k.value}
+                  checked={kind === k.value}
+                  onChange={() => setKind(k.value)}
+                  className="mt-1"
+                />
+                <span>
+                  <span className="font-medium">{k.label}</span>
+                  {"scope" in k ? (
+                    <>
+                      {" "}
+                      <code className="font-mono text-xs text-ink-3">{k.scope}</code>
+                    </>
+                  ) : null}
+                  <span className="block text-xs text-ink-3">{k.note}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset
+          className={"m-0 border-0 p-0" + (kind === "summaries" ? " opacity-50" : "")}
+          disabled={kind === "summaries"}
+          data-testid="row-scopes"
+        >
           <legend className={"text-xs " + LABEL}>may read</legend>
           <div className="mt-2 grid gap-2">
             {SCOPES.map((s) => (

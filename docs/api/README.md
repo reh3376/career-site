@@ -2587,7 +2587,7 @@ only the SHA-256 of its secret is stored.
 | Field (JSON) | Type | JSON encoding | Rules | Description |
 |---|---|---|---|---|
 | `name` | `string` | string | `string: min_len: 1 max_len: 80` | A name to know it by, for example `claude-cloud`. Two live tokens may share a name, which is how one is rotated. |
-| `scopes` | `string`[] | array of string | `repeated: min_items: 1 max_items: 8 items: string: max_len: 64` | The scopes to grant. `pmw.read.curated` is required, since no method can be called without it; `pmw.read.usable` and `pmw.read.test` are each an explicit choice of more rows, and `pmw.read.company` of the columns that name a respondent's company. |
+| `scopes` | `string`[] | array of string | `repeated: min_items: 1 max_items: 8 items: string: max_len: 64` | The scopes to grant. A token reads rows or summaries only. For rows, `pmw.read.curated`, and with it `pmw.read.usable` and `pmw.read.test`, each an explicit choice of more rows, and `pmw.read.company`, of the columns that name a respondent's company. For summaries only, `pmw.read.aggregate` and nothing else. |
 | `expiresInDays` | `int32` | number | `int32: in: 0 in: 30 in: 90 in: 365` | Days until it expires: 30, 90 or 365. 0 means 90. |
 | `reason` | `string` | string | `string: max_len: 1000` | Why the token is being made; kept with the row and in the audit log. |
 
@@ -6760,13 +6760,14 @@ _No fields; send `{}`._
 | `token` | [`PmDataToken`](#pmdatatoken) | object |  | The token making this call. |
 | `currentFormVersion` | `string` | string |  | The form version the survey serves today. |
 | `currentConsentVersion` | `string` | string |  | The consent version the survey serves today. |
-| `formVersions` | `string`[] | array of string |  | Every form version among the respondents the token can read. |
-| `consentVersions` | `string`[] | array of string |  | Every consent version among the respondents the token can read. |
+| `formVersions` | `string`[] | array of string |  | Every form version among the respondents the token can read. For a token that reads summaries only: those at least the minimum group size of accepted respondents answered. |
+| `consentVersions` | `string`[] | array of string |  | Every consent version among the respondents the token can read, and for a token that reads summaries only those of the form versions listed. |
 | `datasets` | [`PmDataDataset`](#pmdatadataset)[] | array of object |  | The datasets and the columns this token's rows carry, in the order a row carries them. A column whose scope the token lacks is not listed (the codebook describes every column, with its scope). |
-| `counts` | [`PmDataCount`](#pmdatacount)[] | array of object |  | Respondents by scope and review status, for the token's scopes only. |
-| `maxUpdatedAt` | `Timestamp` | string (RFC 3339, UTC) |  | When a respondent the token can read last changed; unset when it can read none. Pass it as `updated_since` next time. |
+| `counts` | [`PmDataCount`](#pmdatacount)[] | array of object |  | Respondents by scope and review status, for the token's scopes only. A token that reads summaries only is given the curated count, and not that when it is under the minimum group size. |
+| `maxUpdatedAt` | `Timestamp` | string (RFC 3339, UTC) |  | When a respondent the token can read last changed; unset when it can read none, and for a token that reads summaries only when the scope holds fewer than the minimum group size. Pass it as `updated_since` next time. |
 | `limits` | [`PmDataLimits`](#pmdatalimits) | object |  | The limits this API holds a caller to. |
 | `codebookVersion` | `string` | string |  | The version of the codebook that describes these datasets, as GetPmCodebook reports it. A holder that keeps the codebook can tell from this when to read it again. |
+| `summariesOnly` | `bool` | boolean |  | True for a token that holds `pmw.read.aggregate` and not `pmw.read.curated`: it reads summaries and never a row. Of this API it may call this method, GetPmCodebook, and QueryPm with `group_by`, at the curated scope. |
 
 <details><summary>Example request body</summary>
 
@@ -7008,6 +7009,11 @@ what the codebook says a column allows is what this takes. Every
 page of one query reads the data as it stood at the first page's
 `as_of`.
 
+With `group_by` and `measures` it answers with one row per group
+instead: counts, means and the like. A group of fewer respondents
+than the minimum group size is never part of an answer. A token
+holding only `pmw.read.aggregate` may ask nothing else.
+
 **Request** — [`QueryPmRequest`](#querypmrequest)
 
 | Field (JSON) | Type | JSON encoding | Rules | Description |
@@ -7021,19 +7027,25 @@ page of one query reads the data as it stood at the first page's
 | `pageToken` | `string` | string | `string: max_len: 16000` | `next_page_token` from the page before; empty for the first page. It works only with the query it came from (`limit` and `include_total` may change), the same scope and the same service token, for an hour after the query's `as_of`. |
 | `includeTotal` | `bool` | boolean |  | True to have `total_count` in the response. |
 | `formVersion` | `string` | string | `string: max_len: 64` | Only rows of this form version; empty for all. The same as a condition on `form_version`. |
+| `groupBy` | `Value`[] | array of any JSON value | `repeated: max_items: 4` | What to group by, up to four keys; with it the answer is one row per group and `measures` is required. Each key is one of three forms. A column name, `"role"`, for a column the codebook marks `groupable`; on a child dataset `"respondent.<column>"` too. `{"col": "submitted_at", "bucket": "week"}` for a time: day, week (from Monday), month or quarter, in UTC; the key is the moment the bucket starts. `{"col": "hours", "bins": [0, 1, 5, 10, 20]}` for a number: the edges, rising, each bin holding its lower edge and not its upper; the key is a label such as `"1-5"`, `"<0"` or `">=20"`. Not with `select` or `partition_by`. |
+| `measures` | [`PmMeasure`](#pmmeasure)[] | array of object | `repeated: max_items: 10` | What to work out for each group, up to ten. Only with `group_by`. |
+| `having` | [`PmCondition`](#pmcondition) | object |  | Which groups to keep: a condition whose columns are the group keys and the measures' names. Only with `group_by`. It sees only groups large enough to be shown, so it cannot be used to learn about a small one. |
+| `limitPerGroup` | `int32` | number | `int32: lte: 100 gte: 0` | Keeps only the first so many rows of each partition, in `order_by` order, 1 to 100; `order_by` is required with it. With `group_by` the partition is the first group key, so "the five most painful tasks for each role" is `group_by` role then task, ordered by the measure, with this at 5. Without `group_by` the partition is `partition_by`. |
+| `partitionBy` | `string`[] | array of string | `repeated: max_items: 4 items: string: min_len: 1 max_len: 80` | For rows, not groups: the columns whose every combination of values gets its own first `limit_per_group` rows. Up to four columns, none of them free text. Not with `group_by`. |
 
 **Response** — [`QueryPmResponse`](#querypmresponse)
 
 | Field (JSON) | Type | JSON encoding | Rules | Description |
 |---|---|---|---|---|
 | `columns` | [`PmQueryColumn`](#pmquerycolumn)[] | array of object |  | The columns of every row, in order. |
-| `rows` | [`google.protobuf.Struct`](#googleprotobufstruct)[] | array of object |  | One object per row, keyed by column name, in the order asked for. Every column is on every row: an empty text is "", a missing number or time is null. |
+| `rows` | [`google.protobuf.Struct`](#googleprotobufstruct)[] | array of object |  | One object per row, keyed by column name, in the order asked for. Every column is on every row: an empty text is "", a missing number or time is null. For a grouped query, one object per group: its keys, then its measures. |
 | `rowCount` | `int32` | number |  | Rows in this page. |
-| `totalCount` | `int32` | number |  | _(oneof `_total_count`)_ Rows the query matches in all, as of `as_of`; only when `include_total` was true. |
+| `totalCount` | `int32` | number |  | _(oneof `_total_count`)_ Rows the query matches in all, as of `as_of`; only when `include_total` was true. For a grouped query, the groups in the answer across every page: never a count of respondents, and never counting a group that was left out. |
 | `nextPageToken` | `string` | string |  | Pass back as `page_token` for the next page; empty on the last. |
 | `asOf` | `Timestamp` | string (RFC 3339, UTC) |  | The moment this query reads: the first page fixes it, and every later page leaves out any response that was stored, judged or corrected after it. |
 | `snapshotHash` | `string` | string |  | A short hash of `as_of`, the scope, its respondents by review status and their form versions. A summary can cite it to say what it was worked out from. It is the same on every page of a query unless a response the scope holds changed or left after `as_of`. |
 | `warnings` | `string`[] | array of string |  | Things the caller should know that are not errors: a value no answer can hold, or responses that changed while paging. |
+| `suppression` | [`PmSuppression`](#pmsuppression) | object |  | For a grouped query: what was left out to keep any one respondent from being told apart. Unset for a query of rows. |
 
 <details><summary>Example request body</summary>
 
@@ -7099,7 +7111,66 @@ page of one query reads the data as it stood at the first page's
   "limit": 0,
   "pageToken": "string",
   "includeTotal": true,
-  "formVersion": "string"
+  "formVersion": "string",
+  "groupBy": [
+    "string"
+  ],
+  "measures": [
+    {
+      "fn": "string",
+      "col": "string",
+      "as": "string"
+    }
+  ],
+  "having": {
+    "and": [
+      {
+        "and": [
+          {}
+        ],
+        "or": [
+          {}
+        ],
+        "not": {},
+        "col": "string",
+        "op": "string",
+        "value": "string"
+      }
+    ],
+    "or": [
+      {
+        "and": [
+          {}
+        ],
+        "or": [
+          {}
+        ],
+        "not": {},
+        "col": "string",
+        "op": "string",
+        "value": "string"
+      }
+    ],
+    "not": {
+      "and": [
+        {}
+      ],
+      "or": [
+        {}
+      ],
+      "not": {},
+      "col": "string",
+      "op": "string",
+      "value": "string"
+    },
+    "col": "string",
+    "op": "string",
+    "value": "string"
+  },
+  "limitPerGroup": 0,
+  "partitionBy": [
+    "string"
+  ]
 }
 ```
 
@@ -11413,7 +11484,7 @@ Request to create a service token.
 | Field (JSON) | Type | JSON encoding | Rules | Description |
 |---|---|---|---|---|
 | `name` | `string` | string | `string: min_len: 1 max_len: 80` | A name to know it by, for example `claude-cloud`. Two live tokens may share a name, which is how one is rotated. |
-| `scopes` | `string`[] | array of string | `repeated: min_items: 1 max_items: 8 items: string: max_len: 64` | The scopes to grant. `pmw.read.curated` is required, since no method can be called without it; `pmw.read.usable` and `pmw.read.test` are each an explicit choice of more rows, and `pmw.read.company` of the columns that name a respondent's company. |
+| `scopes` | `string`[] | array of string | `repeated: min_items: 1 max_items: 8 items: string: max_len: 64` | The scopes to grant. A token reads rows or summaries only. For rows, `pmw.read.curated`, and with it `pmw.read.usable` and `pmw.read.test`, each an explicit choice of more rows, and `pmw.read.company`, of the columns that name a respondent's company. For summaries only, `pmw.read.aggregate` and nothing else. |
 | `expiresInDays` | `int32` | number | `int32: in: 0 in: 30 in: 90 in: 365` | Days until it expires: 30, 90 or 365. 0 means 90. |
 | `reason` | `string` | string | `string: max_len: 1000` | Why the token is being made; kept with the row and in the audit log. |
 
@@ -13714,13 +13785,14 @@ What the calling token can read, and how.
 | `token` | [`PmDataToken`](#pmdatatoken) | object |  | The token making this call. |
 | `currentFormVersion` | `string` | string |  | The form version the survey serves today. |
 | `currentConsentVersion` | `string` | string |  | The consent version the survey serves today. |
-| `formVersions` | `string`[] | array of string |  | Every form version among the respondents the token can read. |
-| `consentVersions` | `string`[] | array of string |  | Every consent version among the respondents the token can read. |
+| `formVersions` | `string`[] | array of string |  | Every form version among the respondents the token can read. For a token that reads summaries only: those at least the minimum group size of accepted respondents answered. |
+| `consentVersions` | `string`[] | array of string |  | Every consent version among the respondents the token can read, and for a token that reads summaries only those of the form versions listed. |
 | `datasets` | [`PmDataDataset`](#pmdatadataset)[] | array of object |  | The datasets and the columns this token's rows carry, in the order a row carries them. A column whose scope the token lacks is not listed (the codebook describes every column, with its scope). |
-| `counts` | [`PmDataCount`](#pmdatacount)[] | array of object |  | Respondents by scope and review status, for the token's scopes only. |
-| `maxUpdatedAt` | `Timestamp` | string (RFC 3339, UTC) |  | When a respondent the token can read last changed; unset when it can read none. Pass it as `updated_since` next time. |
+| `counts` | [`PmDataCount`](#pmdatacount)[] | array of object |  | Respondents by scope and review status, for the token's scopes only. A token that reads summaries only is given the curated count, and not that when it is under the minimum group size. |
+| `maxUpdatedAt` | `Timestamp` | string (RFC 3339, UTC) |  | When a respondent the token can read last changed; unset when it can read none, and for a token that reads summaries only when the scope holds fewer than the minimum group size. Pass it as `updated_since` next time. |
 | `limits` | [`PmDataLimits`](#pmdatalimits) | object |  | The limits this API holds a caller to. |
 | `codebookVersion` | `string` | string |  | The version of the codebook that describes these datasets, as GetPmCodebook reports it. A holder that keeps the codebook can tell from this when to read it again. |
+| `summariesOnly` | `bool` | boolean |  | True for a token that holds `pmw.read.aggregate` and not `pmw.read.curated`: it reads summaries and never a row. Of this API it may call this method, GetPmCodebook, and QueryPm with `group_by`, at the curated scope. |
 
 ### PmDataToken
 
@@ -13771,6 +13843,12 @@ The limits a caller is held to.
 | `maxOrderKeys` | `int32` | number |  | The most keys one QueryPm `order_by` may hold. |
 | `maxQueryMillis` | `int32` | number |  | The longest one statement of a query may run, in milliseconds, before it is refused as too expensive. |
 | `pageTokenSeconds` | `int32` | number |  | How long a QueryPm page token works after its query's `as_of`, in seconds. |
+| `minGroupSize` | `int32` | number |  | The fewest respondents a group of a grouped query may hold and still be part of the answer. The server's setting; never under 3. |
+| `maxGroupKeys` | `int32` | number |  | The most keys one QueryPm `group_by` may hold. |
+| `maxMeasures` | `int32` | number |  | The most measures one grouped query may ask for. |
+| `maxLimitPerGroup` | `int32` | number |  | The largest `limit_per_group` accepted. |
+| `maxBinEdges` | `int32` | number |  | The most edges one `bins` group key may list. |
+| `maxPartitionKeys` | `int32` | number |  | The most columns one `partition_by` may name. |
 
 ### ListPmRespondentsRequest
 
@@ -13903,9 +13981,9 @@ One form version.
 |---|---|---|---|---|
 | `formVersion` | `string` | string |  | The form version. |
 | `consentVersion` | `string` | string |  | The consent version served with it. |
-| `firstServedAt` | `Timestamp` | string (RFC 3339, UTC) |  | When a response was first stored under it; unset for the version served now before any response is stored under it. |
-| `lastSubmittedAt` | `Timestamp` | string (RFC 3339, UTC) |  | When the last respondent at the request's scope submitted under it; unset when there are none. |
-| `respondents` | `int32` | number |  | Respondents at the request's scope who answered it. |
+| `firstServedAt` | `Timestamp` | string (RFC 3339, UTC) |  | When a response was first stored under it; unset for the version served now before any response is stored under it, and always for a token that reads summaries only, for which it would say when one respondent answered. |
+| `lastSubmittedAt` | `Timestamp` | string (RFC 3339, UTC) |  | When the last respondent at the request's scope submitted under it; unset when there are none, and for a token that reads summaries only when there are fewer than the minimum group size. |
+| `respondents` | `int32` | number |  | Respondents at the request's scope who answered it. A token that reads summaries only is given no count under the minimum group size. |
 | `current` | `bool` | boolean |  | Whether it is the version the survey serves now. |
 
 ### PmCodebookDataset
@@ -13936,7 +14014,7 @@ One column of a dataset.
 | `operators` | `string`[] | array of string |  | The filter operators it takes. |
 | `freeText` | `bool` | boolean |  | Whether it is text the respondent typed, which may name people or places and is never a group key. |
 | `identifying` | `bool` | boolean |  | Whether it can identify a respondent or their firm on its own: true for company_name and company_key. |
-| `scope` | `string` | string |  | The token scope needed to read it: `pmw.read.company` for an identifying column, `pmw.read.curated` for every other. A token without a column's scope gets its rows without that column. |
+| `scope` | `string` | string |  | The token scope needed to read it: `pmw.read.company` for an identifying column, `pmw.read.curated` for every other. A token without a column's scope gets its rows without that column. A token holding only `pmw.read.aggregate` reads no column as rows; in a grouped query it may name any column that is neither free text nor a company column. |
 | `measures` | `string`[] | array of string |  | The measures a grouped query can take of it. |
 
 ### PmCodebookItem
@@ -13980,6 +14058,21 @@ Asks a question of one dataset.
 | `pageToken` | `string` | string | `string: max_len: 16000` | `next_page_token` from the page before; empty for the first page. It works only with the query it came from (`limit` and `include_total` may change), the same scope and the same service token, for an hour after the query's `as_of`. |
 | `includeTotal` | `bool` | boolean |  | True to have `total_count` in the response. |
 | `formVersion` | `string` | string | `string: max_len: 64` | Only rows of this form version; empty for all. The same as a condition on `form_version`. |
+| `groupBy` | `Value`[] | array of any JSON value | `repeated: max_items: 4` | What to group by, up to four keys; with it the answer is one row per group and `measures` is required. Each key is one of three forms. A column name, `"role"`, for a column the codebook marks `groupable`; on a child dataset `"respondent.<column>"` too. `{"col": "submitted_at", "bucket": "week"}` for a time: day, week (from Monday), month or quarter, in UTC; the key is the moment the bucket starts. `{"col": "hours", "bins": [0, 1, 5, 10, 20]}` for a number: the edges, rising, each bin holding its lower edge and not its upper; the key is a label such as `"1-5"`, `"<0"` or `">=20"`. Not with `select` or `partition_by`. |
+| `measures` | [`PmMeasure`](#pmmeasure)[] | array of object | `repeated: max_items: 10` | What to work out for each group, up to ten. Only with `group_by`. |
+| `having` | [`PmCondition`](#pmcondition) | object |  | Which groups to keep: a condition whose columns are the group keys and the measures' names. Only with `group_by`. It sees only groups large enough to be shown, so it cannot be used to learn about a small one. |
+| `limitPerGroup` | `int32` | number | `int32: lte: 100 gte: 0` | Keeps only the first so many rows of each partition, in `order_by` order, 1 to 100; `order_by` is required with it. With `group_by` the partition is the first group key, so "the five most painful tasks for each role" is `group_by` role then task, ordered by the measure, with this at 5. Without `group_by` the partition is `partition_by`. |
+| `partitionBy` | `string`[] | array of string | `repeated: max_items: 4 items: string: min_len: 1 max_len: 80` | For rows, not groups: the columns whose every combination of values gets its own first `limit_per_group` rows. Up to four columns, none of them free text. Not with `group_by`. |
+
+### PmMeasure
+
+One thing to work out for each group of a grouped query.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `fn` | `string` | string | `string: min_len: 1 max_len: 20` | count (rows, or with `col` rows where it has a value), count_respondents (distinct respondents; no `col`), sum, mean, min, max, median, p25, p75, p90, stddev (of a sample), share (the group's respondents over those of every group of at least the minimum group size, before `having` and `limit_per_group`, 0 to 1; no `col`), dist (how many rows hold each value, as an object) or mode (the most common value). The codebook lists the ones each column takes. A measure with a `col` is about the respondents who gave the column a value. It is null unless at least the minimum group size of the group's respondents did, count included. A dist names, and a mode is chosen from, only the values at least that many of the group's respondents gave. |
+| `col` | `string` | string | `string: max_len: 80` | The column it is worked out from, named as in `select`. Empty for count_respondents and share, optional for count. |
+| `as` | `string` | string | `string: min_len: 1 max_len: 41` | The name of the measure's column in the answer, written `as` in JSON: a lower-case letter, then up to forty of lower-case letters, digits and underscores. Not the name of a column of the dataset, and not the same as another measure's. |
 
 ### PmCondition
 
@@ -14016,13 +14109,26 @@ One page of a query's answer.
 | Field (JSON) | Type | JSON encoding | Rules | Description |
 |---|---|---|---|---|
 | `columns` | [`PmQueryColumn`](#pmquerycolumn)[] | array of object |  | The columns of every row, in order. |
-| `rows` | [`google.protobuf.Struct`](#googleprotobufstruct)[] | array of object |  | One object per row, keyed by column name, in the order asked for. Every column is on every row: an empty text is "", a missing number or time is null. |
+| `rows` | [`google.protobuf.Struct`](#googleprotobufstruct)[] | array of object |  | One object per row, keyed by column name, in the order asked for. Every column is on every row: an empty text is "", a missing number or time is null. For a grouped query, one object per group: its keys, then its measures. |
 | `rowCount` | `int32` | number |  | Rows in this page. |
-| `totalCount` | `int32` | number |  | _(oneof `_total_count`)_ Rows the query matches in all, as of `as_of`; only when `include_total` was true. |
+| `totalCount` | `int32` | number |  | _(oneof `_total_count`)_ Rows the query matches in all, as of `as_of`; only when `include_total` was true. For a grouped query, the groups in the answer across every page: never a count of respondents, and never counting a group that was left out. |
 | `nextPageToken` | `string` | string |  | Pass back as `page_token` for the next page; empty on the last. |
 | `asOf` | `Timestamp` | string (RFC 3339, UTC) |  | The moment this query reads: the first page fixes it, and every later page leaves out any response that was stored, judged or corrected after it. |
 | `snapshotHash` | `string` | string |  | A short hash of `as_of`, the scope, its respondents by review status and their form versions. A summary can cite it to say what it was worked out from. It is the same on every page of a query unless a response the scope holds changed or left after `as_of`. |
 | `warnings` | `string`[] | array of string |  | Things the caller should know that are not errors: a value no answer can hold, or responses that changed while paging. |
+| `suppression` | [`PmSuppression`](#pmsuppression) | object |  | For a grouped query: what was left out to keep any one respondent from being told apart. Unset for a query of rows. |
+
+### PmSuppression
+
+What a grouped query left out. A group of fewer than `k` respondents
+is never in the answer: not its measures, and not its keys, which
+would say that somebody answered exactly so.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `k` | `int32` | number |  | The minimum group size the answer was held to. |
+| `suppressedGroups` | `int32` | number |  | How many groups were left out for holding fewer than `k` respondents, told to a token that reads rows when those groups hold at least `k` respondents between them. 0 when they hold fewer, as when none was left out: the count is a figure about the respondents left out, and is held to the rule every other figure is. Always 0 for a token that reads summaries only: a key's possible values are a short list the codebook gives, so a count of the ones not shown says which of them a few respondents hold. Always 0 when `too_few` is true. |
+| `tooFew` | `bool` | boolean |  | True when fewer than `k` respondents match the query as a whole, none included. Then the answer has no rows, and says nothing more: not how many groups there were, and not whether anyone matched. For a token that reads summaries only it is also true when `k` or more match and no group of them holds `k`: told apart, that empty answer would say small groups exist. |
 
 ### PmQueryColumn
 
@@ -14031,7 +14137,7 @@ One column of a query's answer.
 | Field (JSON) | Type | JSON encoding | Rules | Description |
 |---|---|---|---|---|
 | `name` | `string` | string |  | The column's name, as asked for. |
-| `type` | `string` | string |  | string, int, number, bool, time or enum, as the codebook has it. |
+| `type` | `string` | string |  | string, int, number, bool, time or enum, as the codebook has it; for a `dist` measure, object. |
 
 ### GetPmWorkflowFormRequest
 

@@ -80,8 +80,9 @@ func TestQueryPmRefusesWhatItCannotAnswer(t *testing.T) {
 		{"a limit below nothing", map[string]any{"dataset": "tasks", "limit": -1}, "limit"},
 		// What the later steps of the query engine will take is not
 		// taken yet, and says so by name.
-		{"a grouping", map[string]any{"dataset": "tasks", "groupBy": []string{"role"}}, `unknown field "groupBy"`},
+		{"a shape", map[string]any{"dataset": "tasks", "shape": "wide"}, `unknown field "shape"`},
 		{"a format", map[string]any{"dataset": "tasks", "format": "csv"}, `unknown field "format"`},
+		{"a misspelt field inside a measure", map[string]any{"dataset": "tasks", "groupBy": []any{"role"}, "measures": []any{map[string]any{"fn": "count", "name": "n"}}}, `unknown field "name"`},
 		{"a misspelt field", map[string]any{"dataset": "tasks", "orderby": []any{}}, `unknown field "orderby"`},
 		{"a misspelt field inside a condition", map[string]any{"dataset": "tasks", "where": map[string]any{"col": "pain", "op": "eq", "val": 1}}, `unknown field "val"`},
 	}

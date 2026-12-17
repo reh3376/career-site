@@ -63,19 +63,22 @@ type PmData struct {
 	maxBytes int
 	// pages signs QueryPm's page tokens.
 	pages *pmquery.Signer
-	now   func() time.Time
+	// snap keys the name QueryPm gives what a query read (snapshotHash).
+	snap []byte
+	now  func() time.Time
 }
 
 // NewPmData wires the handler. auth is where the budgets it reports in
 // the manifest come from. pageSecret is a server secret that outlives a
 // restart, from which the key that signs QueryPm's page tokens is
 // derived: with a secret made at boot, a deploy would end every query
-// that was part-way through its pages.
+// that was part-way through its pages. The key that names a snapshot
+// is derived from it too.
 func NewPmData(log *slog.Logger, repo *users.Repo, auth *ServiceAuth, pageSecret []byte) *PmData {
 	in := pmworkflow.Current
 	return &PmData{
 		log: log, users: repo, auth: auth, instrument: &in, maxBytes: pmdMaxResponseBytes,
-		pages: pmquery.NewSigner(pageSecret), now: time.Now,
+		pages: pmquery.NewSigner(pageSecret), snap: snapshotKey(pageSecret), now: time.Now,
 	}
 }
 
@@ -98,6 +101,23 @@ func (h *PmData) caller(ctx context.Context) (*ServiceCaller, error) {
 	return c, nil
 }
 
+// rowCaller is caller for a procedure that serves rows. The gate lets
+// no token that reads summaries only this far, by the scope the
+// contract gives each of these procedures. This is that rule held once
+// more, here, so that a mistake in the contract or in the gate does not
+// open a row to such a token.
+func (h *PmData) rowCaller(ctx context.Context) (*ServiceCaller, error) {
+	c, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !servicetoken.ReadsRows(c.Scopes) {
+		return nil, connect.NewError(connect.CodePermissionDenied,
+			fmt.Errorf("this token does not hold the scope %s", servicetoken.ScopeCurated))
+	}
+	return c, nil
+}
+
 // scopeFor resolves the scope a request asked for (empty means curated)
 // and refuses one the token does not hold.
 func (h *PmData) scopeFor(c *ServiceCaller, requested string) (string, error) {
@@ -113,16 +133,45 @@ func (h *PmData) scopeFor(c *ServiceCaller, requested string) (string, error) {
 	return name, nil
 }
 
+// queryScope resolves the scope a QueryPm request asked for, as
+// scopeFor does, and says whether the token may only be answered in
+// summaries (FR-PMD-21): one that holds pmw.read.aggregate and not
+// pmw.read.curated. Such a token reads the curated scope and no other.
+func (h *PmData) queryScope(c *ServiceCaller, requested string) (scope string, summaries bool, err error) {
+	if servicetoken.ReadsRows(c.Scopes) {
+		scope, err = h.scopeFor(c, requested)
+		return scope, false, err
+	}
+	name, _, err := pmworkflow.DataScopeFilter(requested)
+	if err != nil {
+		return "", false, connect.NewError(connect.CodeInvalidArgument,
+			errors.New("scope must be curated, usable or test"))
+	}
+	if name != pmworkflow.DataScopeCurated || !slices.Contains(c.Scopes, servicetoken.ScopeAggregate) {
+		return "", false, connect.NewError(connect.CodePermissionDenied,
+			fmt.Errorf("this token does not hold the scope %s", tokenScopeFor[name]))
+	}
+	return name, true, nil
+}
+
 // withheld is the columns a token may not read: every column of the
 // codebook that needs a scope the token does not hold. Today that is
 // the company's name and key, for a token without pmw.read.company
 // (FR-PMD-17). It is worked out from the codebook, so what the codebook
 // says a column needs and what the API serves cannot disagree.
+//
+// A token that reads summaries only reads no column as a row. For it
+// this is the columns a grouped query of its may not name (rowsOnly).
 func withheld(c *ServiceCaller) []string {
+	summaries := !servicetoken.ReadsRows(c.Scopes)
 	var out []string
 	for _, name := range pmdDatasetOrder {
 		for _, col := range pmdColumns[name] {
-			if need := col.needs(); !slices.Contains(c.Scopes, need) && !slices.Contains(out, col.name) {
+			keep := slices.Contains(c.Scopes, col.needs())
+			if summaries {
+				keep = !col.rowsOnly()
+			}
+			if !keep && !slices.Contains(out, col.name) {
 				out = append(out, col.name)
 			}
 		}
@@ -131,12 +180,16 @@ func withheld(c *ServiceCaller) []string {
 }
 
 // readable is the data scopes a token holds, in the vocabulary's order.
+// A token that reads summaries only reads them of the curated scope.
 func readable(c *ServiceCaller) []string {
 	var out []string
 	for _, name := range pmworkflow.DataScopes {
 		if slices.Contains(c.Scopes, tokenScopeFor[name]) {
 			out = append(out, name)
 		}
+	}
+	if len(out) == 0 && slices.Contains(c.Scopes, servicetoken.ScopeAggregate) {
+		out = append(out, pmworkflow.DataScopeCurated)
 	}
 	return out
 }
@@ -189,8 +242,16 @@ func (h *PmData) GetPmDataManifest(
 			MaxOrderKeys:      pmquery.MaxOrderKeys,
 			MaxQueryMillis:    int32(pmdQueryTimeout.Milliseconds()),
 			PageTokenSeconds:  int32(pmquery.PageTokenLife.Seconds()),
+
+			MinGroupSize:     int32(cfg.MinGroupSize),
+			MaxGroupKeys:     pmquery.MaxGroupKeys,
+			MaxMeasures:      pmquery.MaxMeasures,
+			MaxLimitPerGroup: pmquery.MaxLimitPerGroup,
+			MaxBinEdges:      pmquery.MaxBinEdges,
+			MaxPartitionKeys: pmquery.MaxPartitionKeys,
 		},
 		CodebookVersion: pmdCodebookVersion,
+		SummariesOnly:   !servicetoken.ReadsRows(c.Scopes),
 	}
 	for _, name := range pmdDatasetOrder {
 		cols, err := h.users.PMWDataColumns(ctx, name)
@@ -210,20 +271,66 @@ func (h *PmData) GetPmDataManifest(
 			return nil, h.fail("manifest", err)
 		}
 		for _, status := range []string{"accepted", "hold", "unreviewed"} {
-			if n, ok := counts[status]; ok {
-				out.Counts = append(out.Counts, &v1.PmDataCount{Scope: scope, Status: status, Respondents: int32(n)})
+			n, ok := counts[status]
+			// A count is an answer too. A token that reads summaries only
+			// is told none that is under the minimum group size, as no
+			// query of its would be.
+			if !ok || (out.SummariesOnly && n < cfg.MinGroupSize) {
+				continue
 			}
+			out.Counts = append(out.Counts, &v1.PmDataCount{Scope: scope, Status: status, Respondents: int32(n)})
 		}
 	}
 	forms, consents, maxUpdated, err := h.users.PMWDataVersions(ctx, scopes)
 	if err != nil {
 		return nil, h.fail("manifest", err)
 	}
+	if out.SummariesOnly {
+		if forms, consents, maxUpdated, err = h.versionsOfEnough(ctx, cfg.MinGroupSize, maxUpdated); err != nil {
+			return nil, h.fail("manifest", err)
+		}
+	}
 	out.FormVersions, out.ConsentVersions = forms, consents
 	if maxUpdated != nil {
 		out.MaxUpdatedAt = timestamppb.New(maxUpdated.UTC())
 	}
 	return connect.NewResponse(out), nil
+}
+
+// versionsOfEnough is what a token that reads summaries only is told of
+// the versions among the accepted responses: the form versions at
+// least k of them answered, those versions' consent versions, and when
+// a response last changed if there are k responses at all. That a few
+// respondents answered a version, and when one of a few last changed,
+// are answers about them, and such a token is given none (FR-PMD-21).
+func (h *PmData) versionsOfEnough(ctx context.Context, k int, changed *time.Time) (forms, consents []string, maxUpdated *time.Time, err error) {
+	counts, err := h.users.PMWVersionCounts(ctx, pmworkflow.DataScopeCurated)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	versions, err := h.codebookVersions(ctx)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	total := 0
+	for _, c := range counts {
+		total += c.Respondents
+	}
+	for _, v := range versions {
+		if counts[v.form].Respondents < k {
+			continue
+		}
+		forms = append(forms, v.form)
+		if !slices.Contains(consents, v.consent) {
+			consents = append(consents, v.consent)
+		}
+	}
+	slices.Sort(forms)
+	slices.Sort(consents)
+	if total >= k {
+		maxUpdated = changed
+	}
+	return forms, consents, maxUpdated, nil
 }
 
 // pmdDatasetOrder is the datasets as the manifest lists them.
@@ -234,7 +341,7 @@ func (h *PmData) ListPmRespondents(
 	ctx context.Context,
 	req *connect.Request[v1.ListPmRespondentsRequest],
 ) (*connect.Response[v1.ListPmRespondentsResponse], error) {
-	c, err := h.caller(ctx)
+	c, err := h.rowCaller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -274,7 +381,7 @@ func (h *PmData) GetPmRespondent(
 	ctx context.Context,
 	req *connect.Request[v1.GetPmRespondentRequest],
 ) (*connect.Response[v1.GetPmRespondentResponse], error) {
-	c, err := h.caller(ctx)
+	c, err := h.rowCaller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -305,7 +412,7 @@ func (h *PmData) ExportPmDataset(
 	ctx context.Context,
 	req *connect.Request[v1.ExportPmDatasetRequest],
 ) (*connect.Response[v1.ExportPmDatasetResponse], error) {
-	c, err := h.caller(ctx)
+	c, err := h.rowCaller(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -368,7 +475,7 @@ func (h *PmData) GetPmInstrument(
 	ctx context.Context,
 	req *connect.Request[v1.GetPmInstrumentRequest],
 ) (*connect.Response[v1.GetPmInstrumentResponse], error) {
-	if _, err := h.caller(ctx); err != nil {
+	if _, err := h.rowCaller(ctx); err != nil {
 		return nil, err
 	}
 	version := strings.TrimSpace(req.Msg.GetFormVersion())
@@ -400,7 +507,7 @@ func (h *PmData) ListPmRemovals(
 	ctx context.Context,
 	req *connect.Request[v1.ListPmRemovalsRequest],
 ) (*connect.Response[v1.ListPmRemovalsResponse], error) {
-	c, err := h.caller(ctx)
+	c, err := h.rowCaller(ctx)
 	if err != nil {
 		return nil, err
 	}

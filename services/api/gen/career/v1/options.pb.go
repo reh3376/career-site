@@ -265,6 +265,14 @@ var file_career_v1_options_proto_extTypes = []protoimpl.ExtensionInfo{
 		Tag:           "bytes,50005,opt,name=service_scope",
 		Filename:      "career/v1/options.proto",
 	},
+	{
+		ExtendedType:  (*descriptorpb.MethodOptions)(nil),
+		ExtensionType: ([]string)(nil),
+		Field:         50006,
+		Name:          "career.v1.service_scope_or",
+		Tag:           "bytes,50006,rep,name=service_scope_or",
+		Filename:      "career/v1/options.proto",
+	},
 }
 
 // Extension fields to descriptorpb.MethodOptions.
@@ -369,6 +377,21 @@ var (
 	//
 	// optional string service_scope = 50005;
 	E_ServiceScope = &file_career_v1_options_proto_extTypes[5]
+	// Other scopes that open a SERVICE method as well as `service_scope`:
+	// a token holding `service_scope` or any one of these may call it.
+	//
+	// It exists for `pmw.read.aggregate`, the one scope a token may hold
+	// without `pmw.read.curated` (ADR 0037): the few methods a
+	// summaries-only token needs name it here, and every other method
+	// stays closed to it without having to say so. What such a token may
+	// then ask of the method is the handler's to decide.
+	//
+	// Only with `service_scope`, each from the same vocabulary and none
+	// of them `service_scope` itself; the server refuses to start
+	// otherwise.
+	//
+	// repeated string service_scope_or = 50006;
+	E_ServiceScopeOr = &file_career_v1_options_proto_extTypes[6]
 )
 
 var File_career_v1_options_proto protoreflect.FileDescriptor
@@ -392,7 +415,8 @@ const file_career_v1_options_proto_rawDesc = "" +
 	"\x15rate_limit_per_minute\x12\x1e.google.protobuf.MethodOptions\x18҆\x03 \x01(\rB\x02\x18\x01R\x12rateLimitPerMinute:A\n" +
 	"\tmfa_fresh\x12\x1e.google.protobuf.MethodOptions\x18ӆ\x03 \x01(\bB\x02\x18\x01R\bmfaFresh:M\n" +
 	"\x05audit\x12\x1e.google.protobuf.MethodOptions\x18Ԇ\x03 \x01(\x0e2\x15.career.v1.AuditLevelR\x05audit:E\n" +
-	"\rservice_scope\x12\x1e.google.protobuf.MethodOptions\x18Ն\x03 \x01(\tR\fserviceScopeB\xa6\x01\n" +
+	"\rservice_scope\x12\x1e.google.protobuf.MethodOptions\x18Ն\x03 \x01(\tR\fserviceScope:J\n" +
+	"\x10service_scope_or\x12\x1e.google.protobuf.MethodOptions\x18ֆ\x03 \x03(\tR\x0eserviceScopeOrB\xa6\x01\n" +
 	"\rcom.career.v1B\fOptionsProtoP\x01ZBgithub.com/reh3376/career-site/services/api/gen/career/v1;careerv1\xa2\x02\x03CXX\xaa\x02\tCareer.V1\xca\x02\tCareer\\V1\xe2\x02\x15Career\\V1\\GPBMetadata\xea\x02\n" +
 	"Career::V1b\x06proto3"
 
@@ -421,12 +445,13 @@ var file_career_v1_options_proto_depIdxs = []int32{
 	2, // 3: career.v1.mfa_fresh:extendee -> google.protobuf.MethodOptions
 	2, // 4: career.v1.audit:extendee -> google.protobuf.MethodOptions
 	2, // 5: career.v1.service_scope:extendee -> google.protobuf.MethodOptions
-	0, // 6: career.v1.auth:type_name -> career.v1.AuthLevel
-	1, // 7: career.v1.audit:type_name -> career.v1.AuditLevel
-	8, // [8:8] is the sub-list for method output_type
-	8, // [8:8] is the sub-list for method input_type
-	6, // [6:8] is the sub-list for extension type_name
-	0, // [0:6] is the sub-list for extension extendee
+	2, // 6: career.v1.service_scope_or:extendee -> google.protobuf.MethodOptions
+	0, // 7: career.v1.auth:type_name -> career.v1.AuthLevel
+	1, // 8: career.v1.audit:type_name -> career.v1.AuditLevel
+	9, // [9:9] is the sub-list for method output_type
+	9, // [9:9] is the sub-list for method input_type
+	7, // [7:9] is the sub-list for extension type_name
+	0, // [0:7] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name
 }
 
@@ -442,7 +467,7 @@ func file_career_v1_options_proto_init() {
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_career_v1_options_proto_rawDesc), len(file_career_v1_options_proto_rawDesc)),
 			NumEnums:      2,
 			NumMessages:   0,
-			NumExtensions: 6,
+			NumExtensions: 7,
 			NumServices:   0,
 		},
 		GoTypes:           file_career_v1_options_proto_goTypes,

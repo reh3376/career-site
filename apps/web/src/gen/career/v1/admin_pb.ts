@@ -10297,10 +10297,11 @@ export type CreateServiceTokenRequest = Message<"career.v1.CreateServiceTokenReq
   name: string;
 
   /**
-   * The scopes to grant. `pmw.read.curated` is required, since no
-   * method can be called without it; `pmw.read.usable` and
-   * `pmw.read.test` are each an explicit choice of more rows, and
-   * `pmw.read.company` of the columns that name a respondent's company.
+   * The scopes to grant. A token reads rows or summaries only. For
+   * rows, `pmw.read.curated`, and with it `pmw.read.usable` and
+   * `pmw.read.test`, each an explicit choice of more rows, and
+   * `pmw.read.company`, of the columns that name a respondent's
+   * company. For summaries only, `pmw.read.aggregate` and nothing else.
    *
    * @generated from field: repeated string scopes = 2;
    */

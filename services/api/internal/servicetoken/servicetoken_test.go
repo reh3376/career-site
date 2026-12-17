@@ -98,3 +98,43 @@ func TestTheVocabularyIsClosed(t *testing.T) {
 		}
 	}
 }
+
+// What a token can be made with (ADR 0037): something that reads. The
+// scope that reads rows, or the summaries scope on its own; the scopes
+// that add to rows only beside the one that reads them.
+func TestOnlyScopesThatReadSomethingAreGrantable(t *testing.T) {
+	for name, c := range map[string]struct {
+		scopes []string
+		why    string
+		rows   bool
+	}{
+		"rows":                       {[]string{ScopeCurated}, "", true},
+		"rows and all that adds":     {[]string{ScopeCurated, ScopeUsable, ScopeTest, ScopeCompany}, "", true},
+		"every scope":                {Scopes, "", true},
+		"summaries alone":            {[]string{ScopeAggregate}, "", false},
+		"summaries beside rows":      {[]string{ScopeAggregate, ScopeCurated}, "", true},
+		"nothing":                    {nil, "a token needs " + ScopeCurated + " or " + ScopeAggregate, false},
+		"usable alone":               {[]string{ScopeUsable}, "a token needs", false},
+		"company alone":              {[]string{ScopeCompany}, "a token needs", false},
+		"usable, test and company":   {[]string{ScopeUsable, ScopeTest, ScopeCompany}, "a token needs", false},
+		"summaries and usable":       {[]string{ScopeAggregate, ScopeUsable}, ScopeUsable + " adds to what " + ScopeCurated + " reads", false},
+		"summaries and test runs":    {[]string{ScopeAggregate, ScopeTest}, ScopeTest + " adds to what", false},
+		"summaries and company":      {[]string{ScopeAggregate, ScopeCompany}, ScopeCompany + " adds to what", false},
+		"a scope there is not":       {[]string{ScopeCurated, "pmw.write"}, "unknown scope", true},
+		"a wildcard":                 {[]string{"*"}, "unknown scope", false},
+		"an empty scope beside rows": {[]string{ScopeCurated, ""}, "unknown scope", true},
+	} {
+		ok, why := Grantable(c.scopes)
+		if ok != (c.why == "") || !strings.Contains(why, c.why) || (ok && why != "") {
+			t.Errorf("%s: grantable %t, %q; want %q", name, ok, why, c.why)
+		}
+		if got := ReadsRows(c.scopes); got != c.rows {
+			t.Errorf("%s: reads rows %t, want %t", name, got, c.rows)
+		}
+	}
+	// The summaries scope is in the vocabulary, and is not one of the
+	// scopes that read rows.
+	if !ValidScope(ScopeAggregate) || ScopeAggregate != "pmw.read.aggregate" || len(Scopes) != 5 {
+		t.Errorf("the vocabulary is %v", Scopes)
+	}
+}

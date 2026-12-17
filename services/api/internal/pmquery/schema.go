@@ -48,6 +48,32 @@ const (
 	maxWarnings      = 20
 )
 
+// What one grouped query may ask for. The manifest reports these too.
+const (
+	MaxGroupKeys     = 4
+	MaxMeasures      = 10
+	MaxLimitPerGroup = 100
+	MaxBinEdges      = 20
+	MaxPartitionKeys = 4
+
+	// MinGroupFloor is the smallest minimum group size a query is ever
+	// compiled with, whatever it is handed: under three, "a group" is a
+	// person and somebody who knows them.
+	MinGroupFloor = 3
+
+	// measurePlaces is how many decimal places a worked-out measure is
+	// rounded to, so that a mean is the same number whoever adds it up.
+	measurePlaces = 6
+)
+
+// TypedSep stands between a value a respondent chose and what they
+// typed after it (Column.Typed).
+const TypedSep = ": "
+
+// TypeObject is the type of a dist measure's column: an object of
+// value to count. No column of a dataset has it.
+const TypeObject = "object"
+
 // Column types, the codebook's own names for them.
 const (
 	TypeString = "string"
@@ -76,6 +102,26 @@ type Column struct {
 	// Needs is the token scope the column needs beyond the scope its
 	// rows are read at; empty for none.
 	Needs string
+	// Groupable is whether a grouped query may group by the column, and
+	// Measures is what one may work out from it.
+	Groupable bool
+	Measures  []string
+	// FreeText is text the respondent typed.
+	FreeText bool
+	// RowsOnly is a column a query of summaries only may not name at
+	// all, in any part of it: free text, and what says which company.
+	RowsOnly bool
+	// Typed is the one value of an enum column that a respondent may
+	// follow with words of their own: a row holding "<Typed>: <words>"
+	// chose that value and typed the rest. A query of summaries only
+	// reads the value chosen and never the words, in every part of it.
+	// Empty for a column with no such value.
+	Typed string
+
+	// atLeast is the least number a condition may compare the column
+	// with. Only a grouped query's count of respondents has one, the
+	// minimum group size: no column of a dataset does.
+	atLeast int
 }
 
 // Dataset is one dataset: its view, its columns in the view's order,
@@ -153,6 +199,23 @@ func (s *Schema) Check() error {
 				if !slices.Contains(operators, op) {
 					return fmt.Errorf("pmquery: column %s.%s takes an unknown operator %q", name, c.Name, op)
 				}
+			}
+			for _, fn := range c.Measures {
+				if !slices.Contains(measureFns, fn) {
+					return fmt.Errorf("pmquery: column %s.%s takes an unknown measure %q", name, c.Name, fn)
+				}
+			}
+			// A group key is a value somebody answered, shown beside a
+			// count. Free text and the respondent's own id are the two
+			// that would make a group of one out of everybody.
+			if c.Groupable && (c.FreeText || c.Name == "user_id") {
+				return fmt.Errorf("pmquery: column %s.%s is marked groupable, and must never be", name, c.Name)
+			}
+			if c.FreeText && !c.RowsOnly {
+				return fmt.Errorf("pmquery: column %s.%s is free text and not marked for rows only", name, c.Name)
+			}
+			if c.Typed != "" && (c.Type != TypeEnum || c.RowsOnly || c.Order != nil) {
+				return fmt.Errorf("pmquery: column %s.%s has a typed value and must be a plain enum a summary may read", name, c.Name)
 			}
 		}
 		if len(d.Key) == 0 || d.Key[0] != "user_id" {

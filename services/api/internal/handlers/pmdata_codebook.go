@@ -118,6 +118,9 @@ type pmdCol struct {
 	identifying bool
 	scope       string
 	values      func(*pmdVocab) []any
+	// typed is the one value of the column a respondent may follow with
+	// words of their own, stored as "<value>: <words>".
+	typed string
 }
 
 // needs is the token scope a column is read with.
@@ -129,6 +132,16 @@ func (c pmdCol) needs() string {
 }
 
 func (c pmdCol) groupable() bool { return !c.freeText && c.name != "user_id" }
+
+// rowsOnly is a column a token that reads summaries only may not name
+// in any part of a query (FR-PMD-21): the respondent's id, which picks
+// out one person exactly; what a respondent typed, which can say
+// anything; and the company columns, the group id included, which say
+// who a group is.
+func (c pmdCol) rowsOnly() bool {
+	return c.name == "user_id" || c.freeText || c.identifying ||
+		slices.ContainsFunc(pmdCompany, func(x pmdCol) bool { return x.name == c.name })
+}
 
 // operators follows the query spec: every column takes equality, sets
 // and null tests; numbers, times and ordered enums take comparisons and
@@ -166,6 +179,10 @@ func (c pmdCol) measures() []string {
 	return []string{"count"}
 }
 
+// pmdRoleOther is the role a respondent may type their own after. The
+// view serves it as "Other: " and the words (migration 00085).
+const pmdRoleOther = "Other"
+
 var (
 	pmdKCR      = fixed("", "keep", "change", "remove")
 	pmdUses     = fixed("", "yes", "no")
@@ -185,7 +202,8 @@ var pmdLead = []pmdCol{
 		desc: "The owner's judgement: empty when not yet reviewed, accepted, or hold. Excluded responses are never served."},
 	{name: "usable", typ: colBool, desc: "True for a real response that is not excluded: the usable scope."},
 	{name: "curated", typ: colBool, desc: "True for a real response the owner accepted: the curated scope."},
-	{name: "role", typ: colEnum, desc: "The respondent's role as chosen; empty when not given.",
+	{name: "role", typ: colEnum, typed: pmdRoleOther,
+		desc:   "The respondent's role as chosen; empty when not given. One who chose Other and typed a role has \"Other: \" and what they typed. A token that reads summaries only reads that as Other.",
 		values: func(v *pmdVocab) []any { return v.options("role") }},
 	{name: "firm_size", typ: colEnum, ordered: true, desc: "People in the respondent's firm, as a range; empty when not given.",
 		values: func(v *pmdVocab) []any { return v.options("firm_size") }},
@@ -349,7 +367,9 @@ func (h *PmData) GetPmCodebook(
 		return nil, err
 	}
 	m := req.Msg
-	scope, err := h.scopeFor(c, m.GetScope())
+	// The scope a query would be asked at, so a token that reads
+	// summaries only reads the codebook of the one scope it has.
+	scope, summaries, err := h.queryScope(c, m.GetScope())
 	if err != nil {
 		return nil, err
 	}
@@ -366,7 +386,7 @@ func (h *PmData) GetPmCodebook(
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("form_version is too long"))
 	}
 
-	versions, err := h.codebookVersions(ctx)
+	versions, err := h.versionsFor(ctx, summaries)
 	if err != nil {
 		return nil, h.fail("codebook", err)
 	}
@@ -397,10 +417,16 @@ func (h *PmData) GetPmCodebook(
 		fv := &v1.PmCodebookFormVersion{
 			FormVersion: v.form, ConsentVersion: v.consent, Current: v.form == h.instrument.FormVersion,
 		}
-		if v.stored != nil {
+		// A version is first stored with the first response under it, so
+		// this is when one respondent submitted. A token that reads
+		// summaries only is not given it.
+		if v.stored != nil && !summaries {
 			fv.FirstServedAt = timestamppb.New(v.stored.FirstServedAt.UTC())
 		}
-		if n, ok := counts[v.form]; ok {
+		// How many answered a version, and when the last of them did, are
+		// answers. A token that reads summaries only is given neither of
+		// a version fewer than the minimum group size answered.
+		if n, ok := counts[v.form]; ok && !(summaries && n.Respondents < h.auth.Config().MinGroupSize) {
 			fv.Respondents = int32(n.Respondents)
 			fv.LastSubmittedAt = timestamppb.New(n.LastSubmittedAt.UTC())
 		}
@@ -445,6 +471,29 @@ type pmdVersion struct {
 	form, consent string
 	stored        *users.PMWStoredInstrument
 	items         []pmworkflow.CodebookItem
+}
+
+// versionsFor is the form versions a token is told of. A token that
+// reads rows is told every one. A version is stored when the first
+// response under it is, test runs and excluded responses too, so that
+// a version is listed says somebody answered it. A token that reads
+// summaries only is told of the version the survey serves now, which
+// anyone can read off the survey, and of each other version at least
+// the minimum group size of accepted respondents answered: the ones
+// its manifest lists.
+func (h *PmData) versionsFor(ctx context.Context, summaries bool) ([]pmdVersion, error) {
+	versions, err := h.codebookVersions(ctx)
+	if err != nil || !summaries {
+		return versions, err
+	}
+	counts, err := h.users.PMWVersionCounts(ctx, pmworkflow.DataScopeCurated)
+	if err != nil {
+		return nil, err
+	}
+	k := h.auth.Config().MinGroupSize
+	return slices.DeleteFunc(versions, func(v pmdVersion) bool {
+		return v.form != h.instrument.FormVersion && counts[v.form].Respondents < k
+	}), nil
 }
 
 func (h *PmData) codebookVersions(ctx context.Context) ([]pmdVersion, error) {

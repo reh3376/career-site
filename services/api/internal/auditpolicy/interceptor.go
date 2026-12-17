@@ -305,7 +305,7 @@ var extras = map[string][]string{
 	"/career.v1.PmDataService/GetPmCodebook":     {"form_version", "dataset", "scope"},
 	// A query's shape is its handler's to add (noted, below); these are
 	// the plain fields. include_total is whether a count was asked for.
-	"/career.v1.PmDataService/QueryPm": {"dataset", "scope", "form_version", "limit", "include_total"},
+	"/career.v1.PmDataService/QueryPm": {"dataset", "scope", "form_version", "limit", "include_total", "limit_per_group"},
 }
 
 // noted are the details a handler may add to its own audit row with
@@ -316,7 +316,9 @@ var noted = map[string][]string{
 	// What a query asked, without what it asked for: a hash that is the
 	// same for the same question, and the names of the columns it used.
 	// Never a filter's value, which can be a respondent's own words.
-	"/career.v1.PmDataService/QueryPm": {"query_hash", "columns"},
+	// answer is rows or groups; rows_served, and for groups left_out (how
+	// many were under the minimum group size), are counts.
+	"/career.v1.PmDataService/QueryPm": {"query_hash", "columns", "answer", "rows_served", "left_out"},
 }
 
 // maxNotedItems bounds a noted list.

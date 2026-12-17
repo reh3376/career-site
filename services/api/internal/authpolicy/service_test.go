@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -35,10 +36,20 @@ const (
 // service_scope when scope is not empty.
 func registryWithService(t *testing.T, level v1.AuthLevel, scope string) *protoregistry.Files {
 	t.Helper()
+	return registryWithScopes(t, level, scope, nil)
+}
+
+// registryWithScopes is registryWithService with a service_scope_or
+// when also is not empty.
+func registryWithScopes(t *testing.T, level v1.AuthLevel, scope string, also []string) *protoregistry.Files {
+	t.Helper()
 	opts := &descriptorpb.MethodOptions{}
 	proto.SetExtension(opts, v1.E_Auth, level)
 	if scope != "" {
 		proto.SetExtension(opts, v1.E_ServiceScope, scope)
+	}
+	if len(also) > 0 {
+		proto.SetExtension(opts, v1.E_ServiceScopeOr, also)
 	}
 	fdp := &descriptorpb.FileDescriptorProto{
 		Name:    proto.String("career/v1/synthetic_service_for_test.proto"),
@@ -71,6 +82,9 @@ func registryWithService(t *testing.T, level v1.AuthLevel, scope string) *protor
 	// wrong reason.
 	if got := declaredServiceScope(fd.Services().Get(0).Methods().Get(0)); got != scope {
 		t.Fatalf("the synthetic method's service_scope reads %q, want %q", got, scope)
+	}
+	if got := declaredServiceScopeOr(fd.Services().Get(0).Methods().Get(0)); !slices.Equal(got, also) {
+		t.Fatalf("the synthetic method's service_scope_or reads %v, want %v", got, also)
 	}
 	return files
 }
@@ -140,6 +154,108 @@ func TestEveryRealServiceMethodDeclaresItsScope(t *testing.T) {
 	}
 	if service == 0 {
 		t.Fatal("no SERVICE method found: this test is asserting nothing")
+	}
+}
+
+// service_scope_or (ADR 0037): the other scopes that open a method. It
+// is held to the same vocabulary, and to saying something: not on a
+// method no token calls, not the scope the method already names, and
+// not the same scope twice.
+func TestBuildRefusesAServiceScopeOrThatSaysNothing(t *testing.T) {
+	const svc = v1.AuthLevel_AUTH_LEVEL_SERVICE
+	for name, c := range map[string]struct {
+		level v1.AuthLevel
+		scope string
+		also  []string
+		says  string
+	}{
+		"on a method no token calls": {v1.AuthLevel_AUTH_LEVEL_ADMIN, "", []string{servicetoken.ScopeAggregate}, "service_scope_or without service_scope"},
+		"on a public method":         {v1.AuthLevel_AUTH_LEVEL_PUBLIC, "", []string{servicetoken.ScopeAggregate}, "service_scope_or without service_scope"},
+		"a scope there is not":       {svc, servicetoken.ScopeCurated, []string{"pmw.read.everything"}, "is not in the vocabulary"},
+		"an empty scope":             {svc, servicetoken.ScopeCurated, []string{""}, "is not in the vocabulary"},
+		"the method's own scope":     {svc, servicetoken.ScopeCurated, []string{servicetoken.ScopeAggregate, servicetoken.ScopeCurated}, "repeats service_scope"},
+		"the same scope twice":       {svc, servicetoken.ScopeCurated, []string{servicetoken.ScopeAggregate, servicetoken.ScopeAggregate}, "twice"},
+	} {
+		_, err := BuildFrom(registryWithScopes(t, c.level, c.scope, c.also))
+		if err == nil || !strings.Contains(err.Error(), c.says) || !strings.Contains(err.Error(), "SyntheticService/Scoped") {
+			t.Errorf("%s: %v, want a refusal naming the method and saying %q", name, err, c.says)
+		}
+	}
+	m, err := BuildFrom(registryWithScopes(t, svc, servicetoken.ScopeCurated, []string{servicetoken.ScopeAggregate, servicetoken.ScopeTest}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _ := m.Lookup("/career.v1.SyntheticService/Scoped")
+	if p.ServiceScope != servicetoken.ScopeCurated || !slices.Equal(p.ServiceScopeOr, []string{servicetoken.ScopeAggregate, servicetoken.ScopeTest}) {
+		t.Errorf("policy = %+v", p)
+	}
+	for name, c := range map[string]struct {
+		held []string
+		want bool
+	}{
+		"the method's scope":       {[]string{servicetoken.ScopeCurated}, true},
+		"one of the others":        {[]string{servicetoken.ScopeTest}, true},
+		"another of the others":    {[]string{servicetoken.ScopeUsable, servicetoken.ScopeAggregate}, true},
+		"a scope that is neither":  {[]string{servicetoken.ScopeUsable, servicetoken.ScopeCompany}, false},
+		"no scope":                 {nil, false},
+		"an empty scope":           {[]string{""}, false},
+		"all of them and one more": {servicetoken.Scopes, true},
+	} {
+		if got := p.Opens(c.held); got != c.want {
+			t.Errorf("%s: opens %t, want %t", name, got, c.want)
+		}
+	}
+	// A method with no scope of its own opens to nothing, an empty
+	// scope included.
+	for _, held := range [][]string{{""}, nil, servicetoken.Scopes} {
+		if (Policy{}).Opens(held) || (Policy{ServiceScopeOr: []string{servicetoken.ScopeAggregate}}).Opens(held) {
+			t.Errorf("a policy with no scope opens to a token holding %q", held)
+		}
+	}
+}
+
+// The real contract: the summaries scope opens the three procedures a
+// summary needs and no other. A fourth is a decision about what a
+// token that reads no rows may see, and is made on purpose.
+func TestTheSummariesScopeOpensThreeProcedures(t *testing.T) {
+	m, err := Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var open []string
+	for procedure, p := range m {
+		if len(p.ServiceScopeOr) == 0 {
+			continue
+		}
+		if !slices.Equal(p.ServiceScopeOr, []string{servicetoken.ScopeAggregate}) || p.ServiceScope != servicetoken.ScopeCurated || p.Level != v1.AuthLevel_AUTH_LEVEL_SERVICE {
+			t.Errorf("%s: %+v", procedure, p)
+		}
+		open = append(open, strings.TrimPrefix(procedure, "/career.v1.PmDataService/"))
+	}
+	slices.Sort(open)
+	if want := []string{"GetPmCodebook", "GetPmDataManifest", "QueryPm"}; !slices.Equal(open, want) {
+		t.Errorf("the summaries scope opens %v, want %v", open, want)
+	}
+	// And the gate reads it: a token holding the summaries scope alone
+	// is let into those three and refused every other.
+	only := &ServiceCaller{ID: "tok", Scopes: []string{servicetoken.ScopeAggregate}}
+	service := 0
+	for procedure, p := range m {
+		if p.Level != v1.AuthLevel_AUTH_LEVEL_SERVICE {
+			continue
+		}
+		service++
+		w := &gateWorld{enabled: true, budget: 1, caller: only}
+		err := w.gate(t).check(context.Background(), procedure)
+		if in := slices.Contains(open, strings.TrimPrefix(procedure, "/career.v1.PmDataService/")); in != (err == nil) {
+			t.Errorf("%s: a token that reads summaries only: %v", procedure, err)
+		}
+		if err != nil && (connect.CodeOf(err) != connect.CodePermissionDenied || !strings.Contains(err.Error(), servicetoken.ScopeCurated)) {
+			t.Errorf("%s: refused as %v, want permission denied naming the scope that opens it", procedure, err)
+		}
+	}
+	if service != 8 {
+		t.Errorf("%d SERVICE procedures, want the eight of the PM data API", service)
 	}
 }
 

@@ -41,7 +41,7 @@ import { file_google_protobuf_descriptor } from "@bufbuild/protobuf/wkt";
  * Describes the file career/v1/options.proto.
  */
 export const file_career_v1_options: GenFile = /*@__PURE__*/
-  fileDesc("ChdjYXJlZXIvdjEvb3B0aW9ucy5wcm90bxIJY2FyZWVyLnYxKoMBCglBdXRoTGV2ZWwSGgoWQVVUSF9MRVZFTF9VTlNQRUNJRklFRBAAEhUKEUFVVEhfTEVWRUxfUFVCTElDEAESFQoRQVVUSF9MRVZFTF9NRU1CRVIQAhIUChBBVVRIX0xFVkVMX0FETUlOEAMSFgoSQVVUSF9MRVZFTF9TRVJWSUNFEAQqWQoKQXVkaXRMZXZlbBIbChdBVURJVF9MRVZFTF9VTlNQRUNJRklFRBAAEhQKEEFVRElUX0xFVkVMX05PTkUQARIYChRBVURJVF9MRVZFTF9SRUNPUkRFRBACOkoKBGF1dGgSHi5nb29nbGUucHJvdG9idWYuTWV0aG9kT3B0aW9ucxjQhgMgASgOMhQuY2FyZWVyLnYxLkF1dGhMZXZlbFIEYXV0aDpLChBhbGxvd191bnZlcmlmaWVkEh4uZ29vZ2xlLnByb3RvYnVmLk1ldGhvZE9wdGlvbnMY0YYDIAEoCFIPYWxsb3dVbnZlcmlmaWVkOlcKFXJhdGVfbGltaXRfcGVyX21pbnV0ZRIeLmdvb2dsZS5wcm90b2J1Zi5NZXRob2RPcHRpb25zGNKGAyABKA1CAhgBUhJyYXRlTGltaXRQZXJNaW51dGU6QQoJbWZhX2ZyZXNoEh4uZ29vZ2xlLnByb3RvYnVmLk1ldGhvZE9wdGlvbnMY04YDIAEoCEICGAFSCG1mYUZyZXNoOk0KBWF1ZGl0Eh4uZ29vZ2xlLnByb3RvYnVmLk1ldGhvZE9wdGlvbnMY1IYDIAEoDjIVLmNhcmVlci52MS5BdWRpdExldmVsUgVhdWRpdDpFCg1zZXJ2aWNlX3Njb3BlEh4uZ29vZ2xlLnByb3RvYnVmLk1ldGhvZE9wdGlvbnMY1YYDIAEoCVIMc2VydmljZVNjb3BlQqYBCg1jb20uY2FyZWVyLnYxQgxPcHRpb25zUHJvdG9QAVpCZ2l0aHViLmNvbS9yZWgzMzc2L2NhcmVlci1zaXRlL3NlcnZpY2VzL2FwaS9nZW4vY2FyZWVyL3YxO2NhcmVlcnYxogIDQ1hYqgIJQ2FyZWVyLlYxygIJQ2FyZWVyXFYx4gIVQ2FyZWVyXFYxXEdQQk1ldGFkYXRh6gIKQ2FyZWVyOjpWMWIGcHJvdG8z", [file_google_protobuf_descriptor]);
+  fileDesc("ChdjYXJlZXIvdjEvb3B0aW9ucy5wcm90bxIJY2FyZWVyLnYxKoMBCglBdXRoTGV2ZWwSGgoWQVVUSF9MRVZFTF9VTlNQRUNJRklFRBAAEhUKEUFVVEhfTEVWRUxfUFVCTElDEAESFQoRQVVUSF9MRVZFTF9NRU1CRVIQAhIUChBBVVRIX0xFVkVMX0FETUlOEAMSFgoSQVVUSF9MRVZFTF9TRVJWSUNFEAQqWQoKQXVkaXRMZXZlbBIbChdBVURJVF9MRVZFTF9VTlNQRUNJRklFRBAAEhQKEEFVRElUX0xFVkVMX05PTkUQARIYChRBVURJVF9MRVZFTF9SRUNPUkRFRBACOkoKBGF1dGgSHi5nb29nbGUucHJvdG9idWYuTWV0aG9kT3B0aW9ucxjQhgMgASgOMhQuY2FyZWVyLnYxLkF1dGhMZXZlbFIEYXV0aDpLChBhbGxvd191bnZlcmlmaWVkEh4uZ29vZ2xlLnByb3RvYnVmLk1ldGhvZE9wdGlvbnMY0YYDIAEoCFIPYWxsb3dVbnZlcmlmaWVkOlcKFXJhdGVfbGltaXRfcGVyX21pbnV0ZRIeLmdvb2dsZS5wcm90b2J1Zi5NZXRob2RPcHRpb25zGNKGAyABKA1CAhgBUhJyYXRlTGltaXRQZXJNaW51dGU6QQoJbWZhX2ZyZXNoEh4uZ29vZ2xlLnByb3RvYnVmLk1ldGhvZE9wdGlvbnMY04YDIAEoCEICGAFSCG1mYUZyZXNoOk0KBWF1ZGl0Eh4uZ29vZ2xlLnByb3RvYnVmLk1ldGhvZE9wdGlvbnMY1IYDIAEoDjIVLmNhcmVlci52MS5BdWRpdExldmVsUgVhdWRpdDpFCg1zZXJ2aWNlX3Njb3BlEh4uZ29vZ2xlLnByb3RvYnVmLk1ldGhvZE9wdGlvbnMY1YYDIAEoCVIMc2VydmljZVNjb3BlOkoKEHNlcnZpY2Vfc2NvcGVfb3ISHi5nb29nbGUucHJvdG9idWYuTWV0aG9kT3B0aW9ucxjWhgMgAygJUg5zZXJ2aWNlU2NvcGVPckKmAQoNY29tLmNhcmVlci52MUIMT3B0aW9uc1Byb3RvUAFaQmdpdGh1Yi5jb20vcmVoMzM3Ni9jYXJlZXItc2l0ZS9zZXJ2aWNlcy9hcGkvZ2VuL2NhcmVlci92MTtjYXJlZXJ2MaICA0NYWKoCCUNhcmVlci5WMcoCCUNhcmVlclxWMeICFUNhcmVlclxWMVxHUEJNZXRhZGF0YeoCCkNhcmVlcjo6VjFiBnByb3RvMw", [file_google_protobuf_descriptor]);
 
 /**
  * Who may call a method.
@@ -296,4 +296,23 @@ export const audit: GenExtension<MethodOptions, AuditLevel> = /*@__PURE__*/
  */
 export const service_scope: GenExtension<MethodOptions, string> = /*@__PURE__*/
   extDesc(file_career_v1_options, 5);
+
+/**
+ * Other scopes that open a SERVICE method as well as `service_scope`:
+ * a token holding `service_scope` or any one of these may call it.
+ *
+ * It exists for `pmw.read.aggregate`, the one scope a token may hold
+ * without `pmw.read.curated` (ADR 0037): the few methods a
+ * summaries-only token needs name it here, and every other method
+ * stays closed to it without having to say so. What such a token may
+ * then ask of the method is the handler's to decide.
+ *
+ * Only with `service_scope`, each from the same vocabulary and none
+ * of them `service_scope` itself; the server refuses to start
+ * otherwise.
+ *
+ * @generated from extension: repeated string service_scope_or = 50006;
+ */
+export const service_scope_or: GenExtension<MethodOptions, string[]> = /*@__PURE__*/
+  extDesc(file_career_v1_options, 6);
 
