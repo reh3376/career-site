@@ -10,7 +10,11 @@ pushed, found four places where one answer said something about fewer
 than k respondents. They are fixed and are part of the decision below:
 a figure worked out from a column few respondents gave a value for, the
 count of groups left out, a role's typed text, and the codebook's list
-of form versions.
+of form versions. A second read of the fixes found that the count of
+groups left out still named small groups to a token that cannot read
+rows, which is fixed, and that this record and the reference claimed
+more for the rule than it does, which is corrected under Consequences:
+the rule stops accidents, not a holder who means to find a person.
 
 ## Context
 
@@ -108,6 +112,17 @@ found: narrow the `where` to them and ask. The first build stopped that
 only for the whole question. A `where` of "this large group, or that
 one person" passed it, and the count of groups left out answered yes or
 no about the person in one request.
+
+**A token that reads summaries only is never told how many groups were
+left out.** The values a key can hold are a short list, and the
+codebook gives it. Where one value is shown and the count says three
+were left out, each of the three others is somebody's: the keys of the
+small groups, read off by counting what is missing. So that token's
+answer carries `k`, `tooFew` when it applies, and nothing else about
+what is not there; a value it is not shown was given by a few or by
+nobody. A token that reads rows is told the count, under the rule
+above, since it could list the groups itself. The two kinds of token
+get the same groups and the same figures and differ in this alone.
 
 **A share is of the groups shown.** `share` is a group's respondents
 over the respondents of every group in the answer before `having`. A
@@ -260,19 +275,31 @@ the limits.
 **What the minimum group size protects against, and what it does
 not.** It stops a figure being about one or two people by accident,
 which is the common way a summary of a small survey gives someone
-away. It does not make the summaries anonymous, and nothing here should
-be read as saying so:
+away. It does not stop a holder who sets out to learn about one
+respondent, and it does not make the summaries anonymous. Nothing here
+should be read as saying otherwise, and an earlier draft of this
+record did:
 
-- **Subtraction.** Two answers that differ by one small group give
-  that group away. The roles shown add up to 17 respondents and the
-  scope holds 21: the role left out has 4. A mean over everyone, and
-  the means of the groups shown, give the mean of the group that was
-  not. Two figures of one answer subtract as two answers do: a count
-  of a column less the numbers in its dist is the rows of the values
-  the dist left out, and a sum beside them often says which values.
-  Hiding more values until the remainder covers k respondents would
-  not stop it (a count, a sum and a spread are three equations), so it
-  is said here and not half-prevented.
+- **One answer can be made to say yes or no about one person.** A
+  `where` of "this large group, or that one person", grouped by
+  something everyone shares, with two figures that differ only by the
+  person: a count of rows beside a dist whose numbers add up to one
+  fewer; a count of rows beside the count of a column; a sum over rows
+  otherwise held to one value, which gives the person's value as well.
+  Each figure is about k respondents or more. Their difference is
+  about one. This is the question `tooFew` and the rule for the count
+  of groups left out were written to refuse, asked through other
+  fields, and it cannot be closed by hiding more: a count, a sum and a
+  spread are three equations, and any exact count over conditions the
+  caller writes is a test of whether someone is there. The literature
+  on statistical databases has called this a tracker since Denning,
+  Denning and Schwartz (1979), and its finding is that a minimum
+  query-set size does not survive one.
+- **Subtraction between answers.** Two answers that differ by one
+  small group give that group away. The roles shown add up to 17
+  respondents and the scope holds 21: the role left out has 4. A mean
+  over everyone, and the means of the groups shown, give the mean of
+  the group that was not.
 - **Before and after.** The same question asked before and after one
   response arrives differs by that response.
 - **Narrowing.** Conditions on ordinary columns can still pick out one
@@ -281,30 +308,44 @@ be read as saying so:
   conditions, negated, subtract them from a total, and one person added
   to a group that shows moves its count by one.
 - **Extremes.** A group's `min` and `max` are values one respondent
-  gave. The group is large enough that nothing says whose, and the
-  value is still a person's.
+  gave. The group is large enough that nothing says whose, unless the
+  `where` was written so that it does.
 - **That something changed.** The snapshot hash moves, and a later
   page warns, when a response the scope holds is judged, corrected or
   withdrawn. Every token is told that something did, and not what.
 
-What one answer keeps to, taken alone, is narrower and is tested: no
-figure in it is worked out from fewer than k respondents, it names no
-group and no value fewer than k hold, and what it says it left out it
-says only of k or more.
+What one answer keeps to is narrower, and is what the tests hold it
+to: no single figure in it is worked out from fewer than k respondents;
+it names no group and no value fewer than k hold; and a token that
+reads summaries only is told nothing of what was left out. That is a
+rule about each figure, not about one figure taken from another.
 
-So `pmw.read.aggregate` is the least a holder needs to see figures, and
-it keeps a careless or curious holder from being handed a person. It is
-not a guarantee against a holder who sets out to rebuild one. A token
-of either kind goes only to a holder the owner would trust with the
-rule "summaries must not identify a respondent", and what is published
-from the figures is still checked against that rule by a person.
+So `pmw.read.aggregate` is the least a holder needs to see figures. It
+keeps responses, ids, companies and typed words out of their hands, and
+it keeps a careless or curious holder from being handed a person in a
+summary nobody meant to put one in. It is not a guarantee against a
+holder who sets out to find one, and a token of either kind goes only
+to a holder the owner would trust with the rule "summaries must not
+identify a respondent". What is published from the figures is still
+checked against that rule by a person.
+
+**Giving figures to a holder who is not trusted is a different piece
+of work.** It would take one of: a fixed list of questions the owner
+has approved, with no `where` of the caller's writing; conditions kept
+to a few coarse columns, with no `or` and no `not`, which narrows the
+attack and does not end it; or figures rounded or blurred on purpose
+(see the alternative on noise above). None is built. Until one is,
+the scope is not for anyone outside.
 
 **A caller cannot list the groups that exist, and is not always told
 an answer is incomplete.** With the keys left out, an answer does not
-say which roles had too few respondents, and says how many did only
-when they hold k respondents between them. An answer with no
-`suppressedGroups` covers everybody the question matched or all but
-fewer than k of them. A consumer that needs the full list of possible values
+say which roles had too few respondents. To a token that reads rows it
+says how many did when they hold k respondents between them, so an
+answer with no `suppressedGroups` covers everybody the question
+matched or all but fewer than k of them. A token that reads summaries
+only is not told, and cannot know from an answer whether it is
+complete: a consumer on that scope should present its figures as "of
+the groups of at least k". A consumer that needs the full list of possible values
 reads it from the codebook.
 
 **Raising k hides more, at once.** `PMD_MIN_GROUP_SIZE` is read at
@@ -332,6 +373,7 @@ k appears in any answer, by its figures or by its keys.
 every mutation passed on the first build, and the review still found
 the four leaks above, because the reference the tests check against
 had been written from the same understanding as the engine: both sized
-a group and neither asked who had answered the column. A new scope, or
-a new way to ask, gets a read by someone who did not write it before it
-ships.
+a group and neither asked who had answered the column. The second read
+then found the fix for one leak reopening another, and this record
+overstating the rule. A new scope, or a new way to ask, gets a read by
+someone who did not write it before it ships, and so do its fixes.

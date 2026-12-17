@@ -200,8 +200,9 @@ holds it alone:
   respondent typed, or a figure about fewer than five respondents.
 
 It is for a holder who should see numbers and never a response. It is
-least privilege, not anonymity: section 5.9 says what a holder could
-still work out by asking several questions.
+least privilege, not anonymity. It keeps a small group out of a summary
+by accident; it does not stop a holder who sets out to learn about one
+respondent, and section 5.9 says how one would.
 
 Held beside `pmw.read.curated` it adds nothing, since a token that
 reads rows can already ask for a summary of them. `pmw.read.usable`,
@@ -287,8 +288,8 @@ server this came from held two older form versions that fewer than five
 accepted respondents had answered, which are not named:
 
 ```json
-{"token": {"id": "6ueocxaopa6g", "name": "g-live-summary",
-           "scopes": ["pmw.read.aggregate"], "expiresAt": "2026-12-18T06:57:23.034118Z"},
+{"token": {"id": "znwrdjuer3ab", "name": "g-live-summary",
+           "scopes": ["pmw.read.aggregate"], "expiresAt": "2026-12-18T07:15:52.899794Z"},
  "summariesOnly": true,
  "currentFormVersion": "pmw-2026-12-16.4",
  "currentConsentVersion": "pmw-consent-2026-12-16.4",
@@ -299,7 +300,7 @@ accepted respondents had answered, which are not named:
                "columns": ["submitted_at", "form_version", "consent_version", "...", "role", "firm_size", "..."]},
               "..."],
  "counts": [{"scope": "curated", "status": "accepted", "respondents": 25}],
- "maxUpdatedAt": "2026-12-17T06:57:26.495890Z",
+ "maxUpdatedAt": "2026-12-17T07:15:56.316908Z",
  "limits": {"...": "as above"}}
 ```
 
@@ -965,7 +966,7 @@ keys and its measures.
 | `rows[]` | object[] | One object per group, keyed by those names. |
 | `rowCount` | int | Groups on this page. |
 | `totalCount` | int | Groups in the whole answer, after `having` and `limitPerGroup`. With `includeTotal`. It counts groups, never respondents. |
-| `suppression` | object | On every page. `k`: the minimum group size. `suppressedGroups`: how many groups were left out for holding fewer than k respondents, when those groups hold at least k respondents between them; absent when they hold fewer, as when none was left out. `tooFew`: true when the whole question matched fewer than k respondents; then there are no rows and no `suppressedGroups`. |
+| `suppression` | object | On every page. `k`: the minimum group size. `suppressedGroups`: how many groups were left out for holding fewer than k respondents, told to a token that reads rows when those groups hold at least k respondents between them; absent when they hold fewer, as when none was left out, and always absent for a token that reads summaries only. `tooFew`: true when the whole question matched fewer than k respondents; then there are no rows and no `suppressedGroups`. |
 | `nextPageToken`, `asOf`, `snapshotHash`, `warnings[]` | | As 5.8. |
 
 Each role's respondents, share, mean pain, median hours and how its
@@ -1001,16 +1002,16 @@ curl -sS "$PMD_BASE/api/career.v1.PmDataService/QueryPm" \
            "mean_pain": 2.894737, "median_hours": 3,
            "ratings": {"2": 5}}],
  "rowCount": 2, "totalCount": 2,
- "asOf": "2026-12-17T06:57:26.788128Z", "snapshotHash": "d0bc7c1441ffc9ce",
+ "asOf": "2026-12-17T07:15:56.703056Z", "snapshotHash": "993dd163d3f25209",
  "suppression": {"k": 5}}
 ```
 
 Two roles are shown. The scope held a third, of two respondents, and
 the answer says nothing of it at all: its name is nowhere in the
-response, and there is no `suppressedGroups`, because the groups left
-out hold fewer than five respondents between them. An answer with no
-`suppressedGroups` covers everyone the question matched, or all but
-fewer than five of them. The shares are of the respondents shown, 17
+response, and there is no `suppressedGroups`. The token that asked
+reads summaries only, and is never told how many groups were left out;
+a token that reads rows would not have been told here either, because
+the group left out holds fewer than five respondents. The shares are of the respondents shown, 17
 and 6 of 23. In the second role's `ratings`, only the rating that at
 least five of its six respondents gave is there: the other ratings
 were each given by fewer, and are left out, name and number.
@@ -1092,14 +1093,22 @@ every scope, `test` included, and for every token.
 
 - **A group's size is its respondents, not its rows.** Forty tasks
   from four people are a group of four, and are left out.
-- **`suppressedGroups` says how many groups were left out, when the
-  respondents in them number at least k between them**, and never
-  which groups. The count is a figure about those respondents, and is
+- **`suppressedGroups` says how many groups were left out, to a token
+  that reads rows, when the respondents in them number at least k
+  between them.** The count is a figure about those respondents, and is
   held to the rule every other figure is. When they number fewer it is
   absent, exactly as when no group was left out: one role of three left
-  out, and no role left out, read the same. Otherwise a `where` written
-  to match one person beside a group large enough to show would be
-  answered yes or no by this number alone.
+  out, and no role left out, read the same. That closes the plainest
+  way to ask after one person, a `where` that matches them beside a
+  group large enough to show, answered by this number. It does not
+  close the question (below).
+- **A token that reads summaries only is never told how many groups
+  were left out.** The values a key can hold are a short list, which
+  the codebook gives. Where `keep` is shown and three groups were left
+  out, `change`, `remove` and unmarked are each somebody's: the small
+  groups named after all, by counting what is missing. So for this
+  token a value that is not shown was given by a few or by nobody, and
+  nothing says which. A token that reads rows could list them anyway.
 - **A question that fewer than k respondents match has one answer**,
   whether it matched four or none: no rows, `totalCount` 0, and
   `"suppression": {"k": 5, "tooFew": true}`. So narrowing `where` until
@@ -1176,6 +1185,9 @@ kind:
   `respondent.`. It is `403`, `column <name> is read as rows only, and
   this token reads summaries only`. The manifest lists the columns
   such a token may name.
+- `suppression` holds `k`, and `tooFew` when that applies, and never
+  `suppressedGroups` (above). Its answer does not say whether it is
+  complete.
 - `role` is read as the answer chosen. A respondent who chose `Other`
   and typed a role has `Other: ` and what they typed in the rows a
   token that reads rows is served. What they typed is free text in a
@@ -1198,40 +1210,60 @@ reads rows is held to the same minimum in its grouped answers, and may
 name any column in them that it may name in a query of rows.
 
 **What the minimum group size does not do.** It stops a figure from
-being about one or two people, which is how a summary of a small
-survey usually gives someone away. It does not make a set of answers
-anonymous, and a holder of any token should know where it stops:
+being about one or two people by accident, which is how a summary of a
+small survey usually gives someone away. It does not stop a holder who
+sets out to learn about one respondent, with several questions or with
+one, and nothing in this document should be read as saying it does:
 
-- **Subtraction.** If the roles shown hold 17 respondents and the
-  scope holds 21, the role left out holds 4. The mean of everyone and
-  the means of the groups shown give the mean of the group that was
-  not. The figures of one answer subtract as the figures of two do: a
-  `count` of a column, less the numbers in its `dist`, is how many rows
-  hold the values the `dist` left out, and with a `sum` beside them,
-  often which values.
+- **One answer can be made to say yes or no about one person.** Join
+  a condition that describes them to a group large enough to show, with
+  `or`, group by something everyone shares, and ask for two figures
+  that differ only by that person: a `count` of rows beside a `dist`
+  (ten rows, and a `dist` whose numbers add up to nine); a `count` of
+  rows beside the `count` of a column; a `sum` over rows otherwise held
+  to one value, which gives their value too. Each figure is about k
+  respondents or more, and the difference between two of them is about
+  one. `tooFew`, and the rules for `suppressedGroups`, close the
+  plainest forms of this question. They do not close the question, and
+  hiding more would not either: a count, a sum and a spread are three
+  equations. A minimum size for what a question may match has been
+  known since the 1970s not to withstand a caller who writes the
+  conditions.
+- **Subtraction between answers.** If the roles shown hold 17
+  respondents and the scope holds 21, the role left out holds 4. The
+  mean of everyone and the means of the groups shown give the mean of
+  the group that was not. A `where` that matches one person is answered
+  `tooFew`; the same condition under a `not`, taken from the whole, is
+  that person.
 - **Before and after.** The same question asked before and after one
   response arrives differs by that response.
-- **Narrowing.** A `where` that matches one person is answered
-  `tooFew`. The same condition under a `not`, taken from the whole,
-  is that person. One person added to a group that shows moves its
-  count by one, which a second question without them gives away.
 - **An extreme is one person's.** The `min` and `max` of a group are
   values one of its respondents gave, and a `max` of `submitted_at` is
-  the second one of them submitted. Nothing says whose.
+  the second one of them submitted. Nothing says whose, unless the
+  `where` was written to.
 - **That something changed.** `snapshotHash` moves, and a later page
   carries a warning, when a response the scope holds is judged,
   corrected or withdrawn. Every token is told that much, and not what
   changed.
 
-What one answer does keep to, taken alone: no figure in it is worked
-out from fewer than k respondents, it names no group and no value that
-fewer than k hold, and what it says it left out it says only of k or
-more.
+What one answer does keep to: no single figure in it is worked out from
+fewer than k respondents; it names no group and no value that fewer
+than k hold; and a token that reads summaries only is told nothing of
+what was left out. That is a rule about each figure, not about what is
+left when one is taken from another.
 
-So the owner's rule in section 7 still binds whoever holds the
-figures: a summary that is published must not let anyone identify a
-respondent, and that is checked by a person, not left to this rule.
-Print `suppression.k` beside any figure taken from a grouped answer.
+So a token that reads summaries only is for a holder the owner trusts
+with the figures. It keeps responses, ids, companies and typed words
+out of their hands, and keeps a small group out of a summary nobody
+meant to put it in. It is not a way to hand figures to someone who must
+not be able to learn about a respondent: that would take a fixed list
+of questions with no `where` of the caller's writing, or figures
+blurred on purpose, and neither is built.
+
+The owner's rule in section 7 still binds whoever holds the figures: a
+summary that is published must not let anyone identify a respondent,
+and that is checked by a person, not left to this rule. Print
+`suppression.k` beside any figure taken from a grouped answer.
 
 **Warnings.** Beside those of 5.8 (a value the codebook does not list;
 the data changed under a paged read): `limitPerGroup` with one group
@@ -1292,15 +1324,14 @@ in bins, keeping the groups of at least k respondents:
           {"submitted_at": "2026-12-01T00:00:00Z", "hours": "5-10", "respondents": 20, "tasks": 22},
           {"submitted_at": "2026-12-01T00:00:00Z", "hours": null, "respondents": 25, "tasks": 25}],
  "rowCount": 4,
- "asOf": "2026-12-17T06:57:26.792443Z", "snapshotHash": "e0da6b8df37a6aed",
+ "asOf": "2026-12-17T07:15:56.707656Z", "snapshotHash": "477dde8ba40d1936",
  "suppression": {"k": 5}}
 ```
 
 The bins come back in their order, with the tasks whose hours were not
 given last, under `null`. No task here took ten hours or more, so
-there is no `>=10` row. `suppression` has no `suppressedGroups`: no
-group was left out, or the ones that were hold fewer than five
-respondents between them, and the answer does not say which. A respondent is counted in each bin one
+there is no `>=10` row. `suppression` has no `suppressedGroups`, as it
+never does for a token that reads summaries only. A respondent is counted in each bin one
 of their tasks falls in, so the `respondents` column adds up to more
 than the scope holds.
 
@@ -1317,7 +1348,7 @@ that fewer than five respondents hold:
 ```json
 {"columns": [{"name": "kcr", "type": "enum"}, {"name": "respondents", "type": "int"}],
  "totalCount": 0,
- "asOf": "2026-12-17T06:57:26.795838Z", "snapshotHash": "15f4321b619db37a",
+ "asOf": "2026-12-17T07:15:56.711996Z", "snapshotHash": "e1788af56345bee3",
  "suppression": {"k": 5, "tooFew": true}}
 ```
 
@@ -2096,11 +2127,12 @@ a token reads only `curated`, the accepted real responses:
 |---|---|---|
 | G22 | `TOKEN_SUMMARY`: S1 | 200. `summariesOnly` is true and `token.scopes` is `["pmw.read.aggregate"]`. `counts` has only `curated` rows, none with `respondents` under k. No dataset's `columns` lists `user_id`, a company column, or a column whose codebook `freeText` is true. |
 | G23 | `TOKEN_SUMMARY`: C1; C1 with `formVersion` set to a stored version fewer than k accepted respondents answered, and to a version that does not exist; a grouped query with `formVersion` set to each | 200, the same `codebookVersion`. `formVersions` is the version served and each other version k or more accepted respondents answered, and nothing else; none has `firstServedAt`, and none has `respondents` under k. No item's `versions` names a version that is not listed. The two named codebooks are both 404 with one message, and the two queries get one answer: `tooFew`, with a warning that the codebook lists no such value. |
-| G24 | `TOKEN_SUMMARY`: grouped queries at `curated` over each dataset, with measures of every kind, bins, a bucket, `where`, `having`, an order and small pages | Each matches a reference worked out from `TOKEN_CURATED`'s export. Small groups are left out exactly as for any other token. |
+| G24 | `TOKEN_SUMMARY`: grouped queries at `curated` over each dataset, with measures of every kind, bins, a bucket, `where`, `having`, an order and small pages | Each matches a reference worked out from `TOKEN_CURATED`'s export. Small groups are left out exactly as for any other token, and no answer has `suppressedGroups`. |
 | G25 | `TOKEN_SUMMARY`: `{"dataset": "tasks"}`; with `select`; with `partitionBy`; with `measures` and no `groupBy`; a grouped query at `usable` and at `test`; C1 at `test` | 403 `permission_denied` each. The first four say the token reads summaries only; the others name the scope. |
 | G26 | `TOKEN_SUMMARY`, in a grouped query, each of `user_id`, `note`, `company_group`, `company_key`, `company_name`, `respondent.user_id`, `respondent.notes`, `respondent.company_group`: in `where`; in `where` under a `not` inside an `or`; as a group key; as the `col` of a `count` | 403 each, the message exactly `column <the name as sent> is read as rows only, and this token reads summaries only`. |
 | G27 | `TOKEN_SUMMARY`: `ListPmRespondents`, `GetPmRespondent` for an id from `TOKEN_CURATED`'s rows, `ExportPmDataset`, `GetPmInstrument`, `ListPmRemovals` | 403 `permission_denied` each. `TOKEN_CURATED` gets 200 for each. |
 | G38 | *owner, local stack only*: six accepted respondents are given the role `Other` with typed text, five the same words and one their own. Then with `TOKEN_SUMMARY`: group by `["role"]`; `dist` and `mode` of `role`; `where` `role` `eq` `"Other"`; `where` `role` `starts_with` `"Other: "`, `eq` the typed value, and `in` both typed values, and each of those with words nobody typed. With `TOKEN_CURATED`: group by `["role"]` | For `TOKEN_SUMMARY` the six are one group, `Other`, in every form of the question; each condition on typed words is `tooFew` and identical to its twin on words nobody typed; no response (leaving out `warnings`, which hand back the value sent) holds the typed words or `Other: `. For `TOKEN_CURATED` the five are a group named `Other: ` and their words, and the one is left out. |
+| G39 | With `TOKEN_CURATED` and then `TOKEN_SUMMARY`, at `limit` 500 and 1: on `tasks`, `groupBy` `["kcr"]` with `where` `task_id` `eq` one task; `groupBy` `["task_id", "kcr"]`; `groupBy` `["role", "kcr"]`; on `respondents`, `groupBy` `["firm_size", "years_pm"]`. Keep those whose reference leaves out groups holding at least k respondents between them | The two tokens are given the same rows. Every page for `TOKEN_CURATED` has `suppression` `{"k": 5, "suppressedGroups": n}`, n the reference's count. Every page for `TOKEN_SUMMARY` has exactly `{"k": 5}`. |
 | G28 | Search every response body `TOKEN_SUMMARY` received in G22 to G27, refusals included | No respondent id (`pmw_` and twelve characters), no `cg_` id, no company name, nothing a respondent typed, no `@`. Run the same search over `TOKEN_CURATED`'s export to prove it finds them there. |
 
 Company, refusals and the record:
@@ -2240,7 +2272,7 @@ it.
 |---|---|---|
 | A group of fewer than k respondents comes back with its keys, every measure `null` and `suppressed: true`. | It is left out of the answer: no row and no keys. `suppression.suppressedGroups` says how many were, when they hold at least k respondents between them. | At this survey's size a small group's keys are an answer about a person. "The one respondent of this role, at a firm of this size, who marked this task remove" needs no figure beside it, and with four keys the keys of the small groups are close to the rows themselves. A token that reads summaries only would be reading them. Returning the keys as the specification has it is a small change in one place ([ADR 0037](adr/0037-a-grouped-answer-says-nothing-about-a-small-group.md)). |
 | A `where` that fewer than k respondents match returns every group suppressed. | No rows, `totalCount` 0 and `"suppression": {"k": 5, "tooFew": true}`, with no count of groups: the same answer whether a few matched or none. | A count of suppressed groups would tell a few from none, and that is how one person is found by narrowing a `where`. |
-| `suppression` is `{k, suppressedGroups}`. | Also `tooFew`. And `suppressedGroups` is given only when the groups left out hold at least k respondents between them; when they hold fewer it is absent, as when none was left out. | The row above, and its twin: a `where` of "this large group, or that one person" would otherwise be answered yes or no by the count of groups left out. An independent review of the build found that on 2026-12-17. |
+| `suppression` is `{k, suppressedGroups}`. | Also `tooFew`. And `suppressedGroups` is given only to a token that reads rows, and only when the groups left out hold at least k respondents between them; otherwise it is absent, as when none was left out. | The row above, and its twin: a `where` of "this large group, or that one person" would otherwise be answered yes or no by the count of groups left out. And a key's possible values are a short list, so to a token that cannot read rows the count would say which values a few hold. An independent review of the build found both on 2026-12-17. |
 | `share` and `dist` are computed after suppression. | The same. A `share` is of respondents: the group's over those of every group shown, before `having`. A `dist` counts rows. | The specification does not say what a share is a share of. Respondents are what the minimum is about. |
 | A `dist` bucket below k is reported as `"<k"`. | **For the owner, with the first row:** a value fewer than k of the group's respondents gave is left out of the `dist`, name and number, judged by the respondents who gave it and not the rows that hold it. | The same reason as the first row: the name is an answer. A `dist` of one column inside groups of another lists exactly the small combinations that grouping by both leaves out. Nine tasks from one person are one person. |
 | Nothing about a measure few respondents contributed to. | A measure of a column is `null` unless at least k of the group's respondents have a value in the column, `count` included. A `mode` is chosen among values k or more gave. | In a group of twenty where one gave `hours`, the mean is that one's answer. The same review found it. |
@@ -2255,5 +2287,5 @@ it.
 | A key of `bins` is a string such as `"1-5"`, with `>=20` for the last. | The same, with `<a` for values under the first edge. | They have to go somewhere. |
 | A time key by `day`, `week`, `month` or `quarter`, weeks from Monday in UTC. | The same. The key is the bucket's first moment, as a time. | |
 | Nothing about precision. | Worked-out figures are rounded to six decimal places, and a mode's tie goes to the first value by code point. | So an answer does not depend on the server. |
-| Suppression applies at every scope. | The same, `test` included, and for every token: one that reads rows gets the same grouped answer as one that does not. | One rule to test. |
-| Nothing about what suppression cannot do. | Section 5.9 says it: two answers that differ by a small group give it away by subtraction, and the summaries scope is least privilege, not an anonymity guarantee. | A holder should not take it for one. |
+| Suppression applies at every scope. | The same, `test` included, and for every token: one that reads rows gets the same groups and the same figures as one that does not, and differs only in being told how many groups were left out. | One rule to test. |
+| Nothing about what suppression cannot do. | Section 5.9 says it. **For the owner:** the minimum stops a figure being about a few people by accident. It does not stop a holder who means to learn about one respondent: two figures of one answer, or two answers, subtract to one person. So the summaries scope is least privilege for a holder the owner trusts, not an anonymity guarantee and not safe to hand to anyone else. Making it so would take a fixed list of questions or blurred figures, which is a separate piece of work. | A holder, and the owner, should not take it for more than it is. The same review found the documents saying more than was true. |
