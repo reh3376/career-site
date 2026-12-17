@@ -316,9 +316,23 @@ S "KEEP=\" $TAG $PREV_TAG latest \$(docker ps --format '{{.Image}}' | sed 's/.*:
 # The live check is the gate, not a postscript: if it fails the rollout
 # failed, whatever the containers say. Piping it would hide the exit
 # status, so capture first and print after.
+#
+# Only the end of its report is printed, which is enough when it passes.
+# When it fails, the checks that failed are printed too, and the whole
+# report is kept: on 2026-12-17 one check of 41 failed here, the tail
+# did not hold it, and a second run a minute later passed, so which
+# check it was could not be learned afterwards.
 say "live check"
 out=$("$REPO_DIR/deploy/live-check.sh" "$SITE" 2>&1) && rc=0 || rc=$?
 echo "$out" | tail -12
-[ "$rc" -eq 0 ] || die "live check failed; roll back with deploy/rollout.sh --rollback"
+if [ "$rc" -ne 0 ]; then
+  tmp=${TMPDIR:-/tmp}
+  report=$(mktemp "${tmp%/}/live-check.XXXXXX")
+  echo "$out" > "$report"
+  printf '\nfailed checks:\n'
+  echo "$out" | grep -E '^ *FAIL ' || echo "  (none marked FAIL; read the whole report)"
+  echo "  whole report: $report"
+  die "live check failed; roll back with deploy/rollout.sh --rollback"
+fi
 
 say "done: $SITE on $TAG (previous $PREV_TAG, roll back with deploy/rollout.sh --rollback)"
