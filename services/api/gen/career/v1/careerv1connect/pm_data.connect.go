@@ -86,6 +86,8 @@ const (
 	// PmDataServiceGetPmCodebookProcedure is the fully-qualified name of the PmDataService's
 	// GetPmCodebook RPC.
 	PmDataServiceGetPmCodebookProcedure = "/career.v1.PmDataService/GetPmCodebook"
+	// PmDataServiceQueryPmProcedure is the fully-qualified name of the PmDataService's QueryPm RPC.
+	PmDataServiceQueryPmProcedure = "/career.v1.PmDataService/QueryPm"
 )
 
 // PmDataServiceClient is a client for the career.v1.PmDataService service.
@@ -120,6 +122,13 @@ type PmDataServiceClient interface {
 	// survey has asked, by a canonical id that keeps one meaning in every
 	// version, marked added, same, reworded, moved or removed in each.
 	GetPmCodebook(context.Context, *connect.Request[v1.GetPmCodebookRequest]) (*connect.Response[v1.GetPmCodebookResponse], error)
+	// Answers a question about one dataset: the columns wanted, the rows
+	// that match a condition, in the order asked for, a page at a time.
+	// Every column, operator and sort it accepts is the codebook's, so
+	// what the codebook says a column allows is what this takes. Every
+	// page of one query reads the data as it stood at the first page's
+	// `as_of`.
+	QueryPm(context.Context, *connect.Request[v1.QueryPmRequest]) (*connect.Response[v1.QueryPmResponse], error)
 }
 
 // NewPmDataServiceClient constructs a client for the career.v1.PmDataService service. By default,
@@ -175,6 +184,12 @@ func NewPmDataServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(pmDataServiceMethods.ByName("GetPmCodebook")),
 			connect.WithClientOptions(opts...),
 		),
+		queryPm: connect.NewClient[v1.QueryPmRequest, v1.QueryPmResponse](
+			httpClient,
+			baseURL+PmDataServiceQueryPmProcedure,
+			connect.WithSchema(pmDataServiceMethods.ByName("QueryPm")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -187,6 +202,7 @@ type pmDataServiceClient struct {
 	getPmInstrument   *connect.Client[v1.GetPmInstrumentRequest, v1.GetPmInstrumentResponse]
 	listPmRemovals    *connect.Client[v1.ListPmRemovalsRequest, v1.ListPmRemovalsResponse]
 	getPmCodebook     *connect.Client[v1.GetPmCodebookRequest, v1.GetPmCodebookResponse]
+	queryPm           *connect.Client[v1.QueryPmRequest, v1.QueryPmResponse]
 }
 
 // GetPmDataManifest calls career.v1.PmDataService.GetPmDataManifest.
@@ -224,6 +240,11 @@ func (c *pmDataServiceClient) GetPmCodebook(ctx context.Context, req *connect.Re
 	return c.getPmCodebook.CallUnary(ctx, req)
 }
 
+// QueryPm calls career.v1.PmDataService.QueryPm.
+func (c *pmDataServiceClient) QueryPm(ctx context.Context, req *connect.Request[v1.QueryPmRequest]) (*connect.Response[v1.QueryPmResponse], error) {
+	return c.queryPm.CallUnary(ctx, req)
+}
+
 // PmDataServiceHandler is an implementation of the career.v1.PmDataService service.
 type PmDataServiceHandler interface {
 	// Says what there is to read: the token's own name, scopes and
@@ -256,6 +277,13 @@ type PmDataServiceHandler interface {
 	// survey has asked, by a canonical id that keeps one meaning in every
 	// version, marked added, same, reworded, moved or removed in each.
 	GetPmCodebook(context.Context, *connect.Request[v1.GetPmCodebookRequest]) (*connect.Response[v1.GetPmCodebookResponse], error)
+	// Answers a question about one dataset: the columns wanted, the rows
+	// that match a condition, in the order asked for, a page at a time.
+	// Every column, operator and sort it accepts is the codebook's, so
+	// what the codebook says a column allows is what this takes. Every
+	// page of one query reads the data as it stood at the first page's
+	// `as_of`.
+	QueryPm(context.Context, *connect.Request[v1.QueryPmRequest]) (*connect.Response[v1.QueryPmResponse], error)
 }
 
 // NewPmDataServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -307,6 +335,12 @@ func NewPmDataServiceHandler(svc PmDataServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(pmDataServiceMethods.ByName("GetPmCodebook")),
 		connect.WithHandlerOptions(opts...),
 	)
+	pmDataServiceQueryPmHandler := connect.NewUnaryHandler(
+		PmDataServiceQueryPmProcedure,
+		svc.QueryPm,
+		connect.WithSchema(pmDataServiceMethods.ByName("QueryPm")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/career.v1.PmDataService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case PmDataServiceGetPmDataManifestProcedure:
@@ -323,6 +357,8 @@ func NewPmDataServiceHandler(svc PmDataServiceHandler, opts ...connect.HandlerOp
 			pmDataServiceListPmRemovalsHandler.ServeHTTP(w, r)
 		case PmDataServiceGetPmCodebookProcedure:
 			pmDataServiceGetPmCodebookHandler.ServeHTTP(w, r)
+		case PmDataServiceQueryPmProcedure:
+			pmDataServiceQueryPmHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -358,4 +394,8 @@ func (UnimplementedPmDataServiceHandler) ListPmRemovals(context.Context, *connec
 
 func (UnimplementedPmDataServiceHandler) GetPmCodebook(context.Context, *connect.Request[v1.GetPmCodebookRequest]) (*connect.Response[v1.GetPmCodebookResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("career.v1.PmDataService.GetPmCodebook is not implemented"))
+}
+
+func (UnimplementedPmDataServiceHandler) QueryPm(context.Context, *connect.Request[v1.QueryPmRequest]) (*connect.Response[v1.QueryPmResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("career.v1.PmDataService.QueryPm is not implemented"))
 }

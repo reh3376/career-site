@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -95,11 +96,12 @@ var _ connect.Interceptor = (*Interceptor)(nil)
 
 func (i *Interceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 	return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
-		resp, err := next(ctx, req)
 		if !i.policy.Recorded(req.Spec().Procedure) {
-			return resp, err
+			return next(ctx, req)
 		}
-		i.record(ctx, req, resp, err)
+		n := &notes{}
+		resp, err := next(context.WithValue(ctx, notesKey{}, n), req)
+		i.record(ctx, req, resp, err, n)
 		return resp, err
 	}
 }
@@ -119,7 +121,7 @@ func (i *Interceptor) WrapStreamingClient(next connect.StreamingClientFunc) conn
 	return next
 }
 
-func (i *Interceptor) record(ctx context.Context, req connect.AnyRequest, resp connect.AnyResponse, callErr error) {
+func (i *Interceptor) record(ctx context.Context, req connect.AnyRequest, resp connect.AnyResponse, callErr error, n *notes) {
 	e := Entry{
 		Action:  req.Spec().Procedure,
 		Payload: map[string]any{"outcome": outcomeOf(callErr)},
@@ -149,6 +151,9 @@ func (i *Interceptor) record(ctx context.Context, req connect.AnyRequest, resp c
 		for k, v := range extrasOf(req.Spec().Procedure, msg) {
 			e.Payload[k] = v
 		}
+	}
+	for k, v := range n.listed(req.Spec().Procedure) {
+		e.Payload[k] = v
 	}
 
 	if err := i.writer.WriteAudit(ctx, e); err != nil {
@@ -298,6 +303,74 @@ var extras = map[string][]string{
 	"/career.v1.PmDataService/GetPmInstrument":   {"form_version"},
 	"/career.v1.PmDataService/ListPmRemovals":    {"scope", "page_size"},
 	"/career.v1.PmDataService/GetPmCodebook":     {"form_version", "dataset", "scope"},
+	// A query's shape is its handler's to add (noted, below); these are
+	// the plain fields. include_total is whether a count was asked for.
+	"/career.v1.PmDataService/QueryPm": {"dataset", "scope", "form_version", "limit", "include_total"},
+}
+
+// noted are the details a handler may add to its own audit row with
+// Note, named one by one for the reason extras are: nothing is recorded
+// that is not listed here. They are for what the request alone does not
+// say, such as which columns a query read once it was understood.
+var noted = map[string][]string{
+	// What a query asked, without what it asked for: a hash that is the
+	// same for the same question, and the names of the columns it used.
+	// Never a filter's value, which can be a respondent's own words.
+	"/career.v1.PmDataService/QueryPm": {"query_hash", "columns"},
+}
+
+// maxNotedItems bounds a noted list.
+const maxNotedItems = 100
+
+type notesKey struct{}
+
+// notes is what a handler has asked to have recorded about one call.
+type notes struct {
+	mu sync.Mutex
+	m  map[string]any
+}
+
+// Note asks for a detail to be kept in the audit row of the call in
+// progress. It is kept only if the procedure lists the key in noted;
+// on a call that is not recorded it does nothing. A string or a list of
+// strings; a list is cut to maxNotedItems.
+func Note(ctx context.Context, key string, value any) {
+	n, _ := ctx.Value(notesKey{}).(*notes)
+	if n == nil {
+		return
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.m == nil {
+		n.m = map[string]any{}
+	}
+	n.m[key] = value
+}
+
+// listed is the notes a procedure is allowed to keep.
+func (n *notes) listed(procedure string) map[string]any {
+	out := map[string]any{}
+	if n == nil {
+		return out
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for _, key := range noted[procedure] {
+		switch v := n.m[key].(type) {
+		case string:
+			out[key] = truncate(v)
+		case []string:
+			if len(v) > maxNotedItems {
+				v = v[:maxNotedItems]
+			}
+			vals := make([]string, len(v))
+			for i, x := range v {
+				vals[i] = truncate(x)
+			}
+			out[key] = vals
+		}
+	}
+	return out
 }
 
 const maxExtraLen = 2000

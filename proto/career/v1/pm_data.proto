@@ -100,6 +100,17 @@ service PmDataService {
     option (career.v1.audit) = AUDIT_LEVEL_RECORDED;
     option (career.v1.service_scope) = "pmw.read.curated";
   }
+  // Answers a question about one dataset: the columns wanted, the rows
+  // that match a condition, in the order asked for, a page at a time.
+  // Every column, operator and sort it accepts is the codebook's, so
+  // what the codebook says a column allows is what this takes. Every
+  // page of one query reads the data as it stood at the first page's
+  // `as_of`.
+  rpc QueryPm(QueryPmRequest) returns (QueryPmResponse) {
+    option (career.v1.auth) = AUTH_LEVEL_SERVICE;
+    option (career.v1.audit) = AUDIT_LEVEL_RECORDED;
+    option (career.v1.service_scope) = "pmw.read.curated";
+  }
 }
 
 // Asks for the manifest; takes nothing.
@@ -128,6 +139,10 @@ message GetPmDataManifestResponse {
   google.protobuf.Timestamp max_updated_at = 8;
   // The limits this API holds a caller to.
   PmDataLimits limits = 9;
+  // The version of the codebook that describes these datasets, as
+  // GetPmCodebook reports it. A holder that keeps the codebook can tell
+  // from this when to read it again.
+  string codebook_version = 10;
 }
 
 // The calling token, without its secret.
@@ -175,6 +190,22 @@ message PmDataLimits {
   int32 max_respondent_ids = 5;
   // The largest response body, in bytes; past it, page or filter.
   int32 max_response_bytes = 6;
+  // The most columns one QueryPm `select` may name.
+  int32 max_select_columns = 7;
+  // The most conditions (col, op, value) one QueryPm `where` may hold.
+  int32 max_conditions = 8;
+  // How deep QueryPm's and, or and not may nest.
+  int32 max_condition_depth = 9;
+  // The most values one `in` or `nin` condition may list.
+  int32 max_in_values = 10;
+  // The most keys one QueryPm `order_by` may hold.
+  int32 max_order_keys = 11;
+  // The longest one statement of a query may run, in milliseconds,
+  // before it is refused as too expensive.
+  int32 max_query_millis = 12;
+  // How long a QueryPm page token works after its query's `as_of`, in
+  // seconds.
+  int32 page_token_seconds = 13;
 }
 
 // Asks for a page of respondents.
@@ -495,4 +526,157 @@ message PmCodebookItemVersion {
   repeated string options = 8;
   // For a tool, whether the form asks which product.
   bool asks_product = 9;
+}
+
+// Asks a question of one dataset.
+message QueryPmRequest {
+  // respondents, tasks, tools, time_split, open_answers or answers.
+  string dataset = 1 [(buf.validate.field).string = {
+    in: [
+      "respondents",
+      "tasks",
+      "tools",
+      "time_split",
+      "open_answers",
+      "answers"
+    ]
+  }];
+  // curated (the default), usable or test, as in ListPmRespondents.
+  string scope = 2 [(buf.validate.field).string = {
+    in: [
+      "",
+      "curated",
+      "usable",
+      "test",
+      "synthetic"
+    ]
+  }];
+  // The columns wanted, in the order wanted, up to 60: the dataset's
+  // own, or on a child dataset `respondent.<column>` for a column of
+  // the respondents dataset (`respondent.years_pm`). Empty means every
+  // column of the dataset the token may read.
+  repeated string select = 3 [(buf.validate.field).repeated = {
+    max_items: 60
+    items: {
+      string: {
+        min_len: 1
+        max_len: 80
+      }
+    }
+  }];
+  // Which rows; unset for all of them.
+  PmCondition where = 4;
+  // The order, up to six keys, most significant first. The server adds
+  // the row's own identity after them, so the order is always total:
+  // the same rows come back in the same order whatever the page size.
+  repeated PmOrderKey order_by = 5 [(buf.validate.field).repeated.max_items = 6];
+  // Rows wanted in a page, up to 500; 0 means 100.
+  int32 limit = 6 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 500
+  }];
+  // `next_page_token` from the page before; empty for the first page.
+  // It works only with the query it came from (`limit` and
+  // `include_total` may change), the same scope and the same service
+  // token, for an hour after the query's `as_of`.
+  string page_token = 7 [(buf.validate.field).string.max_len = 16000];
+  // True to have `total_count` in the response.
+  bool include_total = 8;
+  // Only rows of this form version; empty for all. The same as a
+  // condition on `form_version`.
+  string form_version = 9 [(buf.validate.field).string.max_len = 64];
+}
+
+// One condition on a row. Exactly one of four forms: `and`, `or`,
+// `not`, or `col` with `op`. They nest up to four deep, and one query
+// holds up to fifty of the `col` form.
+//
+// Every condition is true or false, never unknown: a null matches no
+// comparison, so `ne`, `nin` and `not` do match it.
+message PmCondition {
+  // True when every one of these is.
+  repeated PmCondition and = 1;
+  // True when any one of these is.
+  repeated PmCondition or = 2;
+  // True when this is not.
+  PmCondition not = 3;
+  // The column to test: one of the dataset's, or on a child dataset
+  // `respondent.<column>`. The codebook says which columns can be
+  // filtered on, and which scope each needs.
+  string col = 4 [(buf.validate.field).string.max_len = 80];
+  // eq, ne, in, nin, lt, lte, gt, gte, between, is_null, not_null,
+  // contains or starts_with. The codebook lists the ones each column
+  // takes. `contains` and `starts_with` ignore case; the rest do not.
+  string op = 5 [(buf.validate.field).string.max_len = 20];
+  // What to compare with, typed as the column is: a string, a number,
+  // true or false, or a time as an RFC 3339 string. A list of up to 200
+  // for `in` and `nin`, `[low, high]` for `between` (both ends
+  // included), and nothing for `is_null` and `not_null`. An enum the
+  // codebook marks `ordered` is compared by the place of the value in
+  // its `allowedValues`, not by its spelling. A time is compared to the
+  // second, as rows carry it: a fraction of a second is dropped from
+  // the stored time and from the value.
+  google.protobuf.Value value = 6;
+}
+
+// One key of an order.
+message PmOrderKey {
+  // The column to sort by, named as in `select`.
+  string col = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 80
+  }];
+  // asc (the default) or desc.
+  string dir = 2 [(buf.validate.field).string = {
+    in: [
+      "",
+      "asc",
+      "desc"
+    ]
+  }];
+  // Where rows with no value go: last (the default) or first.
+  string nulls = 3 [(buf.validate.field).string = {
+    in: [
+      "",
+      "last",
+      "first"
+    ]
+  }];
+}
+
+// One page of a query's answer.
+message QueryPmResponse {
+  // The columns of every row, in order.
+  repeated PmQueryColumn columns = 1;
+  // One object per row, keyed by column name, in the order asked for.
+  // Every column is on every row: an empty text is "", a missing number
+  // or time is null.
+  repeated google.protobuf.Struct rows = 2;
+  // Rows in this page.
+  int32 row_count = 3;
+  // Rows the query matches in all, as of `as_of`; only when
+  // `include_total` was true.
+  optional int32 total_count = 4;
+  // Pass back as `page_token` for the next page; empty on the last.
+  string next_page_token = 5;
+  // The moment this query reads: the first page fixes it, and every
+  // later page leaves out any response that was stored, judged or
+  // corrected after it.
+  google.protobuf.Timestamp as_of = 6;
+  // A short hash of `as_of`, the scope, its respondents by review
+  // status and their form versions. A summary can cite it to say what
+  // it was worked out from. It is the same on every page of a query
+  // unless a response the scope holds changed or left after `as_of`.
+  string snapshot_hash = 7;
+  // Things the caller should know that are not errors: a value no
+  // answer can hold, or responses that changed while paging.
+  repeated string warnings = 8;
+}
+
+// One column of a query's answer.
+message PmQueryColumn {
+  // The column's name, as asked for.
+  string name = 1;
+  // string, int, number, bool, time or enum, as the codebook has it.
+  string type = 2;
 }

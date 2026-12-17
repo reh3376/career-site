@@ -18,6 +18,7 @@ import (
 
 	v1 "github.com/reh3376/career-site/services/api/gen/career/v1"
 	"github.com/reh3376/career-site/services/api/gen/career/v1/careerv1connect"
+	"github.com/reh3376/career-site/services/api/internal/pmquery"
 	"github.com/reh3376/career-site/services/api/internal/pmworkflow"
 	"github.com/reh3376/career-site/services/api/internal/servicetoken"
 	"github.com/reh3376/career-site/services/api/internal/users"
@@ -60,13 +61,22 @@ type PmData struct {
 	// maxBytes is the largest response served, pmdMaxResponseBytes
 	// outside a test.
 	maxBytes int
+	// pages signs QueryPm's page tokens.
+	pages *pmquery.Signer
+	now   func() time.Time
 }
 
 // NewPmData wires the handler. auth is where the budgets it reports in
-// the manifest come from.
-func NewPmData(log *slog.Logger, repo *users.Repo, auth *ServiceAuth) *PmData {
+// the manifest come from. pageSecret is a server secret that outlives a
+// restart, from which the key that signs QueryPm's page tokens is
+// derived: with a secret made at boot, a deploy would end every query
+// that was part-way through its pages.
+func NewPmData(log *slog.Logger, repo *users.Repo, auth *ServiceAuth, pageSecret []byte) *PmData {
 	in := pmworkflow.Current
-	return &PmData{log: log, users: repo, auth: auth, instrument: &in, maxBytes: pmdMaxResponseBytes}
+	return &PmData{
+		log: log, users: repo, auth: auth, instrument: &in, maxBytes: pmdMaxResponseBytes,
+		pages: pmquery.NewSigner(pageSecret), now: time.Now,
+	}
 }
 
 var _ careerv1connect.PmDataServiceHandler = (*PmData)(nil)
@@ -171,7 +181,16 @@ func (h *PmData) GetPmDataManifest(
 			ExportsPerMinute:  int32(cfg.ExportsPerMinute),
 			MaxRespondentIds:  pmdMaxRespondentIDs,
 			MaxResponseBytes:  pmdMaxResponseBytes,
+
+			MaxSelectColumns:  pmquery.MaxSelect,
+			MaxConditions:     pmquery.MaxConditions,
+			MaxConditionDepth: pmquery.MaxDepth,
+			MaxInValues:       pmquery.MaxInValues,
+			MaxOrderKeys:      pmquery.MaxOrderKeys,
+			MaxQueryMillis:    int32(pmdQueryTimeout.Milliseconds()),
+			PageTokenSeconds:  int32(pmquery.PageTokenLife.Seconds()),
 		},
+		CodebookVersion: pmdCodebookVersion,
 	}
 	for _, name := range pmdDatasetOrder {
 		cols, err := h.users.PMWDataColumns(ctx, name)

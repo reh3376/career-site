@@ -93,6 +93,7 @@ WELL_KNOWN = {
     ".google.protobuf.FieldMask": ("FieldMask", "string (comma-separated paths)", '"name,organization"'),
     ".google.protobuf.Duration": ("Duration", "string (e.g. \"1.5s\")", '"1.5s"'),
     ".google.protobuf.Empty": ("Empty", "object", "{}"),
+    ".google.protobuf.Value": ("Value", "any JSON value", '"string"'),
 }
 
 CONNECT_HTTP_STATUS = [
@@ -457,6 +458,7 @@ The site's API is a set of [ConnectRPC](https://connectrpc.com) services defined
 | enum | string name | e.g. `"type": "CONTENT_TYPE_PROJECT"`; unknown names are rejected |
 | `google.protobuf.Timestamp` | RFC 3339 string, UTC | `"2026-09-18T12:00:00Z"` |
 | `google.protobuf.FieldMask` | comma-separated paths | `"updateMask": "name,profile.seniority"` |
+| `google.protobuf.Value` | any JSON value | a string, a number, `true`, `false`, `null`, a list or an object, as the field's own text says |
 | `bytes` | base64 string | |
 | `oneof` | at most one member present | sending two is `invalid_argument` |
 | unset / default values | omitted from responses | clients must treat a missing field as the default (`""`, `0`, `false`, `[]`) |

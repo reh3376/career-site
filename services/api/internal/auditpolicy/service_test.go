@@ -85,6 +85,29 @@ func (s *stubPmData) GetPmRespondent(context.Context, *connect.Request[v1.GetPmR
 	return connect.NewResponse(&v1.GetPmRespondentResponse{}), nil
 }
 
+// QueryPm notes what a handler would: two details it may keep, one it
+// may not, and a list longer than a row should hold.
+func (s *stubPmData) QueryPm(ctx context.Context, _ *connect.Request[v1.QueryPmRequest]) (*connect.Response[v1.QueryPmResponse], error) {
+	many := make([]string, maxNotedItems+5)
+	for i := range many {
+		many[i] = "pain"
+	}
+	Note(ctx, "query_hash", "abc123")
+	Note(ctx, "columns", many)
+	Note(ctx, "where_values", "a respondent's own words")
+	Note(ctx, "outcome", "tampered")
+	if s.err != nil {
+		return nil, s.err
+	}
+	return connect.NewResponse(&v1.QueryPmResponse{RowCount: 7}), nil
+}
+
+// GetPmCodebook notes a detail no list allows it.
+func (s *stubPmData) GetPmCodebook(ctx context.Context, _ *connect.Request[v1.GetPmCodebookRequest]) (*connect.Response[v1.GetPmCodebookResponse], error) {
+	Note(ctx, "query_hash", "not this procedure's to keep")
+	return connect.NewResponse(&v1.GetPmCodebookResponse{}), nil
+}
+
 // pmDataStack mounts the PM data API behind the audit interceptor with
 // a token (or none) as the service actor.
 func pmDataStack(t *testing.T, tokenID string, handlerErr error) (careerv1connect.PmDataServiceClient, *captureWriter) {
@@ -236,4 +259,53 @@ func (tokenAdmin) CreateServiceToken(context.Context, *connect.Request[v1.Create
 
 func (tokenAdmin) RevokeServiceToken(context.Context, *connect.Request[v1.RevokeServiceTokenRequest]) (*connect.Response[v1.RevokeServiceTokenResponse], error) {
 	return connect.NewResponse(&v1.RevokeServiceTokenResponse{}), nil
+}
+
+// A handler may add to its own audit row, and only what its procedure
+// lists: the rule that nothing is recorded unless it is named holds for
+// what a handler says as it does for what a request carries.
+func TestAHandlerNotesOnlyWhatItsProcedureLists(t *testing.T) {
+	c, w := pmDataStack(t, callerID, nil)
+	_, err := c.QueryPm(context.Background(), connect.NewRequest(&v1.QueryPmRequest{
+		Dataset: "tasks", Scope: "usable", Limit: 25, IncludeTotal: true,
+		Where: &v1.PmCondition{Col: "note", Op: "contains", Value: nil},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(w.entries) != 1 {
+		t.Fatalf("wrote %d rows, want 1", len(w.entries))
+	}
+	p := w.entries[0].Payload
+	cols, _ := p["columns"].([]string)
+	if p["query_hash"] != "abc123" || len(cols) != maxNotedItems {
+		t.Errorf("the listed notes: query_hash %v, %d columns (want %d)", p["query_hash"], len(cols), maxNotedItems)
+	}
+	if _, kept := p["where_values"]; kept || p["outcome"] != "ok" {
+		t.Errorf("a note no list allows was kept, or one overwrote the outcome: %v", p)
+	}
+	for k, want := range map[string]any{"dataset": "tasks", "scope": "usable", "limit": int64(25), "include_total": true, "row_count": int64(7)} {
+		if p[k] != want {
+			t.Errorf("payload[%s] = %#v, want %#v", k, p[k], want)
+		}
+	}
+
+	// A refused call keeps what was noted before it was refused, and
+	// its code.
+	c, w = pmDataStack(t, callerID, connect.NewError(connect.CodeResourceExhausted, errors.New("query too expensive; narrow it")))
+	_, _ = c.QueryPm(context.Background(), connect.NewRequest(&v1.QueryPmRequest{Dataset: "tasks"}))
+	if len(w.entries) != 1 || w.entries[0].Payload["outcome"] != "resource_exhausted" || w.entries[0].Payload["query_hash"] != "abc123" {
+		t.Errorf("a refused query's row: %v", w.entries)
+	}
+
+	// Another procedure's handler noting the same key keeps nothing.
+	c, w = pmDataStack(t, callerID, nil)
+	if _, err := c.GetPmCodebook(context.Background(), connect.NewRequest(&v1.GetPmCodebookRequest{})); err != nil {
+		t.Fatal(err)
+	}
+	if _, kept := w.entries[0].Payload["query_hash"]; kept {
+		t.Errorf("a procedure with no listed notes kept one: %v", w.entries[0].Payload)
+	}
+	// And outside a recorded call, Note is nothing at all.
+	Note(context.Background(), "query_hash", "nowhere to go")
 }

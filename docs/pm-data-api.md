@@ -9,10 +9,12 @@ below checked.
 The survey itself is at `/pm_workflow`. What it collects, how responses
 are judged and what the scopes mean are specified in
 [`fsd-pm-workflow.md`](fsd-pm-workflow.md); the requirements are
-FR-PMD-01 to 17 in [`FSD.md`](FSD.md) §5.18, the reasoning for a
+FR-PMD-01 to 18 in [`FSD.md`](FSD.md) §5.18, the reasoning for a
 token-only auth level is [ADR 0034](adr/0034-a-service-auth-level-for-programs.md),
-and for serving a company as an opaque group is
-[ADR 0035](adr/0035-a-company-is-served-as-an-opaque-group.md).
+for serving a company as an opaque group
+[ADR 0035](adr/0035-a-company-is-served-as-an-opaque-group.md), and
+for how a query is answered
+[ADR 0036](adr/0036-a-query-is-compiled-against-the-codebook.md).
 The wire contract is [`proto/career/v1/pm_data.proto`](../proto/career/v1/pm_data.proto).
 
 Where to find what a tester asks first:
@@ -25,6 +27,7 @@ Where to find what a tester asks first:
 | Each procedure as built: request fields, response fields, page limits | 5 |
 | Whether removals are served, and how far back they reach | 5.6 |
 | What each column holds and what can be asked of it; following a question across form versions | 5.7 and 6 |
+| Asking for some rows of a dataset: conditions, order, pages, and what a read sees while the data changes | 5.8 |
 | Rate and size limits | 9 |
 | Where a token's calls are recorded, and who can read that | 10 |
 | How to group responses by company, and who reads a company's name | 4 and 6.1 |
@@ -33,7 +36,7 @@ Where to find what a tester asks first:
 
 ## 1. In one paragraph
 
-Seven read-only procedures under
+Eight read-only procedures under
 `https://rogerhenley.dev/api/career.v1.PmDataService/`. Each is an HTTP
 `POST` with a JSON body and a bearer token. A token is made by the site's
 owner, carries one to four scopes, and reads only the survey's datasets:
@@ -194,7 +197,7 @@ reaches them, and section 11 tests that:
 - **Everything else on the site**: members, sessions, the audit log,
   other features' data.
 
-## 5. The seven procedures
+## 5. The eight procedures
 
 Every procedure needs a valid token holding `pmw.read.curated`, which
 every token does.
@@ -215,12 +218,13 @@ Response:
 | `token.expiresAt` | time | When it stops working. |
 | `currentFormVersion` | string | The form the survey serves today. |
 | `currentConsentVersion` | string | The consent text it serves today. |
+| `codebookVersion` | string | The version of the codebook that describes the datasets (5.7). Fetch the codebook again when it changes. |
 | `formVersions` | string[] | Form versions among the respondents this token can read. |
 | `consentVersions` | string[] | Consent versions among them. |
 | `datasets[]` | `{name, columns[]}` | The six datasets and the columns this token's rows carry, in the order a CSV carries them. Without `pmw.read.company` that is every column but `company_name` and `company_key`. |
 | `counts[]` | `{scope, status, respondents}` | Respondents by scope and review status, only for scopes the token holds. Status is `accepted`, `hold` or `unreviewed`. |
 | `maxUpdatedAt` | time | When any readable respondent last changed. Absent when there are none. |
-| `limits` | object | `defaultPageSize` 100, `maxPageSize` 500, `requestsPerMinute`, `exportsPerMinute`, `maxRespondentIds` 1000, `maxResponseBytes` 8388608. |
+| `limits` | object | `defaultPageSize` 100, `maxPageSize` 500, `requestsPerMinute`, `exportsPerMinute`, `maxRespondentIds` 1000, `maxResponseBytes` 8388608; and for `QueryPm` (5.8) `maxSelectColumns` 60, `maxConditions` 50, `maxConditionDepth` 4, `maxInValues` 200, `maxOrderKeys` 6, `maxQueryMillis` 2000, `pageTokenSeconds` 3600. |
 
 ```json
 {
@@ -229,6 +233,7 @@ Response:
             "expiresAt": "2027-01-15T00:28:23.786979Z"},
   "currentFormVersion": "pmw-2026-12-16.4",
   "currentConsentVersion": "pmw-consent-2026-12-16.4",
+  "codebookVersion": "pmw-codebook-2",
   "formVersions": ["pmw-2026-12-15.3", "pmw-2026-12-16.4"],
   "consentVersions": ["pmw-consent-2026-12-15.3", "pmw-consent-2026-12-16.4"],
   "datasets": [{"name": "respondents", "columns": ["user_id", "submitted_at", "..."]}, "..."],
@@ -238,7 +243,9 @@ Response:
              {"scope": "test", "status": "unreviewed", "respondents": 12}],
   "maxUpdatedAt": "2026-12-16T00:28:23.824485Z",
   "limits": {"defaultPageSize": 100, "maxPageSize": 500, "requestsPerMinute": 60,
-             "exportsPerMinute": 10, "maxRespondentIds": 1000, "maxResponseBytes": 8388608}
+             "exportsPerMinute": 10, "maxRespondentIds": 1000, "maxResponseBytes": 8388608,
+             "maxSelectColumns": 60, "maxConditions": 50, "maxConditionDepth": 4, "maxInValues": 200,
+             "maxOrderKeys": 6, "maxQueryMillis": 2000, "pageTokenSeconds": 3600}
 }
 ```
 
@@ -466,7 +473,7 @@ A column:
 | `ordered` | The allowed values are a range (firm size, years as a PM, job size, pain), compared and sorted in that order, not alphabetically. |
 | `sortable`, `filterable` | True for every column. |
 | `groupable` | False for `user_id` and for typed text. |
-| `operators` | The filters it takes: `eq ne in nin is_null not_null` on every column; `lt lte gt gte between` on numbers, times and ordered enums; `contains starts_with` on text; `starts_with` on an enum. |
+| `operators` | The filters `QueryPm` takes on it (5.8): `eq ne in nin is_null not_null` on every column; `lt lte gt gte between` on numbers, times and ordered enums; `contains starts_with` on text; `starts_with` on an enum. |
 | `freeText` | Typed by the respondent. It may name people or places, is never a group key, and is untrusted text. |
 | `identifying` | Whether it can identify a respondent or a firm on its own. True for `company_name` and `company_key`, false for every other column. |
 | `scope` | The token scope needed to read it: `pmw.read.company` for the two identifying columns, `pmw.read.curated` for every other. A token that lacks a column's scope gets rows without that column. |
@@ -556,6 +563,286 @@ a task with no group has no `group`, and `freeText`, `identifying` and
 `current` appear only when true. That response was served to a token
 without `pmw.read.company`: the codebook describes `company_key` to it
 all the same, and its rows leave the column out.
+
+### 5.8 `QueryPm`
+
+A question about one dataset: which columns, which rows, in what order,
+a page at a time. Use it when the answer is narrower than a whole
+dataset; `ExportPmDataset` is still there for the whole of one.
+
+Everything a request may name comes from the codebook (5.7): the
+datasets, each column's type, the operators it takes, the values it can
+hold and the scope it needs. Read the codebook first.
+
+| Request field | Type | |
+|---|---|---|
+| `dataset` | string | `respondents`, `tasks`, `tools`, `time_split`, `open_answers` or `answers`. Required. Not `all`. |
+| `scope` | string | `curated` (default), `usable` or `test`. `403` if the token lacks it. |
+| `select` | string[] | The columns to return, in this order. At most 60, none twice. Empty for every column of the dataset this token may read, in the views' order. On a child dataset, `respondent.<column>` is a column of the row's respondent (below). |
+| `where` | condition | Which rows. Absent for all of them. |
+| `orderBy` | key[] | At most 6 keys, each `{"col", "dir", "nulls"}`. `dir` is `asc` (default) or `desc`; `nulls` is `last` (default, in both directions) or `first`. A column at most once. |
+| `limit` | int | Rows a page, 1 to 500. 0 or absent is 100. |
+| `pageToken` | string | From the previous page's `nextPageToken`, sent with the same question (below). |
+| `includeTotal` | bool | Also count every row the question matches, as `totalCount`. |
+| `formVersion` | string | Shorthand for a condition `form_version` `eq` this, joined to `where` with `and`. At most 64 characters. |
+
+| Response field | Type | |
+|---|---|---|
+| `columns[]` | `{name, type}` | The columns of every row, in order, named as the request named them. |
+| `rows[]` | object[] | One object per row, keyed by column name. Every key is present in every row; a missing value is `null`. Values are as every other procedure serves them: times in RFC 3339 to the second. |
+| `rowCount` | int | Rows on this page. |
+| `totalCount` | int | Rows the question matches as of `asOf`, on every page. Present only with `includeTotal`, and then present even when 0. |
+| `nextPageToken` | string | Absent on the last page. |
+| `asOf` | time | The moment this query reads, fixed by its first page and the same on every page. |
+| `snapshotHash` | string | 16 hex characters naming what the query read: `asOf`, the scope, and how many respondents the scope held at each review status and form version as of `asOf`. Cite it beside anything worked out from the rows. |
+| `warnings[]` | string[] | Things that are allowed and probably not meant (below). Absent when there are none. |
+
+The tasks rated 4 or 5 by respondents who gave a firm size, largest
+firms first, two at a time, at the `test` scope:
+
+```bash
+curl -sS "$PMD_BASE/api/career.v1.PmDataService/QueryPm" \
+  -H "Authorization: Bearer $PMD_TOKEN" \
+  -H "Content-Type: application/json" \
+  -H "Connect-Protocol-Version: 1" \
+  -d '{"dataset": "tasks", "scope": "test",
+       "select": ["user_id", "task_id", "pain", "hours", "respondent.firm_size"],
+       "where": {"and": [{"col": "pain", "op": "gte", "value": 4},
+                         {"not": {"col": "respondent.firm_size", "op": "eq", "value": ""}}]},
+       "orderBy": [{"col": "respondent.firm_size", "dir": "desc"}, {"col": "pain", "dir": "desc"}],
+       "limit": 2, "includeTotal": true}'
+```
+
+```json
+{"columns": [
+             {"name": "user_id", "type": "string"},
+             {"name": "task_id", "type": "string"},
+             {"name": "pain", "type": "int"},
+             {"name": "hours", "type": "number"},
+             {"name": "respondent.firm_size", "type": "enum"}],
+ "rows": [
+          {"user_id": "pmw_dywrmciaohhp", "task_id": "W09", "pain": 5, "hours": 40, "respondent.firm_size": "201-1000"},
+          {"user_id": "pmw_iih4vohbgvlu", "task_id": "W04", "pain": 4, "hours": null, "respondent.firm_size": "51-200"}],
+ "rowCount": 2, "totalCount": 3,
+ "nextPageToken": "<signed token, about 300 characters>",
+ "asOf": "2026-12-17T03:59:41.016310Z", "snapshotHash": "33a5beb0f2d401be"}
+```
+
+`201-1000` comes before `51-200` because firm sizes are ordered by
+place, not spelling. The second row's `hours` was not given, so it is
+`null`. (The response is from the local stack, narrowed to
+the test runs of one run of section 11.13.)
+
+**Conditions.** A condition is exactly one of four forms:
+
+```json
+{"col": "<column>", "op": "<operator>", "value": <value>}
+{"and": [<condition>, ...]}
+{"or":  [<condition>, ...]}
+{"not": <condition>}
+```
+
+`and`, `or` and `not` nest at most 4 deep, and a request holds at most
+50 column conditions, `formVersion` counted as one.
+
+| Operator | `value` | Matches |
+|---|---|---|
+| `eq`, `ne` | one value | The column equals it, exactly: text is compared with its case. `ne` is every other row. |
+| `in`, `nin` | a list of 1 to 200 values | The column equals one of them. `nin` is every other row. |
+| `lt`, `lte`, `gt`, `gte` | one value | Numbers and times by size; an ordered answer by its place (below). |
+| `between` | `[low, high]` | From low to high, both included. |
+| `is_null`, `not_null` | none | The column is `null`; is not. |
+| `contains` | text of 2 to 100 characters | The column holds the text anywhere, whatever its case. |
+| `starts_with` | text of 1 to 100 characters | The column begins with the text, whatever its case. |
+
+Which operators a column takes is its `operators` in the codebook: the
+first two rows and `is_null`/`not_null` on every column, the ordering
+ones on numbers, times and ordered answers, `contains` on text and
+`starts_with` on text and enums. An operator a column does not take is
+`400`, naming the ones it does.
+
+A `value` is checked against the column's `type`: a JSON string for
+`string` and `enum` (at most 500 characters), a whole number for `int`,
+a number for `number`, `true` or `false` for `bool`, and an RFC 3339
+string such as `"2026-12-16T15:04:05Z"` for `time`. The wrong type is
+`400`. `null` is never a value: ask for missing values with `is_null`.
+
+Four rules decide what a condition matches. They are the ones a tester
+is most likely to trip on:
+
+- **A condition is true or false for every row, never unknown.** A
+  comparison with a missing value is false. So `not`, `ne` and `nin`
+  are complements: `{"not": {"col": "pain", "op": "gte", "value": 4}}`
+  matches every task rated under 4 and every task with no rating. For
+  only the rated ones, add `{"col": "pain", "op": "not_null"}`. A
+  condition and its `not` always split a dataset in two, with no row in
+  both and none in neither.
+- **An empty string is a value, not a missing one.** A question left
+  blank is `""` in the data (the codebook's `nullable` says which
+  columns can be `null`). `{"col": "note", "op": "eq", "value": ""}`
+  finds the blanks; `is_null` does not.
+- **`contains` and `starts_with` look for the text as typed.** A `%`
+  or an `_` is a character to find, not a pattern.
+- **A time is a time to the second, as rows show it.** A row carries
+  `submitted_at`, `reviewed_at` and `updated_at` to the second, and a
+  query takes them that way: any fraction of a second, in the stored
+  time or in the value sent, is dropped first. So `eq` with a time
+  copied from a row finds that row, and `gt` with it does not. Sorting
+  is the same: rows within one second tie and fall to the next key. To
+  read what changed since a moment, use `gte` and expect the rows of
+  that second again, or use `ListPmRespondents` with `updatedSince`,
+  which is exact (section 7).
+
+**Ordered answers.** `firm_size`, `years_pm` and `job_size` are ranges
+whose options do not sort alphabetically. They are compared and sorted
+by their place among the `allowedValues` the codebook lists for the
+form served today: `{"col": "firm_size", "op": "gte", "value": "51 to
+200"}` is that option and every larger one. The value of an ordering
+comparison must be one of the options, or the request is `400` listing
+them. An answer with no place, one not given (`""`) or an option only
+an older form offered, matches no ordering comparison and sorts with
+the nulls. `eq`, `ne`, `in` and `nin` compare the text and work on any
+value.
+
+**The respondent's columns, from a child dataset.** A row of `tasks`,
+`tools`, `time_split`, `open_answers` or `answers` belongs to one
+respondent. `respondent.<column>` names any column of `respondents` in
+`select`, `where` and `orderBy`, and comes back under that name:
+
+```json
+{"dataset": "tasks", "scope": "test",
+ "select": ["user_id", "task_id", "pain", "respondent.firm_size"],
+ "where": {"and": [{"col": "pain", "op": "gte", "value": 4},
+                   {"col": "respondent.years_pm", "op": "not_null"}]},
+ "orderBy": [{"col": "respondent.firm_size", "dir": "desc"}, {"col": "pain", "dir": "desc"}]}
+```
+
+On `respondents` itself, name the column without the prefix.
+
+**Order.** Rows come back in the order asked for, then in the row's
+own order, which the server always appends so that no two rows tie:
+
+| Dataset | Appended |
+|---|---|
+| `respondents` | `user_id` |
+| `tasks` | `user_id`, `position`, `task_id` |
+| `tools` | `user_id`, `position`, `tool_id` |
+| `time_split` | `user_id`, `position`, `split_id` |
+| `open_answers` | `user_id`, `position`, `question_id` |
+| `answers` | `user_id`, `part_order`, `position`, `item_id` |
+
+With no `orderBy` that is the whole order. Numbers sort by size, times
+by the second, and `false` before `true`. Ordered answers sort by place. Text
+sorts without regard to case, by Unicode code point (so `Z` before
+`a` does not happen, and `é` comes after `z`), on its first 256
+characters; two texts alike that far tie and fall to the next key. The
+order does not depend on the server. `null` sorts last ascending and
+descending unless `nulls` is `first`; an empty string is a value and
+sorts first ascending.
+
+**Pages.** `limit` rows come back, with a `nextPageToken` if there are
+more. Send it as `pageToken` with the same question to get the next
+page:
+
+- The same question means the same `dataset`, `scope`, `select`,
+  `where`, `orderBy` and `formVersion`. Writing out a default (`asc`,
+  `nulls` `last`, scope `curated`) does not change it. `limit` and
+  `includeTotal` are not part of the question and may change from page
+  to page.
+- A token is for one question, at one scope, from the service token it
+  was issued to. With anything else it is `400`, `page token does not
+  match this query`.
+- A token this API did not issue, or one altered, is `400`,
+  `page_token is not one this API issued`.
+- A token works for one hour after `asOf`. After that it is `400`,
+  `page token has expired: ...`; ask again from the start.
+- No row is served twice. Paging at any size returns the same rows in
+  the same order as one page of 500.
+
+**What a query reads while the data changes.** The first page fixes
+`asOf`. Every page of the query reads the responses as they stood
+then:
+
+- A response that **arrives** after the first page is not part of the
+  query: it is on no page and not in `totalCount`. Ask again to see it.
+- A response that is **judged, corrected, marked as a test or
+  withdrawn** after the first page is on none of the pages that remain,
+  in its old state or its new one. `totalCount` on those pages no
+  longer counts it.
+- When that has happened, every page from then on says so in
+  `warnings`, and its `snapshotHash` differs from the first page's. The
+  rows already read are still true of `asOf`; the read as a whole may
+  be missing rows. **Ask again from the start for a complete read.**
+- Rarely, the same warning appears because a response was still being
+  stored at the instant of the first page: it was stamped before
+  `asOf` and is first visible on a later page. The remedy is the same.
+
+A read whose every page carries the first page's `snapshotHash` and no
+such warning is one consistent state.
+
+**Columns that need a scope.** `company_name` and `company_key` need
+`pmw.read.company` (section 4). Named anywhere in a request, in
+`select`, a condition or `orderBy`, with or without `respondent.`, by a
+token that lacks it, the request is `403`:
+`column company_name needs pmw.read.company`. With `select` empty, the
+two columns are simply not among those returned. `company_group` is
+any token's to select, filter and sort by.
+
+**Warnings.** A request is not refused for:
+
+- a value the codebook does not list for the column, such as a
+  misspelt role in an `eq` or `in`: `"Projct manager" is not a value
+  the codebook lists for role`. It matches nothing, which is a correct
+  answer to the question as written. At most 20 are listed;
+- the data having changed under a paged read (above).
+
+**Refusals particular to a query.**
+
+| Status | `message` | When |
+|---|---|---|
+| 400 | `unknown dataset "..."` | Not one of the six. |
+| 400 | `unknown column "..."` | Not a column of the dataset. A column that exists only in a table, such as a follow-up address or the owner's note, is unknown like any misspelling. |
+| 403 | `column <name> needs pmw.read.company` | Above. |
+| 400 | `unknown operator "..."; the operators are ...` | |
+| 400 | `<column> does not take <op>; it takes ...` | |
+| 400 | `<column> is <type>: a value for it must be ...` | A value of the wrong type. |
+| 400 | `<op> on <column> needs a value; to ask for rows without one, use is_null` | No value, or `null`. |
+| 400 | `<column> is compared by the order of its values, and "..." is not one of them: ...` | An ordering comparison on an ordered answer. |
+| 400 | `a condition is exactly one of and, or, not, or col with op` | An empty condition, or two forms in one. |
+| 400 | `conditions nest at most 4 deep`; `a query holds at most 50 conditions`; `select names at most 60 columns`; `order_by holds at most 6 keys` | |
+| 400 | `select names <column> twice`; `order_by names <column> twice` | |
+| 400 | `limit is 1 to 500` | |
+| 400 | the three page-token messages | Above. |
+| 400 | `unknown field "..."` | A field `QueryPm` does not have. That includes `groupBy`, `measures`, `having`, `limitPerGroup`, `partitionBy`, `shape` and `format`, which the owner's specification plans and this build does not have yet (section 13). |
+| 429 | `query too expensive; narrow it` | A statement ran past 2 seconds. Add a condition or ask for fewer columns. It is not a rate limit: do not simply retry. |
+| 429 | `the response is over 8 MB; ask for fewer rows with limit, or fewer columns with select` | |
+
+A refused query returns no rows, and its message never holds a value
+from the data.
+
+**The same query's second page.** The request is the one above with
+`"pageToken"` set to the first page's `nextPageToken`:
+
+```json
+{"columns": ["... as on the first page ..."],
+ "rows": [
+          {"user_id": "pmw_4hogovvn64oc", "task_id": "D02", "pain": 5, "hours": 8, "respondent.firm_size": "1-10"}],
+ "rowCount": 1, "totalCount": 3,
+ "asOf": "2026-12-17T03:59:41.016310Z", "snapshotHash": "33a5beb0f2d401be"}
+```
+
+No `nextPageToken`: this is the last page. `asOf` and `snapshotHash`
+are the first page's, so the two pages are one consistent read.
+
+A later page of a read during which the owner judged one response and
+withdrew another looks like this, and means the read should be made
+again:
+
+```json
+{"columns": ["..."], "rows": ["..."], "rowCount": 2, "totalCount": 6,
+ "asOf": "2026-12-17T03:59:40.158324Z", "snapshotHash": "ed310d7c5d0e14b2",
+ "warnings": ["what this scope held at as_of has changed since this query's first page: a response was judged, corrected, withdrawn, or was still being stored; this query's pages can miss a row, so ask again from the start for a complete read"]}
+```
 
 ## 6. The datasets
 
@@ -741,11 +1028,11 @@ statuses:
 
 | HTTP | `code` | When |
 |---|---|---|
-| 400 | `invalid_argument` | A bad field: unknown `scope`, `dataset` or `format`; `pageSize` outside 0 to 500; a `pageToken` this API did not issue; more than 1000 `respondentIds` or one that is not an id; `dataset: all` with `format: csv`; a `formVersion` over 64 characters; malformed JSON; an unknown field; the `Connect-Protocol-Version` header missing. |
+| 400 | `invalid_argument` | A bad field: unknown `scope`, `dataset` or `format`; `pageSize` outside 0 to 500; a `pageToken` this API did not issue; more than 1000 `respondentIds` or one that is not an id; `dataset: all` with `format: csv`; a `formVersion` over 64 characters; malformed JSON; an unknown field; the `Connect-Protocol-Version` header missing. For `QueryPm`, anything in 5.8's table of refusals: an unknown column or operator, a value of the wrong type, a page token for another question or past its hour. |
 | 401 | `unauthenticated` | The token cannot be used. The message is always `invalid service token`, whether the header is missing, the token malformed, unknown, wrong, expired or revoked. |
-| 403 | `permission_denied` | The token is valid and does not hold the scope the request asked for. The message names the scope. |
+| 403 | `permission_denied` | The token is valid and does not hold the scope the request asked for, or (`QueryPm`) the scope a column it named needs. The message names the scope. |
 | 404 | `not_found` | `GetPmRespondent`: no respondent readable by this token has that id. `GetPmInstrument`: no instrument stored under that version. |
-| 429 | `resource_exhausted` | Over a rate (section 9), a response over 8 MB, or a request body over 1 MB. A rate message ends `try again in N seconds`. |
+| 429 | `resource_exhausted` | Over a rate (section 9), a response over 8 MB, a request body over 1 MB, or a query that ran past 2 seconds (`query too expensive; narrow it`). A rate message ends `try again in N seconds`; only that one is a reason to wait and repeat. |
 | 503 | `unavailable` | The owner has switched the API off. Every procedure answers this to a valid token until it is switched back on. |
 | 500 | `internal` | A fault on the server. Report it with the time of the call. |
 | 404 | (plain text) | No such procedure. |
@@ -755,7 +1042,9 @@ Order of checks, which decides what a request with several faults gets:
 protocol and JSON shape (400, 405, 415), then the failed-attempt limit
 for the address (429), then the token (401), then the switch (503), then
 the token's rate (429), then the scope (an unknown one 400, one not held
-403), then the request's other fields (400), then the data (404). So a
+403), then the request's other fields (400; for a query, a column whose
+scope the token lacks 403, and both before its page token is read),
+then the data (404). So a
 malformed body is refused as malformed before a token is looked at, and
 a call refused for its scope has still been counted against the rate.
 
@@ -769,6 +1058,9 @@ a call refused for its scope has still been counted against the rate.
 | Page size | 500 rows, default 100 | `400` |
 | `respondentIds` | 1000 an export | `400` |
 | Response size | 8 MB | `429` |
+| A query (5.8) | 60 columns, 50 conditions nested 4 deep, 200 values in a list, 6 sort keys, 500 rows a page | `400` |
+| A query's statement | 2 seconds | `429`, `query too expensive; narrow it` |
+| A query's page token | 1 hour from the query's first page | `400` |
 | Request body | 1 MB | `429` |
 | Token lifetime | 30, 90 or 365 days, chosen at creation | `401` once past |
 
@@ -810,11 +1102,15 @@ So a tester checks the record by asking the owner (tests O1 and O2).
 | Action | The procedure, as `/career.v1.PmDataService/<Procedure>`. |
 | Outcome | `ok`, or the error code: `permission_denied`, `not_found`, `invalid_argument`, `resource_exhausted`, `unavailable`. |
 | Target | For `GetPmRespondent`, the one id asked for. |
-| What was asked | `ListPmRespondents`: scope, form version, page size. `ExportPmDataset`: dataset, scope, format, and how many respondent ids were named, not which. `GetPmInstrument`: form version. `ListPmRemovals`: scope, page size. |
+| What was asked | `ListPmRespondents`: scope, form version, page size. `ExportPmDataset`: dataset, scope, format, and how many respondent ids were named, not which. `GetPmInstrument`: form version. `ListPmRemovals`: scope, page size. `QueryPm`: dataset, scope, form version, page size, whether a total was asked for, and, once the question is understood, a SHA-256 of it (`query_hash`, the same on every page of one question) and the names of the columns it used (`columns`; `*` for a `select` left empty). |
 | Rows returned | The response's `rowCount`, when it has one. |
 | Address | A salted hash of the caller's address, never the address. |
 
-Never the data, and never a page token.
+Never the data, and never a page token. For a query, never a value from
+a condition: a value can be a respondent's own words or a company's
+name, so the record keeps which columns were asked about and not what
+was asked of them. A query refused before it was understood (an
+unknown column, a wrong type) has its outcome and no hash or columns.
 
 **What leaves no row.**
 
@@ -929,7 +1225,7 @@ because that list errs toward naming too much: section 5.6.)
 |---|---|---|
 | S1 | `CALL(GetPmDataManifest, {})` | 200. `token.id` is the id of the token in use; `token.scopes` is what the owner granted; `token.expiresAt` is in the future. |
 | S2 | from S1 | `datasets` has exactly six entries named `respondents, tasks, tools, time_split, open_answers, answers`, each with a non-empty `columns` beginning `user_id`. |
-| S3 | from S1 | `limits` has `defaultPageSize` 100, `maxPageSize` 500, `maxRespondentIds` 1000, `maxResponseBytes` 8388608, and two positive per-minute figures. |
+| S3 | from S1 | `limits` has `defaultPageSize` 100, `maxPageSize` 500, `maxRespondentIds` 1000, `maxResponseBytes` 8388608, and two positive per-minute figures. (The query limits are test Q33.) |
 | S4 | from S1 | `counts` names only scopes the token holds, and no entry has status `excluded`. |
 | S5 | from S1 | `currentFormVersion` and `currentConsentVersion` equal what `GetPmWorkflowForm` returns. |
 
@@ -983,7 +1279,7 @@ The codebook:
 
 | Id | Send | Expect |
 |---|---|---|
-| P1 | with `TOKEN_CURATED`: `ListPmRespondents`, `ExportPmDataset` (`dataset: tasks`), `ListPmRemovals` and `GetPmCodebook`, each with `scope` `usable`, then `test` | Eight times 403 `permission_denied`, message naming `pmw.read.usable` or `pmw.read.test`. No body carries a `pmw_` id. |
+| P1 | with `TOKEN_CURATED`: `ListPmRespondents`, `ExportPmDataset` (`dataset: tasks`), `ListPmRemovals`, `GetPmCodebook` and `QueryPm` (`dataset: tasks`), each with `scope` `usable`, then `test` | Ten times 403 `permission_denied`, message naming `pmw.read.usable` or `pmw.read.test`. No body carries a `pmw_` id. |
 | P2 | with `TOKEN_CURATED`: `GetPmRespondent` for `R` (a test run) | 404, byte for byte the same body as P4. |
 | P3 | with `TOKEN_CURATED`: `GetPmDataManifest` | `counts` has only the `curated` scope. |
 | P4 | with `TOKEN_MAIN`: `GetPmRespondent` for `pmw_zzzzzzzzzzzz`, for `nope`, for `""`, for `1` | 404 `not_found`, message `no such respondent`, the same body each time. |
@@ -1091,7 +1387,7 @@ Bad tokens (budgeted, at most eight per fifteen minutes):
 | Id | The owner does | Expect |
 |---|---|---|
 | O1 | Opens `/admin/service-tokens` after the tests | The token's call count has risen and "last used" is the time of the last call. |
-| O2 | Opens the token's "Show calls" | The calls just made, newest first, each with its outcome; refusals from 11.5 and 11.9 are there as `permission_denied`, `not_found`, `invalid_argument` (V1 to V7) and `resource_exhausted` (V12). V8 to V11, V13 and V14 are not there, and nor are A1 to A8 (section 10). No answer text and no token appear. |
+| O2 | Opens the token's "Show calls" | The calls just made, newest first, each with its outcome; refusals from 11.5, 11.9 and 11.13 are there as `permission_denied`, `not_found`, `invalid_argument` (V1 to V7, Q27 to Q30) and `resource_exhausted` (V12). V8 to V11, V13 and V14 are not there, and nor are A1 to A8 (section 10). No answer text and no token appear. |
 | O3 | Revokes `TOKEN_CURATED` | The next call with it is 401 with A1's body. `TOKEN_MAIN` still works. |
 | O4 | Switches the API off (`PMD_API_ENABLED=0` and a redeploy), if a full test of the switch is wanted | Every procedure answers 503 `unavailable` to `TOKEN_MAIN`; a bad token still gets A1's body. Switched back on, S1 passes. |
 
@@ -1122,6 +1418,93 @@ For each test: its id, pass or fail, and for a failure the request
 - how many `429` answers were met and waited through;
 - anything this page says that the API did not do, and anything the
   API did that this page does not say.
+
+### 11.13 Queries
+
+These test `QueryPm` (section 5.8). They need test runs that differ
+from each other. Beside `R` and the runs of D16 and D17, make at least
+four more (11.2) so that between them: two roles, three firm sizes and
+one run with `firmSize` left out; `pain` from 1 to 5 and one task with
+no `pain`; notes that differ only in case (`Site Walk` and `site
+walk`), one note holding `50%` and one holding `a_b`; and one task with
+an empty `note`. Call the rows that `ExportPmDataset` returns for a
+dataset at `test` as JSON "the export": it is what a query's answers
+are checked against.
+
+The tests are many calls. On `429` with `try again in N seconds`, wait
+and repeat (section 9).
+
+Reading:
+
+| Id | Send | Expect |
+|---|---|---|
+| Q1 | `CALL(QueryPm, {"dataset": "respondents", "scope": "test"})` | 200. `columns` names the manifest's `respondents` columns for this token, in order, each with its codebook `type`. Every row has exactly those keys. `rowCount` is the number of rows, `asOf` is within a minute of now, `snapshotHash` is 16 hex characters, and there is no `totalCount`. |
+| Q2 | Q1 with `"includeTotal": true, "limit": 500`, all pages; then the same for the other five datasets | For each dataset the rows are the export's rows, value for value, in the appended order of 5.8. `totalCount` is the number of rows, on every page. |
+| Q3 | `{"dataset": "tasks", "scope": "test", "select": ["pain", "user_id", "respondent.role"]}` | `columns` is exactly those three in that order. Each row's `respondent.role` is the `role` Q2 gave for its `user_id`. |
+| Q4 | Q1 with `"formVersion"` set to S1's `currentFormVersion`; then to `"no-such-version"` | The rows of Q2 whose `form_version` is that; then 200 with no rows. |
+
+Filters. Write your own filter over the export, following 5.8's four
+rules, and compare:
+
+| Id | Send | Expect |
+|---|---|---|
+| Q5 | For each dataset, each column, and each operator in the column's codebook `operators`: a condition with a value taken from the export (for `in` two values, for `between` two in order) | The same rows your own filter finds, every time. |
+| Q6 | Each condition `c` of Q5 as `{"not": c}` | Exactly the export's rows that `c` did not match: the two row counts add up to the dataset's. Rows with a missing value are in the `not` of every comparison. |
+| Q7 | `{"and": [c1, {"or": [c2, {"not": c3}]}]}` for conditions of Q5 on different columns | Your own filter's rows. |
+| Q8 | On `tasks`: `note` `eq` `"site walk"`; `note` `contains` `"SITE"`; `note` `contains` `"50%"`; `note` `contains` `"a_b"`; `note` `contains` `"a%b"`; `note` `eq` `""`; `note` `is_null` | The one note spelt that way; both notes; the one holding `50%`; the one holding `a_b`; nothing; the tasks whose note was left empty; none of those. |
+| Q9 | On `respondents`: `firm_size` `gte` the third of its `allowedValues`; `lt` the same; `between` the first and second | That option and every later one; every earlier one; the first two. The run with no firm size is in none of them, and in the `not` of each. |
+| Q10 | On `tasks`, for five columns of `respondents` as `respondent.<column>`, a condition of Q5 | The tasks of exactly the respondents the same condition finds on `respondents`. |
+| Q11 | `role` `eq` `"nobody"` on `respondents`, with `includeTotal` | 200, no rows, `totalCount` 0, and a warning naming `"nobody"` and `role`. |
+
+Order and pages:
+
+| Id | Send | Expect |
+|---|---|---|
+| Q12 | For each dataset and each column: `orderBy` that column `asc`, `desc`, and each with `"nulls": "first"`, `limit` 500, all pages | The order 5.8 describes, which can be worked out from the export alone: by size, by the second for a time, by place for an ordered answer, text without regard to case; nulls last unless asked first; ties in the appended order. The run with no firm size is last by `firm_size` in both directions. |
+| Q13 | `orderBy` of two keys, the first with ties (`respondent.role` then `pain` `desc` on `tasks`) | Sorted by the first, then the second within it. |
+| Q14 | Three orders of Q12 and Q13, each at `limit` 1, 2, 7 and 500 | The same rows in the same order at every size. No row twice, none missing. `nextPageToken` is absent exactly on the last page. |
+| Q15 | A `nextPageToken` from a `limit` 1 query, resent with: another `where`; another `orderBy`; another `select`; `scope` `curated`; a different service token (`TOKEN_CURATED` if the query was at `curated`, or `TOKEN_COMPANY`) | 400 each, `page token does not match this query`. |
+| Q16 | The same token with its last two characters changed; with `"abc"`; with a `nextPageToken` from `ListPmRespondents` | 400 each, `page_token is not one this API issued`. |
+| Q17 | The same token with `limit` 5 and `includeTotal` true; with the order's defaults written out | 200 each, the same `asOf`. |
+| Q18 | Optional, it takes an hour: a token kept 61 minutes | 400, `page token has expired`. |
+
+While the data changes:
+
+| Id | Send | Expect |
+|---|---|---|
+| Q19 | Page 1 of `respondents` at `test`, `limit` 1, `includeTotal`; make a test run; read the remaining pages | The new run is on no page. `totalCount`, `asOf` and `snapshotHash` are the same on every page, and no page has a warning. Asked again from the start, the new run is there and `asOf` is later. |
+| Q20 | *owner*: page 1 as in Q19, ordered by `submitted_at`; the owner puts on hold one run not yet served and withdraws another; read the remaining pages | Neither run is on a later page. Every later page has the warning that the scope has changed since the first page, a `snapshotHash` different from page 1's, the same `asOf`, and a `totalCount` two lower. No row is served twice. |
+
+Scopes and columns:
+
+| Id | Send | Expect |
+|---|---|---|
+| Q21 | Q1 at `curated`, and (*usable*) at `usable` | Every row has `is_synthetic` false, and at `curated` `review_status` `accepted`. None of this section's test runs is there. |
+| Q22 | With `TOKEN_CURATED`: Q1 at `test` and at `usable` | 403 `permission_denied` naming the scope. |
+| Q23 | *fixture*: `{"dataset": "respondents", "scope": "test", "includeTotal": true, "where": {"col": "user_id", "op": "eq", "value": FX}}`; the same for `FW`; the same inside an `or` and under two `not`s | 200, no rows, `totalCount` 0, each time. An excluded or withdrawn response cannot be asked for by any condition. |
+| Q24 | With `TOKEN_MAIN`: `select` `["company_name"]`; `where` on `company_key`; `orderBy` `company_key`; on `tasks`, `select` `["respondent.company_name"]` | 403 each, the message exactly `column <the name as sent> needs pmw.read.company`. No body holds a company's name. |
+| Q25 | With `TOKEN_MAIN`: Q1's `columns`; `where` `company_group` `eq` the group of D16's runs; `orderBy` `company_group` | No `company_name` or `company_key` column. Exactly D16's four runs. 200, grouped together. |
+| Q26 | *company*: Q24's four requests with `TOKEN_COMPANY` | 200 each, with the names and keys of D20. |
+
+Refusals. Each is 400 `invalid_argument` unless said otherwise, returns
+no rows, and its message holds no value from the data:
+
+| Id | Send | Expect |
+|---|---|---|
+| Q27 | `dataset` `"jobs"`, `"all"`, `"v_pmw_respondents"`, `"pmw_contacts"`, absent | 400, naming the dataset. |
+| Q28 | `select` `["nope"]`; `["contact_email"]`; `["review_note"]`; `["id"]`; on `respondents`, `["pain"]` and `["respondent.role"]` | 400. The first five say `unknown column` and the name sent, the same words for a misspelling as for a column that exists only in a table. |
+| Q29 | `where` with `op` `"like"`; `note` `gt` `"a"`; `pain` `eq` `"4"`; `note` `eq` `4`; `submitted_at` `gt` `"2026-12-16"`; `pain` `eq` with no `value`; with `"value": null`; `pain` `is_null` with a value; `firm_size` `gte` `"huge"`; `pain` `between` `[1]`; `note` `contains` `"x"`; `{}`; a condition with both `col` and `not` | 400 each, the message saying what is wrong (5.8's table). |
+| Q30 | A condition nested 5 deep; 51 conditions; 61 columns in `select`; 7 `orderBy` keys; a column twice in `select`; `limit` 501 and -1; `dir` `"up"` | 400 each. Nested 4 deep, 50 conditions and `limit` 500 are 200. |
+| Q31 | `"groupBy": ["role"]`; `"format": "csv"`; `"orderby": []`; a condition with `"val": 1` | 400, `unknown field` and the field's name. |
+| Q32 | As a column, an operator, a direction and a dataset, each of: `user_id; DROP TABLE pmw_respondents`, `1=1 --`, `" OR ""="`; and as a `value` for `note` `eq` and `contains`: `' OR '1'='1`, `%`, `'; SELECT 1 --` | 400 for every one that is not a value. As a value: 200 and no rows, or `contains` `%` 400 for its length; a value is text to look for. Q1 still passes afterwards. |
+
+The record:
+
+| Id | Send | Expect |
+|---|---|---|
+| Q33 | S1 | `codebookVersion` equals C1's. `limits` also has `maxSelectColumns` 60, `maxConditions` 50, `maxConditionDepth` 4, `maxInValues` 200, `maxOrderKeys` 6, `maxQueryMillis` 2000 and `pageTokenSeconds` 3600. |
+| Q34 | *owner*: after Q8, the owner opens the token's calls and the audit log | One row per `QueryPm` call, refused ones included, with its outcome. A served query's row has the dataset, the scope, the page size, a 64-character `query_hash`, the same for every page of one question, and the names of the columns it used. No row holds `site walk`, `50%` or any other value sent in a condition, and none holds a respondent id. |
+| Q35 | L1 to L9 (11.11) over every `QueryPm` body, and over every page token decoded (the part before the `.` is base64url JSON) | As 11.11. A page token holds the sort key of the last row served and nothing its holder was not served. |
 
 ## 12. For the owner
 
@@ -1198,5 +1581,26 @@ differences a tester holding it should expect.
 | The request takes `formVersion` and `dataset`. | It also takes `scope`, the scope the form versions' counts are taken at. | Without it the counts would be at `curated` only, and a token holding `test` could not see its own test runs counted. |
 | A form version has `formVersion`, `firstServedAt`, `lastSubmittedAt` and `respondents`. | It also has `consentVersion` and `current`, and the version served now is listed before anyone has answered it, with no `firstServedAt`. | So a caller can tell a new version from an unanswered one. |
 | Column types include `object`. | No column is an `object`: none of the six datasets has one. | |
-| `identifying` and the scope `pmw.read.company`. | Built: `company_name` and `company_key` are `identifying` and need the scope. Until the query procedure exists, a token without the scope is served rows without the two columns; the specified `403` for naming such a column in a request comes with it, since no request names a column yet. | A token that never asked for the columns should not be refused its export for them. |
+| `identifying` and the scope `pmw.read.company`. | Built: `company_name` and `company_key` are `identifying` and need the scope. A token without the scope is served rows without the two columns by every procedure that names no column; `QueryPm`, where a request can name one, answers the specified `403` (5.8). | A token that never asked for the columns should not be refused its export for them. |
 | A company's group is not mentioned. | `company_group`, an opaque id every token reads. | The owner's decision of 2026-12-16: a caller can group by company without being told which. |
+
+### The query procedure, against the same specification
+
+`QueryPm` (section 5.8) is the specification's second step: `select`,
+`where`, `orderBy`, pages, `asOf` and `includeTotal`.
+
+| The specification | As built | Why |
+|---|---|---|
+| `groupBy`, `measures`, `having`, `limitPerGroup`, `partitionBy`, `shape`, `format`, and the scope `pmw.read.aggregate`. | Not built. A request that sends one of those fields is refused, `400` `unknown field`, never answered as if it had not been sent. Rows come back as JSON. | They are the specification's third and fifth steps. |
+| A page token must be sent with an identical query. | Identical in `dataset`, `scope`, `select`, `where`, `orderBy` and `formVersion`. `limit` and `includeTotal` may change between pages. | Neither changes which rows a question matches or their order, and a caller may reasonably want a smaller last page or the total late. |
+| Tie-breakers are `user_id`, then `position` on child datasets. | `user_id`, `position` and the row's item id; on `answers`, `user_id`, `part_order`, `position`, `item_id`. | `position` alone does not tell rows of `answers` apart: it restarts in each part of the form. The item id makes a tie impossible. |
+| Text sorts by code point after `lower()`. | The same, on the text's first 256 characters. | It bounds the size of a page token, which carries the last row's sort key. |
+| Times are RFC 3339. | A query takes a time to the second, in a condition and in the order: a fraction of a second in the stored time or in the value is dropped. | Rows carry times to the second. A condition that compared finer than that could not be checked from the rows, and `eq` with a time copied from a row would find nothing; an order finer than that could not be worked out from them. |
+| Nothing about missing values in a condition. | A comparison with a missing value is false, so `not`, `ne` and `nin` match rows with a missing value. | In SQL those rows match neither a condition nor its negation, and vanish from both. |
+| Ordered enums compare by the instrument's option order. | By the order of the form served today. An answer that is not one of today's options, one not given or an option only an older form had, matches no ordering comparison and sorts with the nulls. | One order for a query that spans form versions. No option has been renamed or removed so far. |
+| A value outside a column's allowed values. | Allowed for `eq`, `ne`, `in` and `nin`, with a warning; refused for an ordering comparison on an ordered enum. | The first matches nothing, which is an answer. The second has no place to compare from. |
+| Later pages skip responses withdrawn before `asOf` and filter withdrawals at read time. | A withdrawn response is deleted, so no page can serve it. | There is nothing left to filter. |
+| Rows changed after `asOf` are not read by later pages. | The same, and the response says so: a warning on every page from then on, and a `snapshotHash` that differs from the first page's. | A caller cannot otherwise tell a complete read from one that lost rows. |
+| `snapshotHash` is a hash of `asOf`, scope, counts by status and form versions. | The same, taken as of `asOf` on every page, so it moves when the scope's contents as of `asOf` change. | That is what lets it report a change. |
+| An expensive query is `429`. | When a statement passes 2 seconds, or the response 8 MB. No cost is estimated in advance. | At the survey's size no query comes near either. |
+| The audit row holds a hash of the query and the columns used. | The same, with the dataset, scope, page size and whether a total was asked for. A refused query's row has the outcome and no hash or columns. | A request the server did not understand has no trusted column names to record. |

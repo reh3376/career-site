@@ -631,7 +631,7 @@ record the run time before the resize and after, on the same postings.
 
 ## Secrets rotation
 
-- `DECISION_TOKEN_SECRET` — rotating invalidates every unclicked Accept/Decline email. Do it on suspected compromise; low-cost otherwise.
+- `DECISION_TOKEN_SECRET` — rotating invalidates every unclicked Accept/Decline email. Do it on suspected compromise; low-cost otherwise. It also keys the PM data API's page tokens (through a derived key, `docs/adr/0036-a-query-is-compiled-against-the-codebook.md`): a query that is part-way through its pages when the secret changes gets `400` on its next page and starts again, which is all a caller has to do.
 - `POSTGRES_PASSWORD` — requires updating the `.env.prod` and restarting; migrations reconnect automatically.
 - `RESEND_API_KEY` — rotate in Resend, update `.env.prod`, restart the api container.
 - `CAREER_SITE_ADMIN_PW` — update `.env.prod` and restart; the API's admin-bootstrap re-hashes the password on next start.
