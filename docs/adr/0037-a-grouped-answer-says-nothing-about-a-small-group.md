@@ -14,7 +14,10 @@ of form versions. A second read of the fixes found that the count of
 groups left out still named small groups to a token that cannot read
 rows, which is fixed, and that this record and the reference claimed
 more for the rule than it does, which is corrected under Consequences:
-the rule stops accidents, not a holder who means to find a person.
+the rule stops accidents, not a holder who means to find a person. A
+third read found one corner of the same leak, an empty answer that was
+not "too few", which is fixed, and nine sentences that still said too
+much, which are corrected.
 
 ## Context
 
@@ -27,9 +30,9 @@ holds raw responses only because the server cannot add up.
 The owner's query specification of 2026-12-16 makes grouping its third
 step: `groupBy`, `measures`, `having`, a limit to each group, and a
 token scope, `pmw.read.aggregate`, for a holder that should see figures
-and never a response. It also sets the rule that makes a figure safe to
-hand out: a minimum group size, `k`, five unless the server is set
-otherwise and never below three. The owner's rule for what is done with
+and never a response. It also sets the rule meant to keep a figure from
+being about one or two people: a minimum group size, `k`, five unless
+the server is set otherwise and never below three. The owner's rule for what is done with
 the data, set on 2026-12-15, is the reason for all of it: summaries
 must not let anyone identify an individual respondent.
 
@@ -118,16 +121,32 @@ left out.** The values a key can hold are a short list, and the
 codebook gives it. Where one value is shown and the count says three
 were left out, each of the three others is somebody's: the keys of the
 small groups, read off by counting what is missing. So that token's
-answer carries `k`, `tooFew` when it applies, and nothing else about
-what is not there; a value it is not shown was given by a few or by
-nobody. A token that reads rows is told the count, under the rule
-above, since it could list the groups itself. The two kinds of token
-get the same groups and the same figures and differ in this alone.
+answer carries `k`, and `tooFew`, and nothing else about what is not
+there: the answer does not say whether a value it does not show was
+given by a few or by nobody. A token that reads rows is told the
+count, under the rule above, since it could list the groups itself.
+
+**For that token an answer with no group to show is "too few",
+however many matched.** A question that k or more respondents match,
+all of them in groups of fewer than k, has no rows. Told apart from
+"too few", that empty answer says at least two small groups exist, and
+with a key of two values it names both: "of this role, somebody added
+a task of their own, and fewer than five did". So a token that reads
+summaries only is answered `tooFew` whenever no group holds k. A token
+that reads rows is told how many groups there were.
+
+The two kinds of token otherwise get the same groups and the same
+figures. They differ in these two things and in how `role` is read
+(below), each of which keeps something from the token that cannot
+read rows.
 
 **A share is of the groups shown.** `share` is a group's respondents
 over the respondents of every group in the answer before `having`. A
-group left out is not in the total, so a share cannot be turned back
-into the size of what was hidden.
+group left out is not in the total, so a share by itself does not give
+the size of what was hidden. Taken with other figures it does: a
+group's respondents over its share is the respondents shown, and the
+manifest's count for the scope, less that, is how many were not (see
+Consequences).
 
 **A dist and a mode name only values k or more gave.** `dist` returns
 the rows holding each value at least k of the group's respondents
@@ -316,14 +335,20 @@ record did:
 
 What one answer keeps to is narrower, and is what the tests hold it
 to: no single figure in it is worked out from fewer than k respondents;
-it names no group and no value fewer than k hold; and a token that
-reads summaries only is told nothing of what was left out. That is a
-rule about each figure, not about one figure taken from another.
+it names no group fewer than k hold, and no value in a dist or as a
+mode that fewer than k of a group gave (a min, a max and a median are
+still values a respondent gave); and to a token that reads summaries
+only it carries no count of what was left out and no sign that
+anything was. That is a rule about each figure, not about one figure
+taken from another, or from the manifest's count.
 
-So `pmw.read.aggregate` is the least a holder needs to see figures. It
-keeps responses, ids, companies and typed words out of their hands, and
-it keeps a careless or curious holder from being handed a person in a
-summary nobody meant to put one in. It is not a guarantee against a
+So `pmw.read.aggregate` is the least a holder needs to see figures. Its
+holder is never served a response and can name no respondent's id, no
+company and no typed words in a question, and that keeps a careless or
+curious holder from being handed a person in a summary nobody meant to
+put one in. It does not keep a response from a holder set on having
+one: the one-answer question above, asked of one column after another,
+rebuilds a respondent's coded answers. It is not a guarantee against a
 holder who sets out to find one, and a token of either kind goes only
 to a holder the owner would trust with the rule "summaries must not
 identify a respondent". What is published from the figures is still
