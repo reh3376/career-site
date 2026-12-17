@@ -293,6 +293,7 @@ var extras = map[string][]string{
 	"/career.v1.PmDataService/ExportPmDataset":   {"dataset", "scope", "format", "respondent_ids#count"},
 	"/career.v1.PmDataService/GetPmInstrument":   {"form_version"},
 	"/career.v1.PmDataService/ListPmRemovals":    {"scope", "page_size"},
+	"/career.v1.PmDataService/GetPmCodebook":     {"form_version", "dataset", "scope"},
 }
 
 const maxExtraLen = 2000

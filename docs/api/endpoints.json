@@ -3026,6 +3026,22 @@
       "client_streaming": false
     },
     {
+      "service": "career.v1.PmDataService",
+      "method": "GetPmCodebook",
+      "path": "/api/career.v1.PmDataService/GetPmCodebook",
+      "grpc_full_method": "/career.v1.PmDataService/GetPmCodebook",
+      "internal": false,
+      "request": "career.v1.GetPmCodebookRequest",
+      "response": "career.v1.GetPmCodebookResponse",
+      "summary": "The codebook: what can be read and how to read it across form versions.",
+      "auth": "service",
+      "allow_unverified": false,
+      "rate_limit_per_minute": 0,
+      "mfa_fresh": false,
+      "server_streaming": false,
+      "client_streaming": false
+    },
+    {
       "service": "career.v1.PmWorkflowService",
       "method": "GetPmWorkflowForm",
       "path": "/api/career.v1.PmWorkflowService/GetPmWorkflowForm",

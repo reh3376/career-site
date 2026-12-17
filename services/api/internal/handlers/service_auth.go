@@ -78,7 +78,19 @@ type ServiceAuthConfig struct {
 	// more than PerMinute. Not an environment setting: the tests that
 	// make hundreds of calls in a second raise it.
 	Burst int
+	// MinGroupSize is the fewest respondents a group may hold before a
+	// grouped query hides its figures (PMD_MIN_GROUP_SIZE). Zero is the
+	// default, five (owner's decision, 2026-12-16); it is never below
+	// three, whatever is set.
+	MinGroupSize int
 }
+
+// The smallest group a grouped query shows by default, and the floor no
+// setting goes below: a group of one or two is a person.
+const (
+	defaultMinGroupSize = 5
+	floorMinGroupSize   = 3
+)
 
 // The budgets that are not configurable.
 const (
@@ -131,6 +143,10 @@ func NewServiceAuth(log *slog.Logger, repo *users.Repo, cfg ServiceAuthConfig) *
 		cfg.Burst = serviceBurst
 	}
 	cfg.Burst = min(cfg.Burst, cfg.PerMinute)
+	if cfg.MinGroupSize <= 0 {
+		cfg.MinGroupSize = defaultMinGroupSize
+	}
+	cfg.MinGroupSize = max(cfg.MinGroupSize, floorMinGroupSize)
 	burst := float64(cfg.Burst)
 	return &ServiceAuth{
 		log:      log,

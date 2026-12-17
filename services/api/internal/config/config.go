@@ -94,6 +94,10 @@ type Config struct {
 	// PMDExportPerMin is the ExportPmDataset calls one service token may
 	// make in a minute, within the above. PMD_EXPORT_PER_MIN, default 10.
 	PMDExportPerMin int
+	// PMDMinGroupSize is the fewest respondents a group of a grouped
+	// query may hold before its figures are hidden. PMD_MIN_GROUP_SIZE,
+	// default 5, never below 3.
+	PMDMinGroupSize int
 	// ResumePDFOwnerPassword locks editing on generated résumé PDFs
 	// (the user password is empty, so they open freely). Empty skips
 	// PDF rendering; never commit the value, the repo is public.
@@ -207,6 +211,7 @@ func Load() (Config, error) {
 		PMDAPIEnabled:          os.Getenv("PMD_API_ENABLED") == "1",
 		PMDRatePerMin:          envIntOr("PMD_RATE_PER_MIN", 60),
 		PMDExportPerMin:        envIntOr("PMD_EXPORT_PER_MIN", 10),
+		PMDMinGroupSize:        envIntOr("PMD_MIN_GROUP_SIZE", 5),
 		LLMNumCtx:              envIntOr("LLM_NUM_CTX", 16384),
 		ResumePDFOwnerPassword: os.Getenv("RESUME_PDF_OWNER_PASSWORD"),
 		DatabaseURL:            envOr("DATABASE_URL", "postgres://career:career_dev_only@localhost:5432/career?sslmode=disable"),

@@ -131,7 +131,7 @@ curl -sS -X POST https://<host>/api/career.v1.SystemService/GetVersion \
 | [`DecisionTestService`](#decisiontestservice) | Runs one sitting of the decision test. | 5 |
 | [`HiringService`](#hiringservice) | Requirements as editable, versioned rows, the match record a run produced, the override of a judgment, the follow-up questions to the candidate, and the settings the framework reads. | 14 |
 | [`PilotService`](#pilotservice) | The pilot: one sitting per participant per instrument version. | 15 |
-| [`PmDataService`](#pmdataservice) | Reads the PM workflow review's curated datasets with a service token. | 6 |
+| [`PmDataService`](#pmdataservice) | Reads the PM workflow review's curated datasets with a service token. | 7 |
 | [`PmWorkflowService`](#pmworkflowservice) | Collects, curates and exports PM workflow review responses. | 9 |
 | [`SidecarService`](#sidecarservice) | Embedding, reranking, classification, and batch jobs. _(internal)_ | 9 |
 
@@ -6733,6 +6733,7 @@ Reads the PM workflow review's curated datasets with a service token.
 | [`ExportPmDataset`](#pmdataservice-exportpmdataset) | `/api/career.v1.PmDataService/ExportPmDataset` | Unspecified | default | `ExportPmDatasetRequest` → `ExportPmDatasetResponse` | One dataset as CSV or JSON, or every dataset as one JSON document, at one scope, optionally limited to some respondents. |
 | [`GetPmInstrument`](#pmdataservice-getpminstrument) | `/api/career.v1.PmDataService/GetPmInstrument` | Unspecified | default | `GetPmInstrumentRequest` → `GetPmInstrumentResponse` | The instrument a form version served, as stored, so a task id such as W07 can be read back as the text the respondent saw. |
 | [`ListPmRemovals`](#pmdataservice-listpmremovals) | `/api/career.v1.PmDataService/ListPmRemovals` | Unspecified | default | `ListPmRemovalsRequest` → `ListPmRemovalsResponse` | The ids a holder of copies must drop: responses withdrawn at the respondent's request, and responses that were readable at a scope and no longer are. |
+| [`GetPmCodebook`](#pmdataservice-getpmcodebook) | `/api/career.v1.PmDataService/GetPmCodebook` | Unspecified | default | `GetPmCodebookRequest` → `GetPmCodebookResponse` | The codebook: what can be read and how to read it across form versions. |
 
 ### PmDataService.GetPmDataManifest
 
@@ -6944,6 +6945,48 @@ and no longer are. An id and a time, nothing else.
   "since": "2026-09-18T12:00:00Z",
   "pageSize": 0,
   "pageToken": "string"
+}
+```
+
+</details>
+
+### PmDataService.GetPmCodebook
+
+`POST /api/career.v1.PmDataService/GetPmCodebook` · **Auth:** Unspecified · **Rate limit:** default/min
+
+The codebook: what can be read and how to read it across form
+versions. Every dataset's columns with their type, the answers they
+can hold and what a query may do with them; every form version
+stored, with how many respondents answered it; and every item the
+survey has asked, by a canonical id that keeps one meaning in every
+version, marked added, same, reworded, moved or removed in each.
+
+**Request** — [`GetPmCodebookRequest`](#getpmcodebookrequest)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `formVersion` | `string` | string | `string: max_len: 64` | The form version whose answer lists (roles, firm sizes, task ids and the rest) the columns give; empty for the one the survey serves now. Not found when no such version is stored or served. |
+| `dataset` | `string` | string | `string: max_len: 32` | One dataset to describe; empty for all six. |
+| `scope` | `string` | string | `string: in: "" in: "curated" in: "usable" in: "test" in: "synthetic"` | The scope the form versions' respondent counts are taken at: curated (the default), usable or test (`synthetic` is accepted as its old name). Refused with permission_denied when the token lacks the scope. |
+
+**Response** — [`GetPmCodebookResponse`](#getpmcodebookresponse)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `codebookVersion` | `string` | string |  | Which codebook this is. It changes whenever a dataset gains or loses a column, or a column's type or rules change, so a cached copy can be checked. |
+| `formVersion` | `string` | string |  | The form version the columns' answer lists come from. |
+| `formVersions` | [`PmCodebookFormVersion`](#pmcodebookformversion)[] | array of object |  | Every form version stored, oldest first, then the one served now if no response has been stored under it yet. |
+| `minGroupSize` | `int32` | number |  | The fewest respondents a group may hold before a grouped query hides its figures (PMD_MIN_GROUP_SIZE). |
+| `datasets` | [`PmCodebookDataset`](#pmcodebookdataset)[] | array of object |  | The datasets asked for, in the manifest's order. |
+| `items` | [`PmCodebookItem`](#pmcodebookitem)[] | array of object |  | Every item any form version has asked, by canonical id, in the order of the newest version that asks it. |
+
+<details><summary>Example request body</summary>
+
+```json
+{
+  "formVersion": "string",
+  "dataset": "string",
+  "scope": "string"
 }
 ```
 
@@ -13664,6 +13707,99 @@ A page of removals.
 | `rows` | [`google.protobuf.Struct`](#googleprotobufstruct)[] | array of object |  | One object per id: `user_id`, `removed_at`, and `reason`, which is `withdrawn` (deleted at the respondent's request) or `out_of_scope` (still stored, no longer readable at this scope). Oldest first. |
 | `nextPageToken` | `string` | string |  | Pass back as `page_token` for the next page; empty on the last. |
 | `rowCount` | `int32` | number |  | Rows in this page. |
+
+### GetPmCodebookRequest
+
+Asks for the codebook.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `formVersion` | `string` | string | `string: max_len: 64` | The form version whose answer lists (roles, firm sizes, task ids and the rest) the columns give; empty for the one the survey serves now. Not found when no such version is stored or served. |
+| `dataset` | `string` | string | `string: max_len: 32` | One dataset to describe; empty for all six. |
+| `scope` | `string` | string | `string: in: "" in: "curated" in: "usable" in: "test" in: "synthetic"` | The scope the form versions' respondent counts are taken at: curated (the default), usable or test (`synthetic` is accepted as its old name). Refused with permission_denied when the token lacks the scope. |
+
+### GetPmCodebookResponse
+
+The codebook.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `codebookVersion` | `string` | string |  | Which codebook this is. It changes whenever a dataset gains or loses a column, or a column's type or rules change, so a cached copy can be checked. |
+| `formVersion` | `string` | string |  | The form version the columns' answer lists come from. |
+| `formVersions` | [`PmCodebookFormVersion`](#pmcodebookformversion)[] | array of object |  | Every form version stored, oldest first, then the one served now if no response has been stored under it yet. |
+| `minGroupSize` | `int32` | number |  | The fewest respondents a group may hold before a grouped query hides its figures (PMD_MIN_GROUP_SIZE). |
+| `datasets` | [`PmCodebookDataset`](#pmcodebookdataset)[] | array of object |  | The datasets asked for, in the manifest's order. |
+| `items` | [`PmCodebookItem`](#pmcodebookitem)[] | array of object |  | Every item any form version has asked, by canonical id, in the order of the newest version that asks it. |
+
+### PmCodebookFormVersion
+
+One form version.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `formVersion` | `string` | string |  | The form version. |
+| `consentVersion` | `string` | string |  | The consent version served with it. |
+| `firstServedAt` | `Timestamp` | string (RFC 3339, UTC) |  | When a response was first stored under it; unset for the version served now before any response is stored under it. |
+| `lastSubmittedAt` | `Timestamp` | string (RFC 3339, UTC) |  | When the last respondent at the request's scope submitted under it; unset when there are none. |
+| `respondents` | `int32` | number |  | Respondents at the request's scope who answered it. |
+| `current` | `bool` | boolean |  | Whether it is the version the survey serves now. |
+
+### PmCodebookDataset
+
+One dataset's columns.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `name` | `string` | string |  | The dataset's name, as ExportPmDataset takes it. |
+| `description` | `string` | string |  | What one row is. |
+| `columns` | [`PmCodebookColumn`](#pmcodebookcolumn)[] | array of object |  | Its columns, in the order a row carries them. |
+
+### PmCodebookColumn
+
+One column of a dataset.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `name` | `string` | string |  | The column's name, as rows and CSV headers carry it. |
+| `type` | `string` | string |  | string, int, number, bool, time (RFC 3339, UTC) or enum. |
+| `nullable` | `bool` | boolean |  | Whether a value can be null. An empty string is a value: a question asked and left blank. |
+| `description` | `string` | string |  | What it holds. |
+| `allowedValues` | [`google.protobuf.Value`](#googleprotobufvalue)[] | array of object |  | The values it can hold, when there is a fixed list, in the form's order. A value outside it is not an error, only nothing matches. |
+| `ordered` | `bool` | boolean |  | Whether allowed_values has an order (a range, such as firm size) that comparisons and sorts follow rather than the alphabet. |
+| `sortable` | `bool` | boolean |  | Whether rows can be sorted on it. |
+| `filterable` | `bool` | boolean |  | Whether rows can be filtered on it. |
+| `groupable` | `bool` | boolean |  | Whether rows can be grouped on it. Never for user_id or free text. |
+| `operators` | `string`[] | array of string |  | The filter operators it takes. |
+| `freeText` | `bool` | boolean |  | Whether it is text the respondent typed, which may name people or places and is never a group key. |
+| `identifying` | `bool` | boolean |  | Whether it can identify a respondent or their firm on its own. |
+| `scope` | `string` | string |  | The token scope needed to read it. |
+| `measures` | `string`[] | array of string |  | The measures a grouped query can take of it. |
+
+### PmCodebookItem
+
+One item the survey has asked, across every form version.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `canonicalId` | `string` | string |  | The id it keeps in every version and carries in every child dataset's canonical_id column: its kind and its id, as task.D01, tool.T01, time_split.S1, question.Q1 or profile.role. Never reused. |
+| `kind` | `string` | string |  | task, tool, time_split, question or profile. |
+| `versions` | [`PmCodebookItemVersion`](#pmcodebookitemversion)[] | array of object |  | The item in each form version from the first that asked it, oldest first, ending with a removed entry if a version dropped it. |
+
+### PmCodebookItemVersion
+
+One item as one form version asked it.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `formVersion` | `string` | string |  | The form version. |
+| `itemId` | `string` | string |  | Its id in that version: task_id, tool_id, split_id, question_id or, for a profile field, its column. |
+| `text` | `string` | string |  | What the respondent read; empty when removed. |
+| `change` | `string` | string |  | Against the version before: added, same, reworded (its text, hours unit, options or product question differ), moved (only its section or group differs) or removed. |
+| `sectionId` | `string` | string |  | For a task, its section's id. |
+| `group` | `string` | string |  | For a task, the group it sits in; empty when none. |
+| `hoursUnit` | `string` | string |  | For a task, what its hours are counted in. |
+| `options` | `string`[] | array of string |  | For a profile field with a fixed list, the answers offered. |
+| `asksProduct` | `bool` | boolean |  | For a tool, whether the form asks which product. |
 
 ### GetPmWorkflowFormRequest
 

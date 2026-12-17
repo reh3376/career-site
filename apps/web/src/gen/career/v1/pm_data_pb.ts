@@ -32,7 +32,7 @@ import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegen
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import { file_buf_validate_validate } from "../../buf/validate/validate_pb";
 import { file_career_v1_options } from "./options_pb";
-import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import type { Timestamp, Value } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_struct, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { JsonObject, Message } from "@bufbuild/protobuf";
 
@@ -40,7 +40,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file career/v1/pm_data.proto.
  */
 export const file_career_v1_pm_data: GenFile = /*@__PURE__*/
-  fileDesc("ChdjYXJlZXIvdjEvcG1fZGF0YS5wcm90bxIJY2FyZWVyLnYxIhoKGEdldFBtRGF0YU1hbmlmZXN0UmVxdWVzdCLjAgoZR2V0UG1EYXRhTWFuaWZlc3RSZXNwb25zZRIlCgV0b2tlbhgBIAEoCzIWLmNhcmVlci52MS5QbURhdGFUb2tlbhIcChRjdXJyZW50X2Zvcm1fdmVyc2lvbhgCIAEoCRIfChdjdXJyZW50X2NvbnNlbnRfdmVyc2lvbhgDIAEoCRIVCg1mb3JtX3ZlcnNpb25zGAQgAygJEhgKEGNvbnNlbnRfdmVyc2lvbnMYBSADKAkSKgoIZGF0YXNldHMYBiADKAsyGC5jYXJlZXIudjEuUG1EYXRhRGF0YXNldBImCgZjb3VudHMYByADKAsyFi5jYXJlZXIudjEuUG1EYXRhQ291bnQSMgoObWF4X3VwZGF0ZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEicKBmxpbWl0cxgJIAEoCzIXLmNhcmVlci52MS5QbURhdGFMaW1pdHMiZwoLUG1EYXRhVG9rZW4SCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIOCgZzY29wZXMYAyADKAkSLgoKZXhwaXJlc19hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiLgoNUG1EYXRhRGF0YXNldBIMCgRuYW1lGAEgASgJEg8KB2NvbHVtbnMYAiADKAkiQQoLUG1EYXRhQ291bnQSDQoFc2NvcGUYASABKAkSDgoGc3RhdHVzGAIgASgJEhMKC3Jlc3BvbmRlbnRzGAMgASgFIrEBCgxQbURhdGFMaW1pdHMSGQoRZGVmYXVsdF9wYWdlX3NpemUYASABKAUSFQoNbWF4X3BhZ2Vfc2l6ZRgCIAEoBRIbChNyZXF1ZXN0c19wZXJfbWludXRlGAMgASgFEhoKEmV4cG9ydHNfcGVyX21pbnV0ZRgEIAEoBRIaChJtYXhfcmVzcG9uZGVudF9pZHMYBSABKAUSGgoSbWF4X3Jlc3BvbnNlX2J5dGVzGAYgASgFIuMBChhMaXN0UG1SZXNwb25kZW50c1JlcXVlc3QSOAoFc2NvcGUYASABKAlCKbpIJnIkUgBSB2N1cmF0ZWRSBnVzYWJsZVIEdGVzdFIJc3ludGhldGljEjEKDXVwZGF0ZWRfc2luY2UYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEh0KDGZvcm1fdmVyc2lvbhgDIAEoCUIHukgEcgIYQBIdCglwYWdlX3NpemUYBCABKAVCCrpIBxoFGPQDKAASHAoKcGFnZV90b2tlbhgFIAEoCUIIukgFcgMYgAIibgoZTGlzdFBtUmVzcG9uZGVudHNSZXNwb25zZRIlCgRyb3dzGAEgAygLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkSEQoJcm93X2NvdW50GAMgASgFIjoKFkdldFBtUmVzcG9uZGVudFJlcXVlc3QSIAoNcmVzcG9uZGVudF9pZBgBIAEoCUIJukgGcgQQARgoIkYKF0dldFBtUmVzcG9uZGVudFJlc3BvbnNlEisKCnJlc3BvbmRlbnQYASABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0IvoBChZFeHBvcnRQbURhdGFzZXRSZXF1ZXN0ElkKB2RhdGFzZXQYASABKAlCSLpIRXJDUgtyZXNwb25kZW50c1IFdGFza3NSBXRvb2xzUgp0aW1lX3NwbGl0UgxvcGVuX2Fuc3dlcnNSB2Fuc3dlcnNSA2FsbBI4CgVzY29wZRgCIAEoCUIpukgmciRSAFIHY3VyYXRlZFIGdXNhYmxlUgR0ZXN0UglzeW50aGV0aWMSJwoOcmVzcG9uZGVudF9pZHMYAyADKAlCD7pIDJIBCRDoByIEcgIYKBIiCgZmb3JtYXQYBCABKAlCErpID3INUgBSA2NzdlIEanNvbiJiChdFeHBvcnRQbURhdGFzZXRSZXNwb25zZRIUCgxjb250ZW50X3R5cGUYASABKAkSEAoIZmlsZW5hbWUYAiABKAkSDAoEZGF0YRgDIAEoDBIRCglyb3dfY291bnQYBCABKAUiNwoWR2V0UG1JbnN0cnVtZW50UmVxdWVzdBIdCgxmb3JtX3ZlcnNpb24YASABKAlCB7pIBHICGEAiqgEKF0dldFBtSW5zdHJ1bWVudFJlc3BvbnNlEhQKDGZvcm1fdmVyc2lvbhgBIAEoCRIXCg9jb25zZW50X3ZlcnNpb24YAiABKAkSKwoKZGVmaW5pdGlvbhgDIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSMwoPZmlyc3Rfc2VydmVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCK5AQoVTGlzdFBtUmVtb3ZhbHNSZXF1ZXN0EjgKBXNjb3BlGAEgASgJQim6SCZyJFIAUgdjdXJhdGVkUgZ1c2FibGVSBHRlc3RSCXN5bnRoZXRpYxIpCgVzaW5jZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASHQoJcGFnZV9zaXplGAMgASgFQgq6SAcaBRj0AygAEhwKCnBhZ2VfdG9rZW4YBCABKAlCCLpIBXIDGIACImsKFkxpc3RQbVJlbW92YWxzUmVzcG9uc2USJQoEcm93cxgBIAMoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEhEKCXJvd19jb3VudBgDIAEoBTLoBQoNUG1EYXRhU2VydmljZRJ8ChFHZXRQbURhdGFNYW5pZmVzdBIjLmNhcmVlci52MS5HZXRQbURhdGFNYW5pZmVzdFJlcXVlc3QaJC5jYXJlZXIudjEuR2V0UG1EYXRhTWFuaWZlc3RSZXNwb25zZSIcgLUYBKC1GAKqtRgQcG13LnJlYWQuY3VyYXRlZBJ8ChFMaXN0UG1SZXNwb25kZW50cxIjLmNhcmVlci52MS5MaXN0UG1SZXNwb25kZW50c1JlcXVlc3QaJC5jYXJlZXIudjEuTGlzdFBtUmVzcG9uZGVudHNSZXNwb25zZSIcgLUYBKC1GAKqtRgQcG13LnJlYWQuY3VyYXRlZBJ2Cg9HZXRQbVJlc3BvbmRlbnQSIS5jYXJlZXIudjEuR2V0UG1SZXNwb25kZW50UmVxdWVzdBoiLmNhcmVlci52MS5HZXRQbVJlc3BvbmRlbnRSZXNwb25zZSIcgLUYBKC1GAKqtRgQcG13LnJlYWQuY3VyYXRlZBJ2Cg9FeHBvcnRQbURhdGFzZXQSIS5jYXJlZXIudjEuRXhwb3J0UG1EYXRhc2V0UmVxdWVzdBoiLmNhcmVlci52MS5FeHBvcnRQbURhdGFzZXRSZXNwb25zZSIcgLUYBKC1GAKqtRgQcG13LnJlYWQuY3VyYXRlZBJ2Cg9HZXRQbUluc3RydW1lbnQSIS5jYXJlZXIudjEuR2V0UG1JbnN0cnVtZW50UmVxdWVzdBoiLmNhcmVlci52MS5HZXRQbUluc3RydW1lbnRSZXNwb25zZSIcgLUYBKC1GAKqtRgQcG13LnJlYWQuY3VyYXRlZBJzCg5MaXN0UG1SZW1vdmFscxIgLmNhcmVlci52MS5MaXN0UG1SZW1vdmFsc1JlcXVlc3QaIS5jYXJlZXIudjEuTGlzdFBtUmVtb3ZhbHNSZXNwb25zZSIcgLUYBKC1GAKqtRgQcG13LnJlYWQuY3VyYXRlZEKlAQoNY29tLmNhcmVlci52MUILUG1EYXRhUHJvdG9QAVpCZ2l0aHViLmNvbS9yZWgzMzc2L2NhcmVlci1zaXRlL3NlcnZpY2VzL2FwaS9nZW4vY2FyZWVyL3YxO2NhcmVlcnYxogIDQ1hYqgIJQ2FyZWVyLlYxygIJQ2FyZWVyXFYx4gIVQ2FyZWVyXFYxXEdQQk1ldGFkYXRh6gIKQ2FyZWVyOjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_career_v1_options, file_google_protobuf_struct, file_google_protobuf_timestamp]);
+  fileDesc("ChdjYXJlZXIvdjEvcG1fZGF0YS5wcm90bxIJY2FyZWVyLnYxIhoKGEdldFBtRGF0YU1hbmlmZXN0UmVxdWVzdCLjAgoZR2V0UG1EYXRhTWFuaWZlc3RSZXNwb25zZRIlCgV0b2tlbhgBIAEoCzIWLmNhcmVlci52MS5QbURhdGFUb2tlbhIcChRjdXJyZW50X2Zvcm1fdmVyc2lvbhgCIAEoCRIfChdjdXJyZW50X2NvbnNlbnRfdmVyc2lvbhgDIAEoCRIVCg1mb3JtX3ZlcnNpb25zGAQgAygJEhgKEGNvbnNlbnRfdmVyc2lvbnMYBSADKAkSKgoIZGF0YXNldHMYBiADKAsyGC5jYXJlZXIudjEuUG1EYXRhRGF0YXNldBImCgZjb3VudHMYByADKAsyFi5jYXJlZXIudjEuUG1EYXRhQ291bnQSMgoObWF4X3VwZGF0ZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEicKBmxpbWl0cxgJIAEoCzIXLmNhcmVlci52MS5QbURhdGFMaW1pdHMiZwoLUG1EYXRhVG9rZW4SCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIOCgZzY29wZXMYAyADKAkSLgoKZXhwaXJlc19hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiLgoNUG1EYXRhRGF0YXNldBIMCgRuYW1lGAEgASgJEg8KB2NvbHVtbnMYAiADKAkiQQoLUG1EYXRhQ291bnQSDQoFc2NvcGUYASABKAkSDgoGc3RhdHVzGAIgASgJEhMKC3Jlc3BvbmRlbnRzGAMgASgFIrEBCgxQbURhdGFMaW1pdHMSGQoRZGVmYXVsdF9wYWdlX3NpemUYASABKAUSFQoNbWF4X3BhZ2Vfc2l6ZRgCIAEoBRIbChNyZXF1ZXN0c19wZXJfbWludXRlGAMgASgFEhoKEmV4cG9ydHNfcGVyX21pbnV0ZRgEIAEoBRIaChJtYXhfcmVzcG9uZGVudF9pZHMYBSABKAUSGgoSbWF4X3Jlc3BvbnNlX2J5dGVzGAYgASgFIuMBChhMaXN0UG1SZXNwb25kZW50c1JlcXVlc3QSOAoFc2NvcGUYASABKAlCKbpIJnIkUgBSB2N1cmF0ZWRSBnVzYWJsZVIEdGVzdFIJc3ludGhldGljEjEKDXVwZGF0ZWRfc2luY2UYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEh0KDGZvcm1fdmVyc2lvbhgDIAEoCUIHukgEcgIYQBIdCglwYWdlX3NpemUYBCABKAVCCrpIBxoFGPQDKAASHAoKcGFnZV90b2tlbhgFIAEoCUIIukgFcgMYgAIibgoZTGlzdFBtUmVzcG9uZGVudHNSZXNwb25zZRIlCgRyb3dzGAEgAygLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkSEQoJcm93X2NvdW50GAMgASgFIjoKFkdldFBtUmVzcG9uZGVudFJlcXVlc3QSIAoNcmVzcG9uZGVudF9pZBgBIAEoCUIJukgGcgQQARgoIkYKF0dldFBtUmVzcG9uZGVudFJlc3BvbnNlEisKCnJlc3BvbmRlbnQYASABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0IvoBChZFeHBvcnRQbURhdGFzZXRSZXF1ZXN0ElkKB2RhdGFzZXQYASABKAlCSLpIRXJDUgtyZXNwb25kZW50c1IFdGFza3NSBXRvb2xzUgp0aW1lX3NwbGl0UgxvcGVuX2Fuc3dlcnNSB2Fuc3dlcnNSA2FsbBI4CgVzY29wZRgCIAEoCUIpukgmciRSAFIHY3VyYXRlZFIGdXNhYmxlUgR0ZXN0UglzeW50aGV0aWMSJwoOcmVzcG9uZGVudF9pZHMYAyADKAlCD7pIDJIBCRDoByIEcgIYKBIiCgZmb3JtYXQYBCABKAlCErpID3INUgBSA2NzdlIEanNvbiJiChdFeHBvcnRQbURhdGFzZXRSZXNwb25zZRIUCgxjb250ZW50X3R5cGUYASABKAkSEAoIZmlsZW5hbWUYAiABKAkSDAoEZGF0YRgDIAEoDBIRCglyb3dfY291bnQYBCABKAUiNwoWR2V0UG1JbnN0cnVtZW50UmVxdWVzdBIdCgxmb3JtX3ZlcnNpb24YASABKAlCB7pIBHICGEAiqgEKF0dldFBtSW5zdHJ1bWVudFJlc3BvbnNlEhQKDGZvcm1fdmVyc2lvbhgBIAEoCRIXCg9jb25zZW50X3ZlcnNpb24YAiABKAkSKwoKZGVmaW5pdGlvbhgDIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSMwoPZmlyc3Rfc2VydmVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCK5AQoVTGlzdFBtUmVtb3ZhbHNSZXF1ZXN0EjgKBXNjb3BlGAEgASgJQim6SCZyJFIAUgdjdXJhdGVkUgZ1c2FibGVSBHRlc3RSCXN5bnRoZXRpYxIpCgVzaW5jZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASHQoJcGFnZV9zaXplGAMgASgFQgq6SAcaBRj0AygAEhwKCnBhZ2VfdG9rZW4YBCABKAlCCLpIBXIDGIACImsKFkxpc3RQbVJlbW92YWxzUmVzcG9uc2USJQoEcm93cxgBIAMoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEhEKCXJvd19jb3VudBgDIAEoBSKJAQoUR2V0UG1Db2RlYm9va1JlcXVlc3QSHQoMZm9ybV92ZXJzaW9uGAEgASgJQge6SARyAhhAEhgKB2RhdGFzZXQYAiABKAlCB7pIBHICGCASOAoFc2NvcGUYAyABKAlCKbpIJnIkUgBSB2N1cmF0ZWRSBnVzYWJsZVIEdGVzdFIJc3ludGhldGljIvIBChVHZXRQbUNvZGVib29rUmVzcG9uc2USGAoQY29kZWJvb2tfdmVyc2lvbhgBIAEoCRIUCgxmb3JtX3ZlcnNpb24YAiABKAkSNwoNZm9ybV92ZXJzaW9ucxgDIAMoCzIgLmNhcmVlci52MS5QbUNvZGVib29rRm9ybVZlcnNpb24SFgoObWluX2dyb3VwX3NpemUYBCABKAUSLgoIZGF0YXNldHMYBSADKAsyHC5jYXJlZXIudjEuUG1Db2RlYm9va0RhdGFzZXQSKAoFaXRlbXMYBiADKAsyGS5jYXJlZXIudjEuUG1Db2RlYm9va0l0ZW0i2AEKFVBtQ29kZWJvb2tGb3JtVmVyc2lvbhIUCgxmb3JtX3ZlcnNpb24YASABKAkSFwoPY29uc2VudF92ZXJzaW9uGAIgASgJEjMKD2ZpcnN0X3NlcnZlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASNQoRbGFzdF9zdWJtaXR0ZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhMKC3Jlc3BvbmRlbnRzGAUgASgFEg8KB2N1cnJlbnQYBiABKAgiZAoRUG1Db2RlYm9va0RhdGFzZXQSDAoEbmFtZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCRIsCgdjb2x1bW5zGAMgAygLMhsuY2FyZWVyLnYxLlBtQ29kZWJvb2tDb2x1bW4iqwIKEFBtQ29kZWJvb2tDb2x1bW4SDAoEbmFtZRgBIAEoCRIMCgR0eXBlGAIgASgJEhAKCG51bGxhYmxlGAMgASgIEhMKC2Rlc2NyaXB0aW9uGAQgASgJEi4KDmFsbG93ZWRfdmFsdWVzGAUgAygLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlEg8KB29yZGVyZWQYBiABKAgSEAoIc29ydGFibGUYByABKAgSEgoKZmlsdGVyYWJsZRgIIAEoCBIRCglncm91cGFibGUYCSABKAgSEQoJb3BlcmF0b3JzGAogAygJEhEKCWZyZWVfdGV4dBgLIAEoCBITCgtpZGVudGlmeWluZxgMIAEoCBINCgVzY29wZRgNIAEoCRIQCghtZWFzdXJlcxgOIAMoCSJoCg5QbUNvZGVib29rSXRlbRIUCgxjYW5vbmljYWxfaWQYASABKAkSDAoEa2luZBgCIAEoCRIyCgh2ZXJzaW9ucxgDIAMoCzIgLmNhcmVlci52MS5QbUNvZGVib29rSXRlbVZlcnNpb24iugEKFVBtQ29kZWJvb2tJdGVtVmVyc2lvbhIUCgxmb3JtX3ZlcnNpb24YASABKAkSDwoHaXRlbV9pZBgCIAEoCRIMCgR0ZXh0GAMgASgJEg4KBmNoYW5nZRgEIAEoCRISCgpzZWN0aW9uX2lkGAUgASgJEg0KBWdyb3VwGAYgASgJEhIKCmhvdXJzX3VuaXQYByABKAkSDwoHb3B0aW9ucxgIIAMoCRIUCgxhc2tzX3Byb2R1Y3QYCSABKAgy2gYKDVBtRGF0YVNlcnZpY2USfAoRR2V0UG1EYXRhTWFuaWZlc3QSIy5jYXJlZXIudjEuR2V0UG1EYXRhTWFuaWZlc3RSZXF1ZXN0GiQuY2FyZWVyLnYxLkdldFBtRGF0YU1hbmlmZXN0UmVzcG9uc2UiHIC1GASgtRgCqrUYEHBtdy5yZWFkLmN1cmF0ZWQSfAoRTGlzdFBtUmVzcG9uZGVudHMSIy5jYXJlZXIudjEuTGlzdFBtUmVzcG9uZGVudHNSZXF1ZXN0GiQuY2FyZWVyLnYxLkxpc3RQbVJlc3BvbmRlbnRzUmVzcG9uc2UiHIC1GASgtRgCqrUYEHBtdy5yZWFkLmN1cmF0ZWQSdgoPR2V0UG1SZXNwb25kZW50EiEuY2FyZWVyLnYxLkdldFBtUmVzcG9uZGVudFJlcXVlc3QaIi5jYXJlZXIudjEuR2V0UG1SZXNwb25kZW50UmVzcG9uc2UiHIC1GASgtRgCqrUYEHBtdy5yZWFkLmN1cmF0ZWQSdgoPRXhwb3J0UG1EYXRhc2V0EiEuY2FyZWVyLnYxLkV4cG9ydFBtRGF0YXNldFJlcXVlc3QaIi5jYXJlZXIudjEuRXhwb3J0UG1EYXRhc2V0UmVzcG9uc2UiHIC1GASgtRgCqrUYEHBtdy5yZWFkLmN1cmF0ZWQSdgoPR2V0UG1JbnN0cnVtZW50EiEuY2FyZWVyLnYxLkdldFBtSW5zdHJ1bWVudFJlcXVlc3QaIi5jYXJlZXIudjEuR2V0UG1JbnN0cnVtZW50UmVzcG9uc2UiHIC1GASgtRgCqrUYEHBtdy5yZWFkLmN1cmF0ZWQScwoOTGlzdFBtUmVtb3ZhbHMSIC5jYXJlZXIudjEuTGlzdFBtUmVtb3ZhbHNSZXF1ZXN0GiEuY2FyZWVyLnYxLkxpc3RQbVJlbW92YWxzUmVzcG9uc2UiHIC1GASgtRgCqrUYEHBtdy5yZWFkLmN1cmF0ZWQScAoNR2V0UG1Db2RlYm9vaxIfLmNhcmVlci52MS5HZXRQbUNvZGVib29rUmVxdWVzdBogLmNhcmVlci52MS5HZXRQbUNvZGVib29rUmVzcG9uc2UiHIC1GASgtRgCqrUYEHBtdy5yZWFkLmN1cmF0ZWRCpQEKDWNvbS5jYXJlZXIudjFCC1BtRGF0YVByb3RvUAFaQmdpdGh1Yi5jb20vcmVoMzM3Ni9jYXJlZXItc2l0ZS9zZXJ2aWNlcy9hcGkvZ2VuL2NhcmVlci92MTtjYXJlZXJ2MaICA0NYWKoCCUNhcmVlci5WMcoCCUNhcmVlclxWMeICFUNhcmVlclxWMVxHUEJNZXRhZGF0YeoCCkNhcmVlcjo6VjFiBnByb3RvMw", [file_buf_validate_validate, file_career_v1_options, file_google_protobuf_struct, file_google_protobuf_timestamp]);
 
 /**
  * Asks for the manifest; takes nothing.
@@ -664,6 +664,434 @@ export const ListPmRemovalsResponseSchema: GenMessage<ListPmRemovalsResponse> = 
   messageDesc(file_career_v1_pm_data, 15);
 
 /**
+ * Asks for the codebook.
+ *
+ * @generated from message career.v1.GetPmCodebookRequest
+ */
+export type GetPmCodebookRequest = Message<"career.v1.GetPmCodebookRequest"> & {
+  /**
+   * The form version whose answer lists (roles, firm sizes, task ids
+   * and the rest) the columns give; empty for the one the survey
+   * serves now. Not found when no such version is stored or served.
+   *
+   * @generated from field: string form_version = 1;
+   */
+  formVersion: string;
+
+  /**
+   * One dataset to describe; empty for all six.
+   *
+   * @generated from field: string dataset = 2;
+   */
+  dataset: string;
+
+  /**
+   * The scope the form versions' respondent counts are taken at:
+   * curated (the default), usable or test (`synthetic` is accepted as
+   * its old name). Refused with permission_denied when the token lacks
+   * the scope.
+   *
+   * @generated from field: string scope = 3;
+   */
+  scope: string;
+};
+
+/**
+ * Describes the message career.v1.GetPmCodebookRequest.
+ * Use `create(GetPmCodebookRequestSchema)` to create a new message.
+ */
+export const GetPmCodebookRequestSchema: GenMessage<GetPmCodebookRequest> = /*@__PURE__*/
+  messageDesc(file_career_v1_pm_data, 16);
+
+/**
+ * The codebook.
+ *
+ * @generated from message career.v1.GetPmCodebookResponse
+ */
+export type GetPmCodebookResponse = Message<"career.v1.GetPmCodebookResponse"> & {
+  /**
+   * Which codebook this is. It changes whenever a dataset gains or
+   * loses a column, or a column's type or rules change, so a cached
+   * copy can be checked.
+   *
+   * @generated from field: string codebook_version = 1;
+   */
+  codebookVersion: string;
+
+  /**
+   * The form version the columns' answer lists come from.
+   *
+   * @generated from field: string form_version = 2;
+   */
+  formVersion: string;
+
+  /**
+   * Every form version stored, oldest first, then the one served now if
+   * no response has been stored under it yet.
+   *
+   * @generated from field: repeated career.v1.PmCodebookFormVersion form_versions = 3;
+   */
+  formVersions: PmCodebookFormVersion[];
+
+  /**
+   * The fewest respondents a group may hold before a grouped query
+   * hides its figures (PMD_MIN_GROUP_SIZE).
+   *
+   * @generated from field: int32 min_group_size = 4;
+   */
+  minGroupSize: number;
+
+  /**
+   * The datasets asked for, in the manifest's order.
+   *
+   * @generated from field: repeated career.v1.PmCodebookDataset datasets = 5;
+   */
+  datasets: PmCodebookDataset[];
+
+  /**
+   * Every item any form version has asked, by canonical id, in the
+   * order of the newest version that asks it.
+   *
+   * @generated from field: repeated career.v1.PmCodebookItem items = 6;
+   */
+  items: PmCodebookItem[];
+};
+
+/**
+ * Describes the message career.v1.GetPmCodebookResponse.
+ * Use `create(GetPmCodebookResponseSchema)` to create a new message.
+ */
+export const GetPmCodebookResponseSchema: GenMessage<GetPmCodebookResponse> = /*@__PURE__*/
+  messageDesc(file_career_v1_pm_data, 17);
+
+/**
+ * One form version.
+ *
+ * @generated from message career.v1.PmCodebookFormVersion
+ */
+export type PmCodebookFormVersion = Message<"career.v1.PmCodebookFormVersion"> & {
+  /**
+   * The form version.
+   *
+   * @generated from field: string form_version = 1;
+   */
+  formVersion: string;
+
+  /**
+   * The consent version served with it.
+   *
+   * @generated from field: string consent_version = 2;
+   */
+  consentVersion: string;
+
+  /**
+   * When a response was first stored under it; unset for the version
+   * served now before any response is stored under it.
+   *
+   * @generated from field: google.protobuf.Timestamp first_served_at = 3;
+   */
+  firstServedAt?: Timestamp | undefined;
+
+  /**
+   * When the last respondent at the request's scope submitted under it;
+   * unset when there are none.
+   *
+   * @generated from field: google.protobuf.Timestamp last_submitted_at = 4;
+   */
+  lastSubmittedAt?: Timestamp | undefined;
+
+  /**
+   * Respondents at the request's scope who answered it.
+   *
+   * @generated from field: int32 respondents = 5;
+   */
+  respondents: number;
+
+  /**
+   * Whether it is the version the survey serves now.
+   *
+   * @generated from field: bool current = 6;
+   */
+  current: boolean;
+};
+
+/**
+ * Describes the message career.v1.PmCodebookFormVersion.
+ * Use `create(PmCodebookFormVersionSchema)` to create a new message.
+ */
+export const PmCodebookFormVersionSchema: GenMessage<PmCodebookFormVersion> = /*@__PURE__*/
+  messageDesc(file_career_v1_pm_data, 18);
+
+/**
+ * One dataset's columns.
+ *
+ * @generated from message career.v1.PmCodebookDataset
+ */
+export type PmCodebookDataset = Message<"career.v1.PmCodebookDataset"> & {
+  /**
+   * The dataset's name, as ExportPmDataset takes it.
+   *
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * What one row is.
+   *
+   * @generated from field: string description = 2;
+   */
+  description: string;
+
+  /**
+   * Its columns, in the order a row carries them.
+   *
+   * @generated from field: repeated career.v1.PmCodebookColumn columns = 3;
+   */
+  columns: PmCodebookColumn[];
+};
+
+/**
+ * Describes the message career.v1.PmCodebookDataset.
+ * Use `create(PmCodebookDatasetSchema)` to create a new message.
+ */
+export const PmCodebookDatasetSchema: GenMessage<PmCodebookDataset> = /*@__PURE__*/
+  messageDesc(file_career_v1_pm_data, 19);
+
+/**
+ * One column of a dataset.
+ *
+ * @generated from message career.v1.PmCodebookColumn
+ */
+export type PmCodebookColumn = Message<"career.v1.PmCodebookColumn"> & {
+  /**
+   * The column's name, as rows and CSV headers carry it.
+   *
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * string, int, number, bool, time (RFC 3339, UTC) or enum.
+   *
+   * @generated from field: string type = 2;
+   */
+  type: string;
+
+  /**
+   * Whether a value can be null. An empty string is a value: a
+   * question asked and left blank.
+   *
+   * @generated from field: bool nullable = 3;
+   */
+  nullable: boolean;
+
+  /**
+   * What it holds.
+   *
+   * @generated from field: string description = 4;
+   */
+  description: string;
+
+  /**
+   * The values it can hold, when there is a fixed list, in the form's
+   * order. A value outside it is not an error, only nothing matches.
+   *
+   * @generated from field: repeated google.protobuf.Value allowed_values = 5;
+   */
+  allowedValues: Value[];
+
+  /**
+   * Whether allowed_values has an order (a range, such as firm size)
+   * that comparisons and sorts follow rather than the alphabet.
+   *
+   * @generated from field: bool ordered = 6;
+   */
+  ordered: boolean;
+
+  /**
+   * Whether rows can be sorted on it.
+   *
+   * @generated from field: bool sortable = 7;
+   */
+  sortable: boolean;
+
+  /**
+   * Whether rows can be filtered on it.
+   *
+   * @generated from field: bool filterable = 8;
+   */
+  filterable: boolean;
+
+  /**
+   * Whether rows can be grouped on it. Never for user_id or free text.
+   *
+   * @generated from field: bool groupable = 9;
+   */
+  groupable: boolean;
+
+  /**
+   * The filter operators it takes.
+   *
+   * @generated from field: repeated string operators = 10;
+   */
+  operators: string[];
+
+  /**
+   * Whether it is text the respondent typed, which may name people or
+   * places and is never a group key.
+   *
+   * @generated from field: bool free_text = 11;
+   */
+  freeText: boolean;
+
+  /**
+   * Whether it can identify a respondent or their firm on its own.
+   *
+   * @generated from field: bool identifying = 12;
+   */
+  identifying: boolean;
+
+  /**
+   * The token scope needed to read it.
+   *
+   * @generated from field: string scope = 13;
+   */
+  scope: string;
+
+  /**
+   * The measures a grouped query can take of it.
+   *
+   * @generated from field: repeated string measures = 14;
+   */
+  measures: string[];
+};
+
+/**
+ * Describes the message career.v1.PmCodebookColumn.
+ * Use `create(PmCodebookColumnSchema)` to create a new message.
+ */
+export const PmCodebookColumnSchema: GenMessage<PmCodebookColumn> = /*@__PURE__*/
+  messageDesc(file_career_v1_pm_data, 20);
+
+/**
+ * One item the survey has asked, across every form version.
+ *
+ * @generated from message career.v1.PmCodebookItem
+ */
+export type PmCodebookItem = Message<"career.v1.PmCodebookItem"> & {
+  /**
+   * The id it keeps in every version and carries in every child
+   * dataset's canonical_id column: its kind and its id, as task.D01,
+   * tool.T01, time_split.S1, question.Q1 or profile.role. Never reused.
+   *
+   * @generated from field: string canonical_id = 1;
+   */
+  canonicalId: string;
+
+  /**
+   * task, tool, time_split, question or profile.
+   *
+   * @generated from field: string kind = 2;
+   */
+  kind: string;
+
+  /**
+   * The item in each form version from the first that asked it, oldest
+   * first, ending with a removed entry if a version dropped it.
+   *
+   * @generated from field: repeated career.v1.PmCodebookItemVersion versions = 3;
+   */
+  versions: PmCodebookItemVersion[];
+};
+
+/**
+ * Describes the message career.v1.PmCodebookItem.
+ * Use `create(PmCodebookItemSchema)` to create a new message.
+ */
+export const PmCodebookItemSchema: GenMessage<PmCodebookItem> = /*@__PURE__*/
+  messageDesc(file_career_v1_pm_data, 21);
+
+/**
+ * One item as one form version asked it.
+ *
+ * @generated from message career.v1.PmCodebookItemVersion
+ */
+export type PmCodebookItemVersion = Message<"career.v1.PmCodebookItemVersion"> & {
+  /**
+   * The form version.
+   *
+   * @generated from field: string form_version = 1;
+   */
+  formVersion: string;
+
+  /**
+   * Its id in that version: task_id, tool_id, split_id, question_id or,
+   * for a profile field, its column.
+   *
+   * @generated from field: string item_id = 2;
+   */
+  itemId: string;
+
+  /**
+   * What the respondent read; empty when removed.
+   *
+   * @generated from field: string text = 3;
+   */
+  text: string;
+
+  /**
+   * Against the version before: added, same, reworded (its text, hours
+   * unit, options or product question differ), moved (only its section
+   * or group differs) or removed.
+   *
+   * @generated from field: string change = 4;
+   */
+  change: string;
+
+  /**
+   * For a task, its section's id.
+   *
+   * @generated from field: string section_id = 5;
+   */
+  sectionId: string;
+
+  /**
+   * For a task, the group it sits in; empty when none.
+   *
+   * @generated from field: string group = 6;
+   */
+  group: string;
+
+  /**
+   * For a task, what its hours are counted in.
+   *
+   * @generated from field: string hours_unit = 7;
+   */
+  hoursUnit: string;
+
+  /**
+   * For a profile field with a fixed list, the answers offered.
+   *
+   * @generated from field: repeated string options = 8;
+   */
+  options: string[];
+
+  /**
+   * For a tool, whether the form asks which product.
+   *
+   * @generated from field: bool asks_product = 9;
+   */
+  asksProduct: boolean;
+};
+
+/**
+ * Describes the message career.v1.PmCodebookItemVersion.
+ * Use `create(PmCodebookItemVersionSchema)` to create a new message.
+ */
+export const PmCodebookItemVersionSchema: GenMessage<PmCodebookItemVersion> = /*@__PURE__*/
+  messageDesc(file_career_v1_pm_data, 22);
+
+/**
  * Reads the PM workflow review's curated datasets with a service token.
  *
  * @generated from service career.v1.PmDataService
@@ -739,6 +1167,21 @@ export const PmDataService: GenService<{
     methodKind: "unary";
     input: typeof ListPmRemovalsRequestSchema;
     output: typeof ListPmRemovalsResponseSchema;
+  },
+  /**
+   * The codebook: what can be read and how to read it across form
+   * versions. Every dataset's columns with their type, the answers they
+   * can hold and what a query may do with them; every form version
+   * stored, with how many respondents answered it; and every item the
+   * survey has asked, by a canonical id that keeps one meaning in every
+   * version, marked added, same, reworded, moved or removed in each.
+   *
+   * @generated from rpc career.v1.PmDataService.GetPmCodebook
+   */
+  getPmCodebook: {
+    methodKind: "unary";
+    input: typeof GetPmCodebookRequestSchema;
+    output: typeof GetPmCodebookResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_career_v1_pm_data, 0);

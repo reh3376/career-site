@@ -77,6 +77,9 @@ const (
 	// PmDataServiceListPmRemovalsProcedure is the fully-qualified name of the PmDataService's
 	// ListPmRemovals RPC.
 	PmDataServiceListPmRemovalsProcedure = "/career.v1.PmDataService/ListPmRemovals"
+	// PmDataServiceGetPmCodebookProcedure is the fully-qualified name of the PmDataService's
+	// GetPmCodebook RPC.
+	PmDataServiceGetPmCodebookProcedure = "/career.v1.PmDataService/GetPmCodebook"
 )
 
 // PmDataServiceClient is a client for the career.v1.PmDataService service.
@@ -104,6 +107,13 @@ type PmDataServiceClient interface {
 	// respondent's request, and responses that were readable at a scope
 	// and no longer are. An id and a time, nothing else.
 	ListPmRemovals(context.Context, *connect.Request[v1.ListPmRemovalsRequest]) (*connect.Response[v1.ListPmRemovalsResponse], error)
+	// The codebook: what can be read and how to read it across form
+	// versions. Every dataset's columns with their type, the answers they
+	// can hold and what a query may do with them; every form version
+	// stored, with how many respondents answered it; and every item the
+	// survey has asked, by a canonical id that keeps one meaning in every
+	// version, marked added, same, reworded, moved or removed in each.
+	GetPmCodebook(context.Context, *connect.Request[v1.GetPmCodebookRequest]) (*connect.Response[v1.GetPmCodebookResponse], error)
 }
 
 // NewPmDataServiceClient constructs a client for the career.v1.PmDataService service. By default,
@@ -153,6 +163,12 @@ func NewPmDataServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(pmDataServiceMethods.ByName("ListPmRemovals")),
 			connect.WithClientOptions(opts...),
 		),
+		getPmCodebook: connect.NewClient[v1.GetPmCodebookRequest, v1.GetPmCodebookResponse](
+			httpClient,
+			baseURL+PmDataServiceGetPmCodebookProcedure,
+			connect.WithSchema(pmDataServiceMethods.ByName("GetPmCodebook")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -164,6 +180,7 @@ type pmDataServiceClient struct {
 	exportPmDataset   *connect.Client[v1.ExportPmDatasetRequest, v1.ExportPmDatasetResponse]
 	getPmInstrument   *connect.Client[v1.GetPmInstrumentRequest, v1.GetPmInstrumentResponse]
 	listPmRemovals    *connect.Client[v1.ListPmRemovalsRequest, v1.ListPmRemovalsResponse]
+	getPmCodebook     *connect.Client[v1.GetPmCodebookRequest, v1.GetPmCodebookResponse]
 }
 
 // GetPmDataManifest calls career.v1.PmDataService.GetPmDataManifest.
@@ -196,6 +213,11 @@ func (c *pmDataServiceClient) ListPmRemovals(ctx context.Context, req *connect.R
 	return c.listPmRemovals.CallUnary(ctx, req)
 }
 
+// GetPmCodebook calls career.v1.PmDataService.GetPmCodebook.
+func (c *pmDataServiceClient) GetPmCodebook(ctx context.Context, req *connect.Request[v1.GetPmCodebookRequest]) (*connect.Response[v1.GetPmCodebookResponse], error) {
+	return c.getPmCodebook.CallUnary(ctx, req)
+}
+
 // PmDataServiceHandler is an implementation of the career.v1.PmDataService service.
 type PmDataServiceHandler interface {
 	// Says what there is to read: the token's own name, scopes and
@@ -221,6 +243,13 @@ type PmDataServiceHandler interface {
 	// respondent's request, and responses that were readable at a scope
 	// and no longer are. An id and a time, nothing else.
 	ListPmRemovals(context.Context, *connect.Request[v1.ListPmRemovalsRequest]) (*connect.Response[v1.ListPmRemovalsResponse], error)
+	// The codebook: what can be read and how to read it across form
+	// versions. Every dataset's columns with their type, the answers they
+	// can hold and what a query may do with them; every form version
+	// stored, with how many respondents answered it; and every item the
+	// survey has asked, by a canonical id that keeps one meaning in every
+	// version, marked added, same, reworded, moved or removed in each.
+	GetPmCodebook(context.Context, *connect.Request[v1.GetPmCodebookRequest]) (*connect.Response[v1.GetPmCodebookResponse], error)
 }
 
 // NewPmDataServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -266,6 +295,12 @@ func NewPmDataServiceHandler(svc PmDataServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(pmDataServiceMethods.ByName("ListPmRemovals")),
 		connect.WithHandlerOptions(opts...),
 	)
+	pmDataServiceGetPmCodebookHandler := connect.NewUnaryHandler(
+		PmDataServiceGetPmCodebookProcedure,
+		svc.GetPmCodebook,
+		connect.WithSchema(pmDataServiceMethods.ByName("GetPmCodebook")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/career.v1.PmDataService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case PmDataServiceGetPmDataManifestProcedure:
@@ -280,6 +315,8 @@ func NewPmDataServiceHandler(svc PmDataServiceHandler, opts ...connect.HandlerOp
 			pmDataServiceGetPmInstrumentHandler.ServeHTTP(w, r)
 		case PmDataServiceListPmRemovalsProcedure:
 			pmDataServiceListPmRemovalsHandler.ServeHTTP(w, r)
+		case PmDataServiceGetPmCodebookProcedure:
+			pmDataServiceGetPmCodebookHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -311,4 +348,8 @@ func (UnimplementedPmDataServiceHandler) GetPmInstrument(context.Context, *conne
 
 func (UnimplementedPmDataServiceHandler) ListPmRemovals(context.Context, *connect.Request[v1.ListPmRemovalsRequest]) (*connect.Response[v1.ListPmRemovalsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("career.v1.PmDataService.ListPmRemovals is not implemented"))
+}
+
+func (UnimplementedPmDataServiceHandler) GetPmCodebook(context.Context, *connect.Request[v1.GetPmCodebookRequest]) (*connect.Response[v1.GetPmCodebookResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("career.v1.PmDataService.GetPmCodebook is not implemented"))
 }

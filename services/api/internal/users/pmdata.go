@@ -188,6 +188,60 @@ func (r *Repo) PMWInstrument(ctx context.Context, formVersion string) (*PMWStore
 	return &in, nil
 }
 
+// PMWInstruments is every stored instrument, oldest first: the order
+// the codebook compares versions in.
+func (r *Repo) PMWInstruments(ctx context.Context) ([]PMWStoredInstrument, error) {
+	rows, err := r.pool.Query(ctx, `
+    SELECT form_version, consent_version, definition, first_served_at
+      FROM pmw_instruments
+     ORDER BY first_served_at, form_version`)
+	if err != nil {
+		return nil, fmt.Errorf("pm data: instruments: %w", err)
+	}
+	defer rows.Close()
+	var out []PMWStoredInstrument
+	for rows.Next() {
+		var in PMWStoredInstrument
+		if err := rows.Scan(&in.FormVersion, &in.ConsentVersion, &in.Definition, &in.FirstServedAt); err != nil {
+			return nil, fmt.Errorf("pm data: instruments row: %w", err)
+		}
+		out = append(out, in)
+	}
+	return out, rows.Err()
+}
+
+// PMWVersionCount is how many respondents readable at a scope answered
+// one form version, and when the last of them submitted.
+type PMWVersionCount struct {
+	Respondents     int
+	LastSubmittedAt time.Time
+}
+
+// PMWVersionCounts is respondents by form version at one scope.
+func (r *Repo) PMWVersionCounts(ctx context.Context, scope string) (map[string]PMWVersionCount, error) {
+	_, filter, err := pmworkflow.DataScopeFilter(scope)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.pool.Query(ctx, `
+    SELECT form_version, count(*), max(submitted_at)
+      FROM v_pmw_respondents WHERE (`+filter+`) GROUP BY 1`)
+	if err != nil {
+		return nil, fmt.Errorf("pm data: version counts: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]PMWVersionCount{}
+	for rows.Next() {
+		var v string
+		var c PMWVersionCount
+		if err := rows.Scan(&v, &c.Respondents, &c.LastSubmittedAt); err != nil {
+			return nil, fmt.Errorf("pm data: version counts row: %w", err)
+		}
+		out[v] = c
+	}
+	return out, rows.Err()
+}
+
 // PMWRemovals is one page of the ids that have left a scope, oldest
 // first: user_id, removed_at and reason, and nothing else.
 func (r *Repo) PMWRemovals(

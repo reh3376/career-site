@@ -38,7 +38,7 @@ import (
 // builds it: routes(), the interceptors NewGuards wires, the real
 // handlers and Postgres. Nothing is called directly, because each
 // promise this API makes is a promise about the whole path: that a
-// token opens six procedures and no others, that a session opens none
+// token opens seven procedures and no others, that a session opens none
 // of them, that an excluded response cannot be reached by any request,
 // and that every call leaves a row naming the token that made it.
 
@@ -49,6 +49,7 @@ const (
 	pmdExport      = "/career.v1.PmDataService/ExportPmDataset"
 	pmdInstrument  = "/career.v1.PmDataService/GetPmInstrument"
 	pmdRemovals    = "/career.v1.PmDataService/ListPmRemovals"
+	pmdCodebook    = "/career.v1.PmDataService/GetPmCodebook"
 	adminCreate    = "/career.v1.AdminService/CreateServiceToken"
 	adminListToken = "/career.v1.AdminService/ListServiceTokens"
 	adminRevoke    = "/career.v1.AdminService/RevokeServiceToken"
@@ -572,8 +573,8 @@ func TestAnAdminSessionOpensNoServiceProcedure(t *testing.T) {
 			t.Errorf("%s answered an admin session with %d %s", procedure, r.status, r.body)
 		}
 	}
-	if tried != 6 {
-		t.Fatalf("%d SERVICE procedures tried, want 6", tried)
+	if tried != 7 {
+		t.Fatalf("%d SERVICE procedures tried, want 7", tried)
 	}
 }
 
@@ -838,6 +839,7 @@ func TestATokenIsRefusedAScopeItDoesNotHold(t *testing.T) {
 			"list":     w.call(pmdList, map[string]any{"scope": scope}, bearer(token)...),
 			"export":   w.call(pmdExport, map[string]any{"dataset": "tasks", "scope": scope}, bearer(token)...),
 			"removals": w.call(pmdRemovals, map[string]any{"scope": scope}, bearer(token)...),
+			"codebook": w.call(pmdCodebook, map[string]any{"scope": scope}, bearer(token)...),
 		} {
 			if r.status != http.StatusForbidden || r.code != "permission_denied" {
 				t.Errorf("%s at %s: %d %s", name, scope, r.status, r.body)
@@ -855,8 +857,8 @@ func TestATokenIsRefusedAScopeItDoesNotHold(t *testing.T) {
 			denied++
 		}
 	}
-	if denied != 9 {
-		t.Errorf("%d refusals recorded, want 9: %v", denied, rows)
+	if denied != 12 {
+		t.Errorf("%d refusals recorded, want 12: %v", denied, rows)
 	}
 	// Its own scope still works, and its manifest counts only that.
 	m := w.call(pmdManifest, map[string]any{}, bearer(token)...)
@@ -1182,11 +1184,13 @@ func TestEveryCallLeavesOneAuditRowAgainstItsToken(t *testing.T) {
 	w.call(pmdExport, map[string]any{"dataset": "nope"}, bearer(token)...)
 	w.call(pmdInstrument, map[string]any{"formVersion": w.form}, bearer(token)...)
 	w.call(pmdRemovals, map[string]any{}, bearer(token)...)
+	w.call(pmdCodebook, map[string]any{"dataset": "tasks"}, bearer(token)...)
+	w.call(pmdCodebook, map[string]any{"formVersion": "no-such-version"}, bearer(token)...)
 
 	want := []string{
 		"GetPmDataManifest ok", "ListPmRespondents ok", "GetPmRespondent ok", "GetPmRespondent not_found",
 		"ExportPmDataset ok", "ExportPmDataset permission_denied", "ExportPmDataset invalid_argument",
-		"GetPmInstrument ok", "ListPmRemovals ok",
+		"GetPmInstrument ok", "ListPmRemovals ok", "GetPmCodebook ok", "GetPmCodebook not_found",
 	}
 	if got := w.auditRows(id); !same(got, want) {
 		t.Fatalf("audit rows:\n  got  %v\n  want %v", got, want)
@@ -1354,7 +1358,7 @@ func TestTheKillSwitchRefusesEveryMethod(t *testing.T) {
 		tried++
 		// A body each procedure can take: the shape of a request is
 		// judged before the switch is (strictjson.go), so one body for
-		// all six would be refused as malformed by five of them.
+		// all seven would be refused as malformed by most of them.
 		body := map[string]any{}
 		switch procedure {
 		case pmdGet:
@@ -1370,12 +1374,12 @@ func TestTheKillSwitchRefusesEveryMethod(t *testing.T) {
 			t.Errorf("%s returned data while switched off: %s", procedure, r.body)
 		}
 	}
-	if tried != 6 {
-		t.Fatalf("%d SERVICE procedures tried, want 6", tried)
+	if tried != 7 {
+		t.Fatalf("%d SERVICE procedures tried, want 7", tried)
 	}
 	rows := w.auditRows(id)
-	if len(rows) != 6 {
-		t.Fatalf("%d audit rows, want 6: %v", len(rows), rows)
+	if len(rows) != 7 {
+		t.Fatalf("%d audit rows, want 7: %v", len(rows), rows)
 	}
 	for _, row := range rows {
 		if !strings.HasSuffix(row, " unavailable") {

@@ -83,6 +83,17 @@ service PmDataService {
     option (career.v1.audit) = AUDIT_LEVEL_RECORDED;
     option (career.v1.service_scope) = "pmw.read.curated";
   }
+  // The codebook: what can be read and how to read it across form
+  // versions. Every dataset's columns with their type, the answers they
+  // can hold and what a query may do with them; every form version
+  // stored, with how many respondents answered it; and every item the
+  // survey has asked, by a canonical id that keeps one meaning in every
+  // version, marked added, same, reworded, moved or removed in each.
+  rpc GetPmCodebook(GetPmCodebookRequest) returns (GetPmCodebookResponse) {
+    option (career.v1.auth) = AUTH_LEVEL_SERVICE;
+    option (career.v1.audit) = AUDIT_LEVEL_RECORDED;
+    option (career.v1.service_scope) = "pmw.read.curated";
+  }
 }
 
 // Asks for the manifest; takes nothing.
@@ -326,4 +337,150 @@ message ListPmRemovalsResponse {
   string next_page_token = 2;
   // Rows in this page.
   int32 row_count = 3;
+}
+
+// Asks for the codebook.
+message GetPmCodebookRequest {
+  // The form version whose answer lists (roles, firm sizes, task ids
+  // and the rest) the columns give; empty for the one the survey
+  // serves now. Not found when no such version is stored or served.
+  string form_version = 1 [(buf.validate.field).string.max_len = 64];
+  // One dataset to describe; empty for all six.
+  string dataset = 2 [(buf.validate.field).string.max_len = 32];
+  // The scope the form versions' respondent counts are taken at:
+  // curated (the default), usable or test (`synthetic` is accepted as
+  // its old name). Refused with permission_denied when the token lacks
+  // the scope.
+  string scope = 3 [(buf.validate.field).string = {
+    in: [
+      "",
+      "curated",
+      "usable",
+      "test",
+      "synthetic"
+    ]
+  }];
+}
+
+// The codebook.
+message GetPmCodebookResponse {
+  // Which codebook this is. It changes whenever a dataset gains or
+  // loses a column, or a column's type or rules change, so a cached
+  // copy can be checked.
+  string codebook_version = 1;
+  // The form version the columns' answer lists come from.
+  string form_version = 2;
+  // Every form version stored, oldest first, then the one served now if
+  // no response has been stored under it yet.
+  repeated PmCodebookFormVersion form_versions = 3;
+  // The fewest respondents a group may hold before a grouped query
+  // hides its figures (PMD_MIN_GROUP_SIZE).
+  int32 min_group_size = 4;
+  // The datasets asked for, in the manifest's order.
+  repeated PmCodebookDataset datasets = 5;
+  // Every item any form version has asked, by canonical id, in the
+  // order of the newest version that asks it.
+  repeated PmCodebookItem items = 6;
+}
+
+// One form version.
+message PmCodebookFormVersion {
+  // The form version.
+  string form_version = 1;
+  // The consent version served with it.
+  string consent_version = 2;
+  // When a response was first stored under it; unset for the version
+  // served now before any response is stored under it.
+  google.protobuf.Timestamp first_served_at = 3;
+  // When the last respondent at the request's scope submitted under it;
+  // unset when there are none.
+  google.protobuf.Timestamp last_submitted_at = 4;
+  // Respondents at the request's scope who answered it.
+  int32 respondents = 5;
+  // Whether it is the version the survey serves now.
+  bool current = 6;
+}
+
+// One dataset's columns.
+message PmCodebookDataset {
+  // The dataset's name, as ExportPmDataset takes it.
+  string name = 1;
+  // What one row is.
+  string description = 2;
+  // Its columns, in the order a row carries them.
+  repeated PmCodebookColumn columns = 3;
+}
+
+// One column of a dataset.
+message PmCodebookColumn {
+  // The column's name, as rows and CSV headers carry it.
+  string name = 1;
+  // string, int, number, bool, time (RFC 3339, UTC) or enum.
+  string type = 2;
+  // Whether a value can be null. An empty string is a value: a
+  // question asked and left blank.
+  bool nullable = 3;
+  // What it holds.
+  string description = 4;
+  // The values it can hold, when there is a fixed list, in the form's
+  // order. A value outside it is not an error, only nothing matches.
+  repeated google.protobuf.Value allowed_values = 5;
+  // Whether allowed_values has an order (a range, such as firm size)
+  // that comparisons and sorts follow rather than the alphabet.
+  bool ordered = 6;
+  // Whether rows can be sorted on it.
+  bool sortable = 7;
+  // Whether rows can be filtered on it.
+  bool filterable = 8;
+  // Whether rows can be grouped on it. Never for user_id or free text.
+  bool groupable = 9;
+  // The filter operators it takes.
+  repeated string operators = 10;
+  // Whether it is text the respondent typed, which may name people or
+  // places and is never a group key.
+  bool free_text = 11;
+  // Whether it can identify a respondent or their firm on its own.
+  bool identifying = 12;
+  // The token scope needed to read it.
+  string scope = 13;
+  // The measures a grouped query can take of it.
+  repeated string measures = 14;
+}
+
+// One item the survey has asked, across every form version.
+message PmCodebookItem {
+  // The id it keeps in every version and carries in every child
+  // dataset's canonical_id column: its kind and its id, as task.D01,
+  // tool.T01, time_split.S1, question.Q1 or profile.role. Never reused.
+  string canonical_id = 1;
+  // task, tool, time_split, question or profile.
+  string kind = 2;
+  // The item in each form version from the first that asked it, oldest
+  // first, ending with a removed entry if a version dropped it.
+  repeated PmCodebookItemVersion versions = 3;
+}
+
+// One item as one form version asked it.
+message PmCodebookItemVersion {
+  // The form version.
+  string form_version = 1;
+  // Its id in that version: task_id, tool_id, split_id, question_id or,
+  // for a profile field, its column.
+  string item_id = 2;
+  // What the respondent read; empty when removed.
+  string text = 3;
+  // Against the version before: added, same, reworded (its text, hours
+  // unit, options or product question differ), moved (only its section
+  // or group differs) or removed.
+  string change = 4;
+  // For a task, its section's id.
+  string section_id = 5;
+  // For a task, the group it sits in; empty when none.
+  string group = 6;
+  // For a task, what its hours are counted in.
+  string hours_unit = 7;
+  // For a profile field with a fixed list, the answers offered.
+  repeated string options = 8;
+  // For a tool, whether the form asks which product.
+  bool asks_product = 9;
 }
