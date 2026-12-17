@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -23,22 +24,26 @@ import (
 
 // PMWSummary is one row of the admin list.
 type PMWSummary struct {
-	PublicID          string
-	SubmittedAt       time.Time
-	FormVersion       string
-	Role, FirmSize    string
-	ReviewStatus      string
-	ReviewReason      string
-	AnsweredTasks     int
-	SecondsToComplete int
-	HasContact        bool
-	Synthetic         bool
+	PublicID       string
+	SubmittedAt    time.Time
+	FormVersion    string
+	Role, FirmSize string
+	// Company is the name as given, or as the owner corrected it;
+	// CompanyKey is what it groups under. Both empty for a response to
+	// a form version before the question existed.
+	Company, CompanyKey string
+	ReviewStatus        string
+	ReviewReason        string
+	AnsweredTasks       int
+	SecondsToComplete   int
+	HasContact          bool
+	Synthetic           bool
 }
 
 // PMWReviewEvent is one entry in a response's history: a judgement
 // (Kind "review"), or the response marked as a test run ("test") or as
-// a real response ("real"), when Status and Reason are the verdict it
-// already had.
+// a real response ("real"), or its company corrected ("company"), when
+// Status and Reason are the verdict it already had.
 type PMWReviewEvent struct {
 	Kind, Status, Reason, Note, ReviewerEmail string
 	CreatedAt                                 time.Time
@@ -102,12 +107,12 @@ func (r *Repo) PMWInsert(ctx context.Context, in *pmworkflow.Instrument, definit
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO pmw_respondents (public_id, form_version, consent_version, consented_at, started_at,
 		  submitted_at, seconds_to_complete, is_synthetic, role, role_other, firm_size, years_pm,
-		  active_jobs, job_size, job_types, support, time_split_other, notes)
-		VALUES ($1, $2, $3, $4, $5, $4, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+		  active_jobs, job_size, job_types, support, time_split_other, notes, company, company_key)
+		VALUES ($1, $2, $3, $4, $5, $4, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
 		RETURNING id`,
 		publicID, resp.FormVersion, resp.ConsentVersion, now, started, secs, resp.Synthetic,
 		p.Role, p.RoleOther, p.FirmSize, p.YearsPM, p.ActiveJobs, p.JobSize, p.JobTypes, p.Support,
-		resp.TimeSplitOther, resp.Notes).Scan(&id); err != nil {
+		resp.TimeSplitOther, resp.Notes, p.Company, p.CompanyKey).Scan(&id); err != nil {
 		return "", fmt.Errorf("pm workflow: respondent: %w", err)
 	}
 
@@ -152,13 +157,14 @@ const pmwSummarySelect = `
 	  (SELECT count(*) FROM pmw_task_answers t WHERE t.respondent_id = r.id),
 	  coalesce(r.seconds_to_complete, 0),
 	  EXISTS (SELECT 1 FROM pmw_contacts c WHERE c.respondent_id = r.id),
-	  r.is_synthetic
+	  r.is_synthetic, r.company, r.company_key
 	FROM pmw_respondents r`
 
 func scanPMWSummary(row pgx.Row) (PMWSummary, error) {
 	var s PMWSummary
 	err := row.Scan(&s.PublicID, &s.SubmittedAt, &s.FormVersion, &s.Role, &s.FirmSize, &s.ReviewStatus,
-		&s.ReviewReason, &s.AnsweredTasks, &s.SecondsToComplete, &s.HasContact, &s.Synthetic)
+		&s.ReviewReason, &s.AnsweredTasks, &s.SecondsToComplete, &s.HasContact, &s.Synthetic,
+		&s.Company, &s.CompanyKey)
 	return s, err
 }
 
@@ -166,9 +172,14 @@ func scanPMWSummary(row pgx.Row) (PMWSummary, error) {
 // review status ("", "all", "unreviewed" or a status), with counts per
 // status across every real response. Real responses only, unless
 // includeSynthetic adds the test runs or testRuns lists them alone.
-func (r *Repo) PMWList(ctx context.Context, status string, includeSynthetic, testRuns bool) ([]PMWSummary, map[string]int, error) {
+// companyKey, when given, narrows the list to one company.
+func (r *Repo) PMWList(ctx context.Context, status string, includeSynthetic, testRuns bool, companyKey string) ([]PMWSummary, map[string]int, error) {
 	var where []string
 	var args []any
+	if companyKey != "" {
+		args = append(args, companyKey)
+		where = append(where, fmt.Sprintf("r.company_key = $%d", len(args)))
+	}
 	switch status {
 	case "", "all":
 	case "unreviewed":
@@ -251,13 +262,13 @@ func (r *Repo) PMWGet(ctx context.Context, publicID string) (*PMWDetail, error) 
 	if err := r.pool.QueryRow(ctx, `
 		SELECT r.id, r.form_version, r.consent_version, r.role, r.role_other, r.firm_size, r.years_pm,
 		  r.active_jobs, r.job_size, r.job_types, r.support, r.time_split_other, r.notes, r.review_note,
-		  c.email, c.wants_followup
+		  c.email, c.wants_followup, r.company, r.company_key
 		FROM pmw_respondents r LEFT JOIN pmw_contacts c ON c.respondent_id = r.id
 		WHERE r.public_id = $1`, publicID).Scan(
 		&id, &resp.FormVersion, &d.ConsentVersion, &resp.Profile.Role, &resp.Profile.RoleOther,
 		&resp.Profile.FirmSize, &resp.Profile.YearsPM, &resp.Profile.ActiveJobs, &resp.Profile.JobSize,
 		&resp.Profile.JobTypes, &resp.Profile.Support, &resp.TimeSplitOther, &resp.Notes, &d.ReviewNote,
-		&email, &followup); err != nil {
+		&email, &followup, &resp.Profile.Company, &resp.Profile.CompanyKey); err != nil {
 		return nil, fmt.Errorf("pm workflow: get: %w", err)
 	}
 	resp.ConsentVersion = d.ConsentVersion
@@ -414,6 +425,94 @@ func (r *Repo) PMWSetTest(ctx context.Context, publicID string, test bool, note 
 	return tx.Commit(ctx)
 }
 
+// ErrNoChange is returned when a correction would change nothing.
+var ErrNoChange = errors.New("nothing to change")
+
+// PMWCompany is one company among the responses of a lane.
+type PMWCompany struct {
+	Key, Name string
+	Count     int
+}
+
+// PMWCompanies lists the companies among the real responses, or among
+// the test runs, with how many responses each has, most first. The name
+// is the one most of a key's responses gave, so a group has one label
+// however its members spelled it. Responses with no company (a form
+// version before the question existed) are not a group.
+func (r *Repo) PMWCompanies(ctx context.Context, testRuns bool) ([]PMWCompany, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT company_key, mode() WITHIN GROUP (ORDER BY company), count(*)
+		FROM pmw_respondents
+		WHERE company_key <> '' AND is_synthetic = $1
+		GROUP BY company_key
+		ORDER BY count(*) DESC, company_key
+		LIMIT 500`, testRuns)
+	if err != nil {
+		return nil, fmt.Errorf("pm workflow: companies: %w", err)
+	}
+	defer rows.Close()
+	var out []PMWCompany
+	for rows.Next() {
+		var c PMWCompany
+		if err := rows.Scan(&c.Key, &c.Name, &c.Count); err != nil {
+			return nil, fmt.Errorf("pm workflow: companies scan: %w", err)
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// PMWSetCompany corrects the company of one response and appends the
+// change to its history, in one transaction. name and key are the pair
+// pmworkflow.CheckCompany returned; nothing here works a key out. The
+// history row keeps the name it replaced beside the owner's note, so
+// what the respondent typed is never lost to a correction. The verdict
+// is untouched, and the row's updated_at moves (trigger), so a sync that
+// reads changes by time picks the new company up.
+//
+// A correction that changes nothing is refused as ErrNoChange: a
+// history row that records no change would read as one.
+func (r *Repo) PMWSetCompany(ctx context.Context, publicID, name, key, note string, by int64) error {
+	note = strings.TrimSpace(note)
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("pm workflow: company begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var id int64
+	var was, wasKey, status, reason string
+	err = tx.QueryRow(ctx, `
+		SELECT id, company, company_key, review_status, review_reason
+		FROM pmw_respondents WHERE public_id = $1 FOR UPDATE`, publicID).Scan(&id, &was, &wasKey, &status, &reason)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("pm workflow: company read: %w", err)
+	}
+	if was == name && wasKey == key {
+		return ErrNoChange
+	}
+	if _, err := tx.Exec(ctx, `UPDATE pmw_respondents SET company = $2, company_key = $3 WHERE id = $1`,
+		id, name, key); err != nil {
+		return fmt.Errorf("pm workflow: company: %w", err)
+	}
+	from := "no company"
+	if was != "" {
+		from = fmt.Sprintf("%q (%s)", was, wasKey)
+	}
+	record := fmt.Sprintf("Company changed from %s to %q (%s).", from, name, key)
+	if note != "" {
+		record += " " + note
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO pmw_review_events (respondent_id, kind, status, reason, note, reviewed_by)
+		VALUES ($1, 'company', $2, $3, $4, $5)`, id, status, reason, record, by); err != nil {
+		return fmt.Errorf("pm workflow: company event: %w", err)
+	}
+	return tx.Commit(ctx)
+}
+
 // PMWIsTest reports whether a response is a test run. A response that
 // does not exist (never did, or was withdrawn) is not one.
 func (r *Repo) PMWIsTest(ctx context.Context, publicID string) (bool, error) {
@@ -464,7 +563,7 @@ func (r *Repo) PMWExport(ctx context.Context, dataset, scope string, userIDs []s
 	if scope == "" {
 		scope = "curated"
 	}
-	return r.pmwRender(ctx, dataset, scope, filter, "", userIDs)
+	return r.pmwRender(ctx, dataset, scope, filter, "", userIDs, nil)
 }
 
 // PMWDataExport is PMWExport at one of the PM data API's scopes, with
@@ -472,17 +571,21 @@ func (r *Repo) PMWExport(ctx context.Context, dataset, scope string, userIDs []s
 // objects, or every dataset as the one nested JSON document. It is the
 // same renderer, so a file from the API and a file from the console
 // differ only in which rows the scope let through.
-func (r *Repo) PMWDataExport(ctx context.Context, dataset, scope, format string, userIDs []string) (PMWDataset, error) {
+//
+// withhold names columns the caller may not read (the company's name
+// and key, for a token without pmw.read.company): they are left out of
+// every row and of the CSV's header, in every dataset.
+func (r *Repo) PMWDataExport(ctx context.Context, dataset, scope, format string, userIDs, withhold []string) (PMWDataset, error) {
 	name, filter, err := pmworkflow.DataScopeFilter(scope)
 	if err != nil {
 		return PMWDataset{}, err
 	}
-	return r.pmwRender(ctx, dataset, name, filter, format, userIDs)
+	return r.pmwRender(ctx, dataset, name, filter, format, userIDs, withhold)
 }
 
 // pmwRender writes a dataset at a filter. format is "csv", "json", or
 // empty for the dataset's own: CSV for a single dataset, JSON for all.
-func (r *Repo) pmwRender(ctx context.Context, dataset, scope, filter, format string, userIDs []string) (PMWDataset, error) {
+func (r *Repo) pmwRender(ctx context.Context, dataset, scope, filter, format string, userIDs, withhold []string) (PMWDataset, error) {
 	var out PMWDataset
 	stamp := time.Now().UTC().Format("2006-01-02")
 
@@ -490,7 +593,7 @@ func (r *Repo) pmwRender(ctx context.Context, dataset, scope, filter, format str
 		if format == "csv" {
 			return out, fmt.Errorf("%w: all is one JSON document and has no CSV form; ask for answers to get every answer in one CSV", pmworkflow.ErrInvalid)
 		}
-		docs, err := r.pmwDocs(ctx, filter, userIDs)
+		docs, err := r.pmwDocs(ctx, filter, userIDs, withhold)
 		if err != nil {
 			return out, err
 		}
@@ -509,7 +612,7 @@ func (r *Repo) pmwRender(ctx context.Context, dataset, scope, filter, format str
 		return out, fmt.Errorf("%w: unknown dataset %q", pmworkflow.ErrInvalid, dataset)
 	}
 	if format == "json" {
-		header, rows, err := r.pmwSelect(ctx, view, filter, userIDs)
+		header, rows, err := r.pmwSelect(ctx, view, filter, userIDs, withhold)
 		if err != nil {
 			return out, err
 		}
@@ -530,7 +633,7 @@ func (r *Repo) pmwRender(ctx context.Context, dataset, scope, filter, format str
 		return out, nil
 	}
 
-	t, err := r.pmwTable(ctx, view, filter, userIDs)
+	t, err := r.pmwTable(ctx, view, filter, userIDs, withhold)
 	if err != nil {
 		return out, err
 	}
@@ -569,13 +672,13 @@ func (r *Repo) PMWTable(ctx context.Context, dataset, scope string, userIDs []st
 	if !ok {
 		return PMWTable{}, fmt.Errorf("%w: unknown dataset %q", pmworkflow.ErrInvalid, dataset)
 	}
-	return r.pmwTable(ctx, view, filter, userIDs)
+	return r.pmwTable(ctx, view, filter, userIDs, nil)
 }
 
 // pmwTable reads one view at a filter as rows of CSV cells.
-func (r *Repo) pmwTable(ctx context.Context, view, filter string, userIDs []string) (PMWTable, error) {
+func (r *Repo) pmwTable(ctx context.Context, view, filter string, userIDs, withhold []string) (PMWTable, error) {
 	var out PMWTable
-	header, rows, err := r.pmwSelect(ctx, view, filter, userIDs)
+	header, rows, err := r.pmwSelect(ctx, view, filter, userIDs, withhold)
 	if err != nil {
 		return out, err
 	}
@@ -595,8 +698,10 @@ func (r *Repo) pmwTable(ctx context.Context, view, filter string, userIDs []stri
 }
 
 // pmwSelect reads a view, filtered, with the view's own column names.
-// Every view's first column is user_id.
-func (r *Repo) pmwSelect(ctx context.Context, view, filter string, userIDs []string) ([]string, [][]any, error) {
+// Every view's first column is user_id. Columns named in withhold are
+// read and dropped here, the one place every export passes through, so
+// no caller above can forget to.
+func (r *Repo) pmwSelect(ctx context.Context, view, filter string, userIDs, withhold []string) ([]string, [][]any, error) {
 	q := "SELECT * FROM " + view + " WHERE (" + filter + ")"
 	var args []any
 	if len(userIDs) > 0 {
@@ -630,7 +735,39 @@ func (r *Repo) pmwSelect(ctx context.Context, view, filter string, userIDs []str
 		}
 		out = append(out, v)
 	}
-	return header, out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, nil, err
+	}
+	header, out = dropColumns(header, out, withhold)
+	return header, out, nil
+}
+
+// dropColumns takes the named columns out of a header and its rows.
+func dropColumns(header []string, rows [][]any, names []string) ([]string, [][]any) {
+	if len(names) == 0 {
+		return header, rows
+	}
+	keep := make([]int, 0, len(header))
+	for i, h := range header {
+		if !slices.Contains(names, h) {
+			keep = append(keep, i)
+		}
+	}
+	if len(keep) == len(header) {
+		return header, rows
+	}
+	h := make([]string, 0, len(keep))
+	for _, i := range keep {
+		h = append(h, header[i])
+	}
+	for r, row := range rows {
+		kept := make([]any, 0, len(keep))
+		for _, i := range keep {
+			kept = append(kept, row[i])
+		}
+		rows[r] = kept
+	}
+	return h, rows
 }
 
 // pmwDocs nests every dataset under its user_id:
@@ -638,8 +775,8 @@ func (r *Repo) pmwSelect(ctx context.Context, view, filter string, userIDs []str
 // "time_split": [...], "open_answers": [...]}]. It is the `all` export
 // before it is written out, and one element of it is what the PM data
 // API returns for one respondent.
-func (r *Repo) pmwDocs(ctx context.Context, filter string, userIDs []string) ([]map[string]any, error) {
-	header, rows, err := r.pmwSelect(ctx, "v_pmw_respondents", filter, userIDs)
+func (r *Repo) pmwDocs(ctx context.Context, filter string, userIDs, withhold []string) ([]map[string]any, error) {
+	header, rows, err := r.pmwSelect(ctx, "v_pmw_respondents", filter, userIDs, withhold)
 	if err != nil {
 		return nil, err
 	}
@@ -652,7 +789,7 @@ func (r *Repo) pmwDocs(ctx context.Context, filter string, userIDs []string) ([]
 		byID[fmt.Sprint(m["user_id"])] = m
 	}
 	for _, name := range []string{"tasks", "tools", "time_split", "open_answers"} {
-		h, rs, err := r.pmwSelect(ctx, pmworkflow.Datasets[name], filter, userIDs)
+		h, rs, err := r.pmwSelect(ctx, pmworkflow.Datasets[name], filter, userIDs, withhold)
 		if err != nil {
 			return nil, err
 		}
@@ -665,7 +802,8 @@ func (r *Repo) pmwDocs(ctx context.Context, filter string, userIDs []string) ([]
 			// The respondent-level columns repeat on every child row in
 			// the CSVs so each file stands alone; nested, they are noise.
 			for _, k := range []string{"user_id", "submitted_at", "form_version", "is_synthetic",
-				"review_status", "usable", "curated", "role", "firm_size"} {
+				"review_status", "usable", "curated", "role", "firm_size",
+				"company_group", "company_name", "company_key"} {
 				delete(m, k)
 			}
 			parent[name] = append(parent[name].([]any), m)

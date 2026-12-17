@@ -10,6 +10,7 @@ import { pmWorkflowClient } from "@/lib/pm-workflow-client";
 
 import { answeredCount, buildRequest, splitTotal } from "./build-request";
 import { Choice } from "./choice";
+import { COMPANY_MAX_LENGTH, companyMessage } from "./company";
 import { FIELD } from "./field-style";
 import {
   emptyDraft,
@@ -46,7 +47,12 @@ function readSaved(form: PmwForm, test: boolean): { draft: Draft; startedAt: num
   try {
     const raw = localStorage.getItem(draftKey(form.formVersion, test));
     const saved = raw ? (JSON.parse(raw) as { draft?: Draft; startedAt?: number }) : null;
-    return { draft: { ...emptyDraft(), ...(saved?.draft ?? {}) }, startedAt: saved?.startedAt ?? Date.now() };
+    // The profile is merged field by field: a draft saved before a field
+    // existed must not leave it undefined in a controlled input.
+    const empty = emptyDraft();
+    const draft = { ...empty, ...(saved?.draft ?? {}) };
+    draft.profile = { ...empty.profile, ...(saved?.draft?.profile ?? {}) };
+    return { draft, startedAt: saved?.startedAt ?? Date.now() };
   } catch {
     return { draft: emptyDraft(), startedAt: Date.now() };
   }
@@ -350,6 +356,13 @@ function SurveyFormBody({ form, turnstileSiteKey, test }: { form: PmwForm; turns
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const honeypot = useRef<HTMLInputElement>(null);
+  // The company is the one answer the form requires (FR-PMW-20). Its
+  // problem is shown once the respondent has left the field or tried to
+  // submit, not while they are still typing the first letters.
+  const [companyTouched, setCompanyTouched] = useState(false);
+  const companyField = useRef<HTMLInputElement>(null);
+  const companyProblem = companyMessage(draft.profile.company);
+  const showCompanyProblem = companyTouched && companyProblem !== "";
 
   useEffect(() => {
     try {
@@ -384,6 +397,16 @@ function SurveyFormBody({ form, turnstileSiteKey, test }: { form: PmwForm; turns
     if (!draft.consent) {
       setError("Please tick the consent box at the top before submitting.");
       document.getElementById("consent")?.scrollIntoView({ behavior: "smooth" });
+      return;
+    }
+    if (companyProblem !== "") {
+      // Said at the button, where they are, and shown at the field,
+      // where it is fixed. Focus moves there so a keyboard or a screen
+      // reader lands on it too.
+      setCompanyTouched(true);
+      setError(`${companyProblem} The Company box is near the top, under "About you".`);
+      document.getElementById("about")?.scrollIntoView({ behavior: "smooth" });
+      companyField.current?.focus({ preventScroll: true });
       return;
     }
     setBusy(true);
@@ -456,8 +479,41 @@ function SurveyFormBody({ form, turnstileSiteKey, test }: { form: PmwForm; turns
 
       <section id="about" className="scroll-mt-24">
         <h2 className="font-display text-3xl tracking-tight text-ink">About you</h2>
-        <p className="mt-3 text-base text-ink-2">All optional. No names, please.</p>
+        <p className="mt-3 text-base text-ink-2">
+          Your company is required. Everything else here is optional. Please do not give your own name.
+        </p>
         <div className="mt-6 grid gap-4 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <label htmlFor="pmw-company" className={LABEL}>
+              {form.companyQuestion?.label || "Company"} <span className="text-signal normal-case">(required)</span>
+            </label>
+            <input
+              id="pmw-company"
+              ref={companyField}
+              className={`${FIELD} mt-1 ${showCompanyProblem ? "border-signal" : ""}`}
+              value={draft.profile.company}
+              maxLength={form.companyQuestion?.maxLength ?? COMPANY_MAX_LENGTH}
+              autoComplete="organization"
+              autoCapitalize="words"
+              spellCheck={false}
+              required
+              aria-required="true"
+              aria-invalid={showCompanyProblem}
+              aria-describedby={showCompanyProblem ? "pmw-company-help pmw-company-problem" : "pmw-company-help"}
+              onChange={(e) => update((d) => ({ ...d, profile: { ...d.profile, company: e.target.value } }))}
+              onBlur={() => setCompanyTouched(true)}
+            />
+            {form.companyQuestion?.help ? (
+              <p id="pmw-company-help" className="mt-2 text-sm text-ink-3">
+                {form.companyQuestion.help}
+              </p>
+            ) : null}
+            {showCompanyProblem ? (
+              <p id="pmw-company-problem" role="alert" className="mt-2 text-sm text-signal">
+                {companyProblem}
+              </p>
+            ) : null}
+          </div>
           <Select
             label="Role"
             value={draft.profile.role}

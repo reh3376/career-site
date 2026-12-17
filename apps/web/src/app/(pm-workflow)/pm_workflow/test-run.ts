@@ -15,3 +15,12 @@ export function isTestRun(params: { get(name: string): string | null }): boolean
 export function draftKey(formVersion: string | undefined, test: boolean): string {
   return test ? `pmw-draft:test:${formVersion}` : `pmw-draft:${formVersion}`;
 }
+
+// What to put on the end of one of the survey's own links so the test
+// link stays the test link. Without it, a tester who opens the Contact
+// page and comes back is on the survey's real link without having
+// chosen to be, and the next thing they send is stored as a real
+// response. joiner is "&" when the link already has a query.
+export function testSuffix(test: boolean, joiner: "?" | "&" = "?"): string {
+  return test ? `${joiner}test=1` : "";
+}

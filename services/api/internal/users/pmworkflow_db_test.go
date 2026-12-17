@@ -24,6 +24,8 @@ type pmwFix struct {
 	// submit stores a response, with a follow-up address when email is
 	// not empty, as a test run when test is set.
 	submit func(email string, test bool) string
+	// submitFrom is submit for a respondent who gave this company name.
+	submitFrom func(company string, test bool) string
 }
 
 func pmwFixture(t *testing.T) pmwFix {
@@ -46,12 +48,12 @@ func pmwFixture(t *testing.T) pmwFix {
 	}
 	t.Cleanup(func() { _, _ = r.pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, adminID) })
 
-	submit := func(email string, test bool) string {
+	store := func(company, email string, test bool) string {
 		t.Helper()
 		hours, pain := 6.5, 5
 		resp := pmworkflow.Response{
 			Consent: true, FormVersion: in.FormVersion, ConsentVersion: in.ConsentVersion,
-			Profile: pmworkflow.Profile{Role: "Project manager", FirmSize: "11-50"},
+			Profile: pmworkflow.Profile{Company: company, Role: "Project manager", FirmSize: "11-50"},
 			Tasks: []pmworkflow.TaskAnswer{
 				{TaskID: "M01", KCR: "keep", Hours: &hours, Pain: &pain, Tools: "=SUM(A1)"},
 				{Added: true, SectionID: "daily", Text: "Badge in visitors", KCR: "keep"},
@@ -71,7 +73,11 @@ func pmwFixture(t *testing.T) pmwFix {
 		t.Cleanup(func() { _, _ = r.pool.Exec(ctx, `DELETE FROM pmw_respondents WHERE public_id = $1`, id) })
 		return id
 	}
-	return pmwFix{r: r, ctx: ctx, adminID: adminID, submit: submit}
+	return pmwFix{
+		r: r, ctx: ctx, adminID: adminID,
+		submit:     func(email string, test bool) string { return store("Northfield Builders", email, test) },
+		submitFrom: func(company string, test bool) string { return store(company, "", test) },
+	}
 }
 
 func TestPMWorkflowLifecycleAgainstPostgres(t *testing.T) {
@@ -143,6 +149,12 @@ func TestPMWorkflowLifecycleAgainstPostgres(t *testing.T) {
 			t.Fatalf("answers view has no %s column: %v", c, tab.Columns)
 		}
 	}
+	// The company is on every row, last, where it moves no column a
+	// reader already has (migration 00085): its opaque group, then the
+	// name and the key.
+	if n := len(tab.Columns); tab.Columns[n-3] != "company_group" || tab.Columns[n-2] != "company_name" || tab.Columns[n-1] != "company_key" {
+		t.Fatalf("the answers view does not end with company_group, company_name and company_key: %v", tab.Columns)
+	}
 	if tab.Columns[0] != "user_id" || tab.Respondents != 2 || len(tab.Rows) != 16 {
 		t.Fatalf("answers table: %d respondents, %d rows, columns %v", tab.Respondents, len(tab.Rows), tab.Columns)
 	}
@@ -160,6 +172,18 @@ func TestPMWorkflowLifecycleAgainstPostgres(t *testing.T) {
 	want := "profile,profile,task,task,tool,time_split,time_split,open_question"
 	if got := strings.Join(parts, ","); got != want {
 		t.Fatalf("answers out of the form's order:\n got %s\nwant %s", got, want)
+	}
+	// The company is not an answer row: its answer would be the name, in
+	// a column every data API token reads. It is on every row instead,
+	// in columns of its own, with one group for the two respondents.
+	for _, row := range tab.Rows {
+		if row[col["item_id"]] == "company" || row[col["answer"]] == "Northfield Builders" {
+			t.Fatalf("the company is an answer row: %v", row)
+		}
+		if row[col["company_name"]] != "Northfield Builders" || row[col["company_key"]] != "northfield-builders" ||
+			row[col["company_group"]] != tab.Rows[0][col["company_group"]] || !strings.HasPrefix(row[col["company_group"]], "cg_") {
+			t.Fatalf("a row without its respondent's company: %v", row)
+		}
 	}
 	var sawDefused, sawSplit bool
 	for _, row := range tab.Rows {
@@ -264,7 +288,7 @@ func TestPMWorkflowTestRunsStayApartAgainstPostgres(t *testing.T) {
 
 	listed := func(includeSynthetic, testRuns bool) map[string]bool {
 		t.Helper()
-		rows, _, err := r.PMWList(ctx, "all", includeSynthetic, testRuns)
+		rows, _, err := r.PMWList(ctx, "all", includeSynthetic, testRuns, "")
 		if err != nil {
 			t.Fatal(err)
 		}

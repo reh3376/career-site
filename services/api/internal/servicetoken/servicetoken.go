@@ -36,10 +36,15 @@ const (
 	ScopeUsable = "pmw.read.usable"
 	// ScopeTest reads test runs, which no other scope holds.
 	ScopeTest = "pmw.read.test"
+	// ScopeCompany reads the columns that name a respondent's company
+	// (its name and its key) on the rows another scope already reads
+	// (ADR 0035). It adds columns, never rows: alone it reads nothing,
+	// and it is always held with curated.
+	ScopeCompany = "pmw.read.company"
 )
 
 // Scopes is the vocabulary, in the order the admin page offers it.
-var Scopes = []string{ScopeCurated, ScopeUsable, ScopeTest}
+var Scopes = []string{ScopeCurated, ScopeUsable, ScopeTest, ScopeCompany}
 
 // ValidScope reports whether s is in the vocabulary.
 func ValidScope(s string) bool { return slices.Contains(Scopes, s) }

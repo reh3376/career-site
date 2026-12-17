@@ -64,6 +64,13 @@ var profileFields = []struct{ id, label string }{
 	{"notes", "Anything else?"},
 }
 
+// CompanyItemID is the company question's item id: the column that
+// holds what the respondent typed. It is the one profile item with no
+// row in the answers dataset, where its answer would be the company's
+// name in a column every token reads; its answer is the company
+// columns every dataset ends with (migration 00085).
+const CompanyItemID = "company_name"
+
 // CodebookItem is one item a form version asks.
 type CodebookItem struct {
 	ID           string
@@ -117,6 +124,11 @@ func (in *Instrument) Codebook() []CodebookItem {
 	for _, q := range in.Questions {
 		out = append(out, CodebookItem{ID: q.ID, Kind: KindQuestion, Text: q.Text})
 	}
+	// The company question, in the versions that ask it, is the first
+	// thing the profile asks.
+	if in.Company.Label != "" {
+		out = append(out, CodebookItem{ID: CompanyItemID, Kind: KindProfile, Text: in.Company.Label})
+	}
 	return append(out, profileItems(in.Roles, in.FirmSizes, in.YearsPM, in.JobSizes)...)
 }
 
@@ -168,6 +180,10 @@ type storedForm struct {
 		YearsPm   []string `json:"yearsPm"`
 		JobSizes  []string `json:"jobSizes"`
 	} `json:"profileOptions"`
+	// Absent from the versions that asked for no company.
+	CompanyQuestion struct {
+		Label string `json:"label"`
+	} `json:"companyQuestion"`
 }
 
 // CodebookFromDefinition reads the items out of a stored definition,
@@ -186,6 +202,7 @@ func CodebookFromDefinition(definition []byte) ([]CodebookItem, error) {
 		Questions: make([]Row, 0, len(f.Questions)),
 		Roles:     f.ProfileOptions.Roles, FirmSizes: f.ProfileOptions.FirmSizes,
 		YearsPM: f.ProfileOptions.YearsPm, JobSizes: f.ProfileOptions.JobSizes,
+		Company: CompanyQuestion{Label: f.CompanyQuestion.Label},
 	}
 	for _, s := range f.Sections {
 		sec := Section{ID: s.ID, Title: s.Title, HoursUnit: s.HoursUnit}

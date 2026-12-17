@@ -275,7 +275,8 @@ func TestSurveyContactAboutATestRunSaysSoAgainstPostgres(t *testing.T) {
 	stored := func(test bool) string {
 		t.Helper()
 		resp := pmworkflow.Response{Consent: true, FormVersion: in.FormVersion, ConsentVersion: in.ConsentVersion,
-			Tasks: []pmworkflow.TaskAnswer{{TaskID: "M01", KCR: "keep"}}, Synthetic: test}
+			Profile: pmworkflow.Profile{Company: "Northfield Builders"},
+			Tasks:   []pmworkflow.TaskAnswer{{TaskID: "M01", KCR: "keep"}}, Synthetic: test}
 		if err := in.Check(&resp); err != nil {
 			t.Fatal(err)
 		}
@@ -321,6 +322,59 @@ func TestSurveyContactAboutATestRunSaysSoAgainstPostgres(t *testing.T) {
 		if inbox, mailed := subjects(id); inbox != "Remove my response" || strings.Contains(mailed, "test run") {
 			t.Fatalf("labelled as a test run (%s): inbox %q, mail %q", id, inbox, mailed)
 		}
+	}
+
+	// What the page says about itself (owner's decision, 2026-12-16: a
+	// question sent from the test link is labelled too). It decides only
+	// when the message names no response. One that does is labelled from
+	// that response's stored flag whatever the page says, so opening the
+	// contact page from the test link cannot file a real respondent's
+	// removal request as a test, and leaving the test link cannot unlabel
+	// a test run's.
+	send := func(what string, req *connect.Request[v1.SubmitContactRequest]) string {
+		t.Helper()
+		res, err := h.SubmitContact(ctx, req)
+		if err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		ticket := res.Msg.GetTicketId()
+		t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM support_messages WHERE ticket_id = $1`, ticket) })
+		var inbox string
+		if err := pool.QueryRow(ctx, `SELECT subject FROM support_messages WHERE ticket_id = $1`, ticket).Scan(&inbox); err != nil {
+			t.Fatal(err)
+		}
+		return inbox
+	}
+	question := func(pageSaysTest bool, id string) *connect.Request[v1.SubmitContactRequest] {
+		r := surveyContactReq(id, "any-token")
+		r.Msg.Subject, r.Msg.Message, r.Msg.PmwTest = "A question about the survey", "How long is it kept?", pageSaysTest
+		return r
+	}
+	for _, c := range []struct {
+		what string
+		req  *connect.Request[v1.SubmitContactRequest]
+		want string
+	}{
+		{"a question from the test link", question(true, ""), "A question about the survey (test run)"},
+		{"a question from the survey's own link", question(false, ""), "A question about the survey"},
+		{"about a real response, from the test link", question(true, stored(false)), "A question about the survey"},
+		{"about a test run, from the survey's own link", question(false, stored(true)), "A question about the survey (test run)"},
+		{"about a test run, from the test link", question(true, stored(true)), "A question about the survey (test run)"},
+		{"about a response that is gone, from the test link", question(true, surveyID), "A question about the survey"},
+	} {
+		if got := send(c.what, c.req); got != c.want {
+			t.Errorf("%s: subject %q, want %q", c.what, got, c.want)
+		}
+	}
+	// The flag belongs to the survey's page. On any other message it is
+	// ignored, so nothing else on the site can be labelled by sending it.
+	other := connect.NewRequest(&v1.SubmitContactRequest{
+		Subject: "Hello", Message: "A general note.", Name: "A Sender", Email: "sender@example.test",
+		Category: v1.SupportCategory_SUPPORT_CATEGORY_GENERAL_QUESTION, TurnstileToken: "any-token", PmwTest: true,
+	})
+	other.Header().Set("X-Forwarded-For", "203.0.113.7")
+	if got := send("a general message carrying the flag", other); got != "Hello" {
+		t.Errorf("a general message carrying the survey's test flag: subject %q, want it unlabelled", got)
 	}
 }
 

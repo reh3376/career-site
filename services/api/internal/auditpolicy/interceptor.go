@@ -279,6 +279,10 @@ var extras = map[string][]string{
 	"/career.v1.PmWorkflowService/SetPmWorkflowReview":     {"status", "reason"},
 	"/career.v1.PmWorkflowService/ExportPmWorkflowDataset": {"dataset", "scope"},
 	"/career.v1.PmWorkflowService/GetPmWorkflowDataset":    {"dataset", "scope"},
+	// A company correction (FR-PMW-20) records that it happened, on which
+	// response and by whom, and not the name: the audit log outlives a
+	// withdrawal, and a company's name must not. What it was changed from
+	// and to is in the response's own history, which goes with it.
 	// The reason for an edit is the point of recording one (FR-HF-03).
 	"/career.v1.HiringService/UpdateRequirement": {"edit_reason"},
 	// What a service token was given is the point of the row (FR-PMD-09).

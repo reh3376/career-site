@@ -119,7 +119,7 @@ func (r *Repo) PMWDataVersions(ctx context.Context, scopes []string) (forms, con
 func (r *Repo) PMWDataPage(
 	ctx context.Context, scope string,
 	since *time.Time, formVersion string,
-	after *PMWCursor, limit int,
+	after *PMWCursor, limit int, withhold []string,
 ) (rows []map[string]any, next *PMWCursor, err error) {
 	_, filter, err := pmworkflow.DataScopeFilter(scope)
 	if err != nil {
@@ -141,18 +141,26 @@ func (r *Repo) PMWDataPage(
 	if err != nil {
 		return nil, nil, fmt.Errorf("pm data: page: %w", err)
 	}
-	return pageOf(header, raw, limit, "updated_at")
+	// The cursor is read off the whole row; what the caller may not
+	// read comes off after.
+	rows, next, err = pageOf(header, raw, limit, "updated_at")
+	for _, row := range rows {
+		for _, name := range withhold {
+			delete(row, name)
+		}
+	}
+	return rows, next, err
 }
 
 // PMWDataRespondent is one respondent with every dataset nested, if it
 // is readable at any of the scopes. ErrNotFound otherwise, whatever the
 // reason: outside the scopes, excluded, withdrawn, or never there.
-func (r *Repo) PMWDataRespondent(ctx context.Context, scopes []string, publicID string) (map[string]any, error) {
+func (r *Repo) PMWDataRespondent(ctx context.Context, scopes []string, publicID string, withhold []string) (map[string]any, error) {
 	filter, err := anyScope(scopes)
 	if err != nil {
 		return nil, err
 	}
-	docs, err := r.pmwDocs(ctx, filter, []string{publicID})
+	docs, err := r.pmwDocs(ctx, filter, []string{publicID}, withhold)
 	if err != nil {
 		return nil, err
 	}

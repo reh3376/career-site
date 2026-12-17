@@ -30,7 +30,7 @@ import (
 // pmdCodebookVersion names the codebook's columns and their rules.
 // TestTheCodebookVersionNamesItsColumns pins a fingerprint of
 // pmdColumns to it: changing a column means a new version.
-const pmdCodebookVersion = "pmw-codebook-1"
+const pmdCodebookVersion = "pmw-codebook-2"
 
 // Column types, as the codebook names them.
 const (
@@ -80,9 +80,15 @@ func (v *pmdVocab) taskField(get func(pmworkflow.CodebookItem) string) []any {
 	return anyOf(out)
 }
 
+// canonical is every id a canonical_id column can hold. The company
+// question is an item and has no row of its own (its answer is the
+// company columns), so its id is in no such column.
 func (v *pmdVocab) canonical() []any {
 	out := make([]string, 0, len(v.items))
 	for _, it := range v.items {
+		if it.Kind == pmworkflow.KindProfile && it.ID == pmworkflow.CompanyItemID {
+			continue
+		}
 		out = append(out, it.CanonicalID())
 	}
 	return anyOf(out)
@@ -106,7 +112,20 @@ type pmdCol struct {
 	freeText bool
 	// ordered is an enum whose allowed values are a range.
 	ordered bool
-	values  func(*pmdVocab) []any
+	// identifying is a column that can name a respondent's firm on its
+	// own; scope is the token scope it needs, empty for curated. An
+	// identifying column always needs more than curated.
+	identifying bool
+	scope       string
+	values      func(*pmdVocab) []any
+}
+
+// needs is the token scope a column is read with.
+func (c pmdCol) needs() string {
+	if c.scope == "" {
+		return servicetoken.ScopeCurated
+	}
+	return c.scope
 }
 
 func (c pmdCol) groupable() bool { return !c.freeText && c.name != "user_id" }
@@ -177,7 +196,27 @@ func lead(more ...pmdCol) []pmdCol { return append(slices.Clone(pmdLead), more..
 var pmdCanonical = pmdCol{name: "canonical_id", typ: colEnum, nullable: true, values: (*pmdVocab).canonical,
 	desc: "The item's id in every form version: its kind and id, as task.D01. Null for a task or tool the respondent added."}
 
-// pmdColumns is every column of every dataset, in the views' order.
+// The company columns every dataset ends with (migration 00085, the
+// owner's decision of 2026-12-16). The group is the one every token
+// reads: the same id for everyone at one firm, and not the firm. The
+// name and the key say which firm, so they need pmw.read.company.
+var pmdCompany = []pmdCol{
+	{name: "company_group", typ: colString, nullable: true,
+		desc: "An opaque id shared by every respondent who named the same company: cg_ and twelve characters, random, never worked out from the name. Null when no company was asked (form versions before pmw-2026-12-16.4)."},
+	{name: "company_name", typ: colString, freeText: true, identifying: true, scope: servicetoken.ScopeCompany,
+		desc: "The company as the respondent typed it, cleaned of stray spacing, or as the owner corrected it; empty when none was asked."},
+	{name: "company_key", typ: colString, identifying: true, scope: servicetoken.ScopeCompany,
+		desc: "The company's grouping key: lower-case words joined by hyphens, with accents, a leading \"the\" and trailing legal forms removed, so spellings of one name share a key; empty when none was asked."},
+}
+
+func init() {
+	for name, cols := range pmdColumns {
+		pmdColumns[name] = append(cols, pmdCompany...)
+	}
+}
+
+// pmdColumns is every column of every dataset, in the views' order,
+// before the company columns init appends to each.
 var pmdColumns = map[string][]pmdCol{
 	"respondents": {
 		pmdLead[0], pmdLead[1], pmdLead[2],
@@ -386,7 +425,7 @@ func (c pmdCol) proto(v *pmdVocab) (*v1.PmCodebookColumn, error) {
 	pc := &v1.PmCodebookColumn{
 		Name: c.name, Type: c.typ, Nullable: c.nullable, Description: c.desc, Ordered: c.ordered,
 		Sortable: true, Filterable: true, Groupable: c.groupable(), Operators: c.operators(),
-		FreeText: c.freeText, Scope: servicetoken.ScopeCurated, Measures: c.measures(),
+		FreeText: c.freeText, Identifying: c.identifying, Scope: c.needs(), Measures: c.measures(),
 	}
 	if c.values != nil {
 		for _, x := range c.values(v) {

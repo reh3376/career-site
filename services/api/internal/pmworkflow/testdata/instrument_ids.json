@@ -11,6 +11,10 @@
       "kind": "profile",
       "text": "Active jobs right now"
     },
+    "profile.company_name": {
+      "kind": "profile",
+      "text": "Company"
+    },
     "profile.firm_size": {
       "kind": "profile",
       "text": "Firm size (people)",

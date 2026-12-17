@@ -12,7 +12,7 @@ func valid() Response {
 	pain := 4
 	return Response{
 		Consent: true, FormVersion: in.FormVersion, ConsentVersion: in.ConsentVersion,
-		Profile: Profile{Role: "Project manager", FirmSize: "11-50"},
+		Profile: Profile{Company: "Northfield Builders", Role: "Project manager", FirmSize: "11-50"},
 		Tasks: []TaskAnswer{
 			{TaskID: "W03", KCR: "change", Note: "  Thursdays for us  ", Pain: &pain},
 			{TaskID: "D01"},
@@ -172,5 +172,56 @@ func TestCheckReview(t *testing.T) {
 		if err := CheckReview(c.status, c.reason); (err == nil) != c.ok {
 			t.Errorf("%q/%q: err %v", c.status, c.reason, err)
 		}
+	}
+}
+
+// The company is the one answer a response must carry (FR-PMW-20). It
+// is checked first, stored cleaned, and keyed here: a key a caller
+// sends is never taken.
+func TestCheckRequiresACompanyAndWorksOutItsKey(t *testing.T) {
+	in := Current
+	for _, c := range []struct {
+		company string
+		problem CompanyProblem
+	}{
+		{"", CompanyRequired}, {"  \t ", CompanyRequired}, {"n/a", CompanyNonAnswer}, {"-Northfield", CompanyStart},
+		{"N", CompanyLength}, {"someone@northfield.example", CompanyCharacters}, {"2468", CompanyLetter},
+		{strings.Repeat("N", 401), CompanyLength}, {strings.Repeat("N", 100000), CompanyLength},
+	} {
+		r := valid()
+		r.Profile.Company = c.company
+		// Something else wrong too: the company is what the respondent is told about.
+		r.Tasks = append(r.Tasks, TaskAnswer{TaskID: "no-such-task", KCR: "keep"})
+		err := in.Check(&r)
+		if !errors.Is(err, ErrInvalid) || !strings.HasSuffix(err.Error(), CompanyMessages[c.problem]) {
+			t.Errorf("company %.40q: %v, want %q", c.company, err, CompanyMessages[c.problem])
+		}
+	}
+
+	r := valid()
+	r.Profile.Company, r.Profile.CompanyKey = "  The  Northfield Builders  Co., Inc. ", "whatever-the-caller-sent"
+	if err := in.Check(&r); err != nil {
+		t.Fatal(err)
+	}
+	if r.Profile.Company != "The Northfield Builders Co., Inc." || r.Profile.CompanyKey != "northfield-builders" {
+		t.Errorf("stored as (%q, %q)", r.Profile.Company, r.Profile.CompanyKey)
+	}
+}
+
+// The question is part of the instrument, so the stored definition of a
+// form version records what was asked and within what limits.
+func TestTheInstrumentCarriesTheCompanyQuestion(t *testing.T) {
+	q := Current.Company
+	if q.Label == "" || q.Help == "" || q.MinLength != CompanyMinLength || q.MaxLength != CompanyMaxLength {
+		t.Errorf("the company question: %+v", q)
+	}
+	text := Current.ConsentText()
+	for _, gone := range []string{"This survey is anonymous", "or your company's name"} {
+		if strings.Contains(text, gone) {
+			t.Errorf("the consent text still says %q while the form requires a company", gone)
+		}
+	}
+	if !strings.Contains(text, "the name of the company you work for") {
+		t.Error("the consent text does not say a company name is asked for")
 	}
 }

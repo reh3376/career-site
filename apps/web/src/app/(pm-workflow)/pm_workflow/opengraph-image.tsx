@@ -56,7 +56,7 @@ export default function Image() {
           </div>
           <div style={{ fontSize: 32, lineHeight: 1.35, color: INK_2, maxWidth: 980 }}>
             Mark up a draft of a construction PM&apos;s day, week, month and year until it matches yours. About 30 to 45
-            minutes, anonymous.
+            minutes.
           </div>
         </div>
         <div style={{ display: "flex", height: 6, width: 160, background: SIGNAL, borderRadius: 3 }} />

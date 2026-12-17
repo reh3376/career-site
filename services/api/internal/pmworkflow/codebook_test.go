@@ -135,6 +135,28 @@ func TestCodebookFromDefinitionReadsWhatWasServed(t *testing.T) {
 		t.Errorf("years_pm = %+v, active_jobs = %+v, notes = %+v", got[9], got[11], got[15])
 	}
 
+	// A version that asks for the company has it as the first profile
+	// item, under the column that holds what was typed; the version
+	// above, which did not ask, has no such item.
+	asked, err := CodebookFromDefinition([]byte(`{
+	  "sections": [{"id": "daily", "title": "Every day", "groups": [{"tasks": [{"id": "D01", "text": "Inbox"}]}]}],
+	  "companyQuestion": {"label": "Company", "help": "By its usual full name.", "minLength": 2, "maxLength": 80}
+	}`))
+	if err != nil || len(asked) != 11 {
+		t.Fatalf("a definition with a company question: %d items, %v", len(asked), err)
+	}
+	if c := asked[1]; c.CanonicalID() != "profile.company_name" || c.Text != "Company" || asked[2].ID != "role" {
+		t.Errorf("the company item = %+v, then %+v", c, asked[2])
+	}
+	if ch := CompareCodebooks(got, asked); ch.Change["profile.company_name"] != ChangeAdded {
+		t.Errorf("the company question against a version without it: %q, want added", ch.Change["profile.company_name"])
+	}
+	for _, it := range got {
+		if it.ID == CompanyItemID {
+			t.Errorf("a version that asked for no company has the item %+v", it)
+		}
+	}
+
 	// A definition with no sections is not a form: an empty codebook.
 	if got, err := CodebookFromDefinition([]byte(`{"formVersion": "x", "marker": "y"}`)); err != nil || len(got) != 0 {
 		t.Errorf("a bare definition: %v, %v", got, err)
@@ -174,6 +196,8 @@ func TestCurrentCodebookIsWhatTheDefinitionHolds(t *testing.T) {
 	def["tools"], def["timeSplits"], def["questions"] = tools, splits, questions
 	def["profileOptions"] = map[string]any{"roles": Current.Roles, "firmSizes": Current.FirmSizes,
 		"yearsPm": Current.YearsPM, "jobSizes": Current.JobSizes}
+	def["companyQuestion"] = map[string]any{"label": Current.Company.Label, "help": Current.Company.Help,
+		"minLength": Current.Company.MinLength, "maxLength": Current.Company.MaxLength}
 	b, _ := json.Marshal(def)
 	got, err := CodebookFromDefinition(b)
 	if err != nil {

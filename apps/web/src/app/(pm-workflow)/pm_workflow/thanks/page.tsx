@@ -3,6 +3,8 @@ import Link from "next/link";
 
 import { SITE_ORIGIN } from "@/lib/site";
 
+import { testSuffix } from "../test-run";
+
 export const metadata: Metadata = { title: "Thank you" };
 
 // Shows the respondent their anonymous id, the one handle they have on
@@ -10,9 +12,10 @@ export const metadata: Metadata = { title: "Thank you" };
 // (owner's decision, 2026-12-15: no page of the survey shows an email
 // address). The link carries the id, so the form opens on a removal
 // request with the id filled in and cannot get it wrong. After a run
-// through the test link (FR-PMW-14) the page says it went in as a test;
-// a removal request about it is labelled from the stored flag by the
-// api, so the contact link needs nothing more.
+// through the test link (FR-PMW-14) the page says it went in as a test.
+// A removal request about it is labelled from the stored flag by the
+// api; the contact link carries test=1 all the same, so the Contact
+// page says it is a test and its way back is still the test link.
 export default async function PmWorkflowThanks({
   searchParams,
 }: {
@@ -49,7 +52,7 @@ export default async function PmWorkflowThanks({
             <p className="mt-2 font-mono text-lg text-ink select-all">{shown}</p>
             <p className="mt-2 text-sm text-ink-3">
               Keep this if you might want your response removed later. To remove it, send it through the{" "}
-              <Link href={`/pm_workflow/contact?id=${shown}`} className="text-accent">
+              <Link href={`/pm_workflow/contact?id=${shown}${testSuffix(test, "&")}`} className="text-accent">
                 Contact page
               </Link>
               , which fills it in for you, and it will be deleted.

@@ -26,10 +26,12 @@ import (
 // form and the consent text (owner's decision, 2026-12-15). The .3
 // revisions are the consent text the owner approved for launch on
 // 2026-12-15, which names AI assistants among the tools that may read
-// raw responses.
+// raw responses. The .4 revisions add the required company question
+// (owner's decision, 2026-12-16), and with it the consent text stops
+// calling the survey anonymous and says what the company name is for.
 const (
-	FormVersion    = "pmw-2026-12-15.3"
-	ConsentVersion = "pmw-consent-2026-12-15.3"
+	FormVersion    = "pmw-2026-12-16.4"
+	ConsentVersion = "pmw-consent-2026-12-16.4"
 )
 
 // Section is one workflow section.
@@ -81,6 +83,8 @@ type Instrument struct {
 	FirmSizes         []string
 	YearsPM           []string
 	JobSizes          []string
+	// Company is the one question that must be answered (company.go).
+	Company CompanyQuestion
 }
 
 // TaskRef is a task with where it sits, for validation and storage.
@@ -105,13 +109,21 @@ var Current = Instrument{
 	FormVersion:    FormVersion,
 	ConsentVersion: ConsentVersion,
 	ConsentParagraphs: []string{
-		"This survey is anonymous. It does not ask for your name or your company's name, and your IP address is not stored with your answers. An email address is optional, only for follow-up, and is kept apart from your answers and out of every dataset.",
+		// The survey asked for no company until the .4 revision and called
+		// itself anonymous. It now requires one (owner's decision,
+		// 2026-12-16), and a company's name beside a role and a firm size
+		// can point at a person, so the word is gone and the paragraph says
+		// what is asked and why.
+		"This survey does not ask for your name, and your IP address is not stored with your answers. It does ask for the name of the company you work for, so that responses can be grouped by company. An email address is optional, only for follow-up, and is kept apart from your answers and out of every dataset.",
 		"Your answers are saved under a random id (your user_id) and used, on their own and combined with other responses, to understand how construction project managers spend their time and to guide the design of project management software.",
 		// The read-only data API planned next lets an AI assistant in the
 		// owner's own project read raw responses, so the consent says so
 		// from the first real response (owner's approval, 2026-12-15).
-		"Summaries and short anonymous quotes may be published. Raw responses are not sold or shared outside the people analysing them and the software tools they use, including AI assistants.",
-		"Please leave names of people, clients and companies out of your answers. Answers that identify someone may be excluded.",
+		// "Company names are not published" follows from the owner's
+		// decision of 2026-12-15 that no summary may let anyone identify a
+		// respondent: at a small firm the company's name does.
+		"Summaries and short anonymous quotes may be published. Company names are not published. Raw responses are not sold or shared outside the people analysing them and the software tools they use, including AI assistants.",
+		"Apart from the company question, please leave names of people, clients and companies out of your answers. Answers that identify someone may be excluded.",
 		// Removal goes through the survey's own contact page (owner's
 		// decision, 2026-12-15): no page of the survey shows an email
 		// address, and the site's /contact would lead out of the section
@@ -259,6 +271,12 @@ var Current = Instrument{
 	FirmSizes: []string{"1-10", "11-50", "51-200", "201-1000", "1000+"},
 	YearsPM:   []string{"Under 2", "2-5", "6-10", "11-20", "20+"},
 	JobSizes:  []string{"Under $1M", "$1M-$5M", "$5M-$25M", "$25M-$100M", "$100M+"},
+	Company: CompanyQuestion{
+		Label:     "Company",
+		Help:      "The company you work for, by its usual full name. It is used to group responses by company and is not published. If you work for yourself, enter your business name or Self-employed.",
+		MinLength: CompanyMinLength,
+		MaxLength: CompanyMaxLength,
+	},
 }
 
 // ConsentText is the consent paragraphs as one stored string.

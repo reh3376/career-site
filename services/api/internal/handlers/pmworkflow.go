@@ -97,6 +97,10 @@ func (h *PmWorkflow) formProto() *v1.GetPmWorkflowFormResponse {
 		ProfileOptions: &v1.PmwProfileOptions{
 			Roles: in.Roles, FirmSizes: in.FirmSizes, YearsPm: in.YearsPM, JobSizes: in.JobSizes,
 		},
+		CompanyQuestion: &v1.PmwCompanyQuestion{
+			Label: in.Company.Label, Help: in.Company.Help,
+			MinLength: int32(in.Company.MinLength), MaxLength: int32(in.Company.MaxLength),
+		},
 	}
 	for _, s := range in.Sections {
 		ps := &v1.PmwSection{Id: s.ID, Title: s.Title, Intro: s.Intro, HoursUnit: s.HoursUnit,
@@ -193,10 +197,12 @@ func (h *PmWorkflow) SubmitPmWorkflow(
 	h.log.Info("pm workflow response stored", slog.String("user_id", id), slog.Bool("synthetic", resp.Synthetic))
 	// Built by hand rather than with requestEvent, which would attach the
 	// visitor's first-party id and a hash of their address. The survey
-	// promises anonymity, and an event carrying either, at the moment a
-	// response is stored, would join that response to the visitor's
-	// other events and, for a member, to their account. A count needs
-	// neither; the device class says nothing about who answered.
+	// asks for no name and promises the address is not stored with the
+	// answers, and an event carrying either, at the moment a response is
+	// stored, would join that response to the visitor's other events and,
+	// for a member, to their account. A count needs neither; the device
+	// class says nothing about who answered. The company is an answer
+	// and stays in pmw_respondents: it is in no event.
 	h.events.Emit(ctx, events.Event{Name: "pmw.submitted", Device: events.DeviceClass(req.Header().Get("User-Agent")), Props: map[string]any{
 		"form_version":  resp.FormVersion,
 		"tasks":         len(resp.Tasks),
@@ -224,7 +230,8 @@ func responseFromProto(m *v1.SubmitPmWorkflowRequest) pmworkflow.Response {
 	}
 	if p := m.GetProfile(); p != nil {
 		r.Profile = pmworkflow.Profile{Role: p.GetRole(), RoleOther: p.GetRoleOther(), FirmSize: p.GetFirmSize(),
-			YearsPM: p.GetYearsPm(), JobSize: p.GetJobSize(), JobTypes: p.GetJobTypes(), Support: p.GetSupport()}
+			YearsPM: p.GetYearsPm(), JobSize: p.GetJobSize(), JobTypes: p.GetJobTypes(), Support: p.GetSupport(),
+			Company: p.GetCompany()}
 		if p.ActiveJobs != nil {
 			n := int(p.GetActiveJobs())
 			r.Profile.ActiveJobs = &n
@@ -287,6 +294,7 @@ func pmwSummaryProto(s users.PMWSummary) *v1.PmwResponseSummary {
 		Role: s.Role, FirmSize: s.FirmSize, ReviewStatus: s.ReviewStatus, ReviewReason: s.ReviewReason,
 		AnsweredTasks: int32(s.AnsweredTasks), SecondsToComplete: int32(s.SecondsToComplete),
 		HasContact: s.HasContact, Synthetic: s.Synthetic,
+		Company: s.Company, CompanyKey: s.CompanyKey,
 	}
 }
 
@@ -294,9 +302,20 @@ func pmwSummaryProto(s users.PMWSummary) *v1.PmwResponseSummary {
 func (h *PmWorkflow) ListPmWorkflowResponses(
 	ctx context.Context, req *connect.Request[v1.ListPmWorkflowResponsesRequest],
 ) (*connect.Response[v1.ListPmWorkflowResponsesResponse], error) {
-	list, counts, err := h.users.PMWList(ctx, req.Msg.GetReviewStatus(), req.Msg.GetIncludeSynthetic(), req.Msg.GetTestRuns())
+	companyKey := strings.TrimSpace(req.Msg.GetCompanyKey())
+	if companyKey != "" && !pmworkflow.IsCompanyKey(companyKey) {
+		return nil, connect.NewError(connect.CodeInvalidArgument,
+			errors.New("company_key is lower-case words joined by hyphens, as the list's companies give it"))
+	}
+	list, counts, err := h.users.PMWList(ctx, req.Msg.GetReviewStatus(), req.Msg.GetIncludeSynthetic(),
+		req.Msg.GetTestRuns(), companyKey)
 	if err != nil {
 		h.log.Error("pm workflow: list", slog.String("error", err.Error()))
+		return nil, connect.NewError(connect.CodeInternal, errors.New("lookup failed"))
+	}
+	companies, err := h.users.PMWCompanies(ctx, req.Msg.GetTestRuns())
+	if err != nil {
+		h.log.Error("pm workflow: companies", slog.String("error", err.Error()))
 		return nil, connect.NewError(connect.CodeInternal, errors.New("lookup failed"))
 	}
 	out := &v1.ListPmWorkflowResponsesResponse{
@@ -307,6 +326,9 @@ func (h *PmWorkflow) ListPmWorkflowResponses(
 	}
 	for _, st := range append([]string{""}, pmworkflow.ReviewStatuses...) {
 		out.Counts = append(out.Counts, &v1.PmwStatusCount{Status: st, Count: int32(counts[st])})
+	}
+	for _, c := range companies {
+		out.Companies = append(out.Companies, &v1.PmwCompanyCount{CompanyKey: c.Key, Company: c.Name, Count: int32(c.Count)})
 	}
 	return connect.NewResponse(out), nil
 }
@@ -328,7 +350,7 @@ func (h *PmWorkflow) GetPmWorkflowResponse(
 	out := &v1.GetPmWorkflowResponseResponse{
 		Summary: pmwSummaryProto(d.Summary),
 		Profile: &v1.PmwProfile{Role: p.Role, RoleOther: p.RoleOther, FirmSize: p.FirmSize, YearsPm: p.YearsPM,
-			JobSize: p.JobSize, JobTypes: p.JobTypes, Support: p.Support},
+			JobSize: p.JobSize, JobTypes: p.JobTypes, Support: p.Support, Company: p.Company},
 		TimeSplitOther: r.TimeSplitOther, Notes: r.Notes, ReviewNote: d.ReviewNote,
 		ContactEmail: r.ContactEmail, WantsFollowup: r.WantsFollowup, ConsentVersion: d.ConsentVersion,
 	}
@@ -479,4 +501,45 @@ func (h *PmWorkflow) SetPmWorkflowTest(
 		return nil, connect.NewError(connect.CodeInternal, errors.New("lookup failed"))
 	}
 	return connect.NewResponse(&v1.SetPmWorkflowTestResponse{Summary: pmwSummaryProto(s)}), nil
+}
+
+// SetPmWorkflowCompany corrects the company of one response (FR-PMW-20):
+// to join two spellings the grouping rule keeps apart, or to fix a typo.
+// The name is held to the rule the survey's own field is, so the console
+// cannot store what a respondent could not have, and the key is worked
+// out here, never taken from the request.
+func (h *PmWorkflow) SetPmWorkflowCompany(
+	ctx context.Context, req *connect.Request[v1.SetPmWorkflowCompanyRequest],
+) (*connect.Response[v1.SetPmWorkflowCompanyResponse], error) {
+	admin, err := RequireCaller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(req.Msg.GetNote()) > 2000 {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("the note is longer than 2000 characters"))
+	}
+	if len(req.Msg.GetCompany()) > 400 {
+		return nil, connect.NewError(connect.CodeInvalidArgument,
+			errors.New(pmworkflow.CompanyMessages[pmworkflow.CompanyLength]))
+	}
+	name, key, problem := pmworkflow.CheckCompany(req.Msg.GetCompany())
+	if problem != pmworkflow.CompanyOK {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New(pmworkflow.CompanyMessages[problem]))
+	}
+	id := strings.TrimSpace(req.Msg.GetRespondentId())
+	err = h.users.PMWSetCompany(ctx, id, name, key, req.Msg.GetNote(), admin.ID)
+	switch {
+	case errors.Is(err, users.ErrNotFound):
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("no such response"))
+	case errors.Is(err, users.ErrNoChange):
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("that is already this response's company"))
+	case err != nil:
+		h.log.Error("pm workflow: set company", slog.String("error", err.Error()))
+		return nil, connect.NewError(connect.CodeInternal, errors.New("could not change the company"))
+	}
+	s, err := h.users.PMWSummaryByID(ctx, id)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, errors.New("lookup failed"))
+	}
+	return connect.NewResponse(&v1.SetPmWorkflowCompanyResponse{Summary: pmwSummaryProto(s)}), nil
 }

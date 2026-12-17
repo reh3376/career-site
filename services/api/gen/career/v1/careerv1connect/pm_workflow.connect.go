@@ -77,6 +77,9 @@ const (
 	// PmWorkflowServiceSetPmWorkflowTestProcedure is the fully-qualified name of the
 	// PmWorkflowService's SetPmWorkflowTest RPC.
 	PmWorkflowServiceSetPmWorkflowTestProcedure = "/career.v1.PmWorkflowService/SetPmWorkflowTest"
+	// PmWorkflowServiceSetPmWorkflowCompanyProcedure is the fully-qualified name of the
+	// PmWorkflowService's SetPmWorkflowCompany RPC.
+	PmWorkflowServiceSetPmWorkflowCompanyProcedure = "/career.v1.PmWorkflowService/SetPmWorkflowCompany"
 )
 
 // PmWorkflowServiceClient is a client for the career.v1.PmWorkflowService service.
@@ -116,6 +119,12 @@ type PmWorkflowServiceClient interface {
 	// run leaves every real dataset and scope and can be exported only
 	// under the test scope; the change is kept in the response's history.
 	SetPmWorkflowTest(context.Context, *connect.Request[v1.SetPmWorkflowTestRequest]) (*connect.Response[v1.SetPmWorkflowTestResponse], error)
+	// Corrects the company a response was given under: to join two
+	// spellings the grouping rule keeps apart, or to fix a typo. The name
+	// is held to the same rule as the survey's own field and its grouping
+	// key is worked out again; the change is kept in the response's
+	// history. The audit row records the correction, not the name.
+	SetPmWorkflowCompany(context.Context, *connect.Request[v1.SetPmWorkflowCompanyRequest]) (*connect.Response[v1.SetPmWorkflowCompanyResponse], error)
 }
 
 // NewPmWorkflowServiceClient constructs a client for the career.v1.PmWorkflowService service. By
@@ -183,6 +192,12 @@ func NewPmWorkflowServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(pmWorkflowServiceMethods.ByName("SetPmWorkflowTest")),
 			connect.WithClientOptions(opts...),
 		),
+		setPmWorkflowCompany: connect.NewClient[v1.SetPmWorkflowCompanyRequest, v1.SetPmWorkflowCompanyResponse](
+			httpClient,
+			baseURL+PmWorkflowServiceSetPmWorkflowCompanyProcedure,
+			connect.WithSchema(pmWorkflowServiceMethods.ByName("SetPmWorkflowCompany")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -197,6 +212,7 @@ type pmWorkflowServiceClient struct {
 	getPmWorkflowDataset       *connect.Client[v1.GetPmWorkflowDatasetRequest, v1.GetPmWorkflowDatasetResponse]
 	withdrawPmWorkflowResponse *connect.Client[v1.WithdrawPmWorkflowResponseRequest, v1.WithdrawPmWorkflowResponseResponse]
 	setPmWorkflowTest          *connect.Client[v1.SetPmWorkflowTestRequest, v1.SetPmWorkflowTestResponse]
+	setPmWorkflowCompany       *connect.Client[v1.SetPmWorkflowCompanyRequest, v1.SetPmWorkflowCompanyResponse]
 }
 
 // GetPmWorkflowForm calls career.v1.PmWorkflowService.GetPmWorkflowForm.
@@ -244,6 +260,11 @@ func (c *pmWorkflowServiceClient) SetPmWorkflowTest(ctx context.Context, req *co
 	return c.setPmWorkflowTest.CallUnary(ctx, req)
 }
 
+// SetPmWorkflowCompany calls career.v1.PmWorkflowService.SetPmWorkflowCompany.
+func (c *pmWorkflowServiceClient) SetPmWorkflowCompany(ctx context.Context, req *connect.Request[v1.SetPmWorkflowCompanyRequest]) (*connect.Response[v1.SetPmWorkflowCompanyResponse], error) {
+	return c.setPmWorkflowCompany.CallUnary(ctx, req)
+}
+
 // PmWorkflowServiceHandler is an implementation of the career.v1.PmWorkflowService service.
 type PmWorkflowServiceHandler interface {
 	// Returns the current instrument: every section, task, tool, time
@@ -281,6 +302,12 @@ type PmWorkflowServiceHandler interface {
 	// run leaves every real dataset and scope and can be exported only
 	// under the test scope; the change is kept in the response's history.
 	SetPmWorkflowTest(context.Context, *connect.Request[v1.SetPmWorkflowTestRequest]) (*connect.Response[v1.SetPmWorkflowTestResponse], error)
+	// Corrects the company a response was given under: to join two
+	// spellings the grouping rule keeps apart, or to fix a typo. The name
+	// is held to the same rule as the survey's own field and its grouping
+	// key is worked out again; the change is kept in the response's
+	// history. The audit row records the correction, not the name.
+	SetPmWorkflowCompany(context.Context, *connect.Request[v1.SetPmWorkflowCompanyRequest]) (*connect.Response[v1.SetPmWorkflowCompanyResponse], error)
 }
 
 // NewPmWorkflowServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -344,6 +371,12 @@ func NewPmWorkflowServiceHandler(svc PmWorkflowServiceHandler, opts ...connect.H
 		connect.WithSchema(pmWorkflowServiceMethods.ByName("SetPmWorkflowTest")),
 		connect.WithHandlerOptions(opts...),
 	)
+	pmWorkflowServiceSetPmWorkflowCompanyHandler := connect.NewUnaryHandler(
+		PmWorkflowServiceSetPmWorkflowCompanyProcedure,
+		svc.SetPmWorkflowCompany,
+		connect.WithSchema(pmWorkflowServiceMethods.ByName("SetPmWorkflowCompany")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/career.v1.PmWorkflowService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case PmWorkflowServiceGetPmWorkflowFormProcedure:
@@ -364,6 +397,8 @@ func NewPmWorkflowServiceHandler(svc PmWorkflowServiceHandler, opts ...connect.H
 			pmWorkflowServiceWithdrawPmWorkflowResponseHandler.ServeHTTP(w, r)
 		case PmWorkflowServiceSetPmWorkflowTestProcedure:
 			pmWorkflowServiceSetPmWorkflowTestHandler.ServeHTTP(w, r)
+		case PmWorkflowServiceSetPmWorkflowCompanyProcedure:
+			pmWorkflowServiceSetPmWorkflowCompanyHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -407,4 +442,8 @@ func (UnimplementedPmWorkflowServiceHandler) WithdrawPmWorkflowResponse(context.
 
 func (UnimplementedPmWorkflowServiceHandler) SetPmWorkflowTest(context.Context, *connect.Request[v1.SetPmWorkflowTestRequest]) (*connect.Response[v1.SetPmWorkflowTestResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("career.v1.PmWorkflowService.SetPmWorkflowTest is not implemented"))
+}
+
+func (UnimplementedPmWorkflowServiceHandler) SetPmWorkflowCompany(context.Context, *connect.Request[v1.SetPmWorkflowCompanyRequest]) (*connect.Response[v1.SetPmWorkflowCompanyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("career.v1.PmWorkflowService.SetPmWorkflowCompany is not implemented"))
 }

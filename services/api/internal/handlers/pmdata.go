@@ -103,6 +103,23 @@ func (h *PmData) scopeFor(c *ServiceCaller, requested string) (string, error) {
 	return name, nil
 }
 
+// withheld is the columns a token may not read: every column of the
+// codebook that needs a scope the token does not hold. Today that is
+// the company's name and key, for a token without pmw.read.company
+// (FR-PMD-17). It is worked out from the codebook, so what the codebook
+// says a column needs and what the API serves cannot disagree.
+func withheld(c *ServiceCaller) []string {
+	var out []string
+	for _, name := range pmdDatasetOrder {
+		for _, col := range pmdColumns[name] {
+			if need := col.needs(); !slices.Contains(c.Scopes, need) && !slices.Contains(out, col.name) {
+				out = append(out, col.name)
+			}
+		}
+	}
+	return out
+}
+
 // readable is the data scopes a token holds, in the vocabulary's order.
 func readable(c *ServiceCaller) []string {
 	var out []string
@@ -161,6 +178,10 @@ func (h *PmData) GetPmDataManifest(
 		if err != nil {
 			return nil, h.fail("manifest", err)
 		}
+		// The columns this token's rows carry: the view's, less what it
+		// may not read.
+		held := withheld(c)
+		cols = slices.DeleteFunc(cols, func(col string) bool { return slices.Contains(held, col) })
 		out.Datasets = append(out.Datasets, &v1.PmDataDataset{Name: name, Columns: cols})
 	}
 	scopes := readable(c)
@@ -215,7 +236,7 @@ func (h *PmData) ListPmRespondents(
 		t := m.GetUpdatedSince().AsTime()
 		since = &t
 	}
-	rows, next, err := h.users.PMWDataPage(ctx, scope, since, m.GetFormVersion(), after, limit)
+	rows, next, err := h.users.PMWDataPage(ctx, scope, since, m.GetFormVersion(), after, limit, withheld(c))
 	if err != nil {
 		return nil, h.fail("list", err)
 	}
@@ -246,7 +267,7 @@ func (h *PmData) GetPmRespondent(
 	if !pmworkflow.ValidPublicID(id) {
 		return nil, notFound
 	}
-	doc, err := h.users.PMWDataRespondent(ctx, readable(c), id)
+	doc, err := h.users.PMWDataRespondent(ctx, readable(c), id, withheld(c))
 	if errors.Is(err, users.ErrNotFound) {
 		return nil, notFound
 	}
@@ -288,7 +309,7 @@ func (h *PmData) ExportPmDataset(
 	if err != nil {
 		return nil, err
 	}
-	ds, err := h.users.PMWDataExport(ctx, m.GetDataset(), scope, format, ids)
+	ds, err := h.users.PMWDataExport(ctx, m.GetDataset(), scope, format, ids, withheld(c))
 	if err != nil {
 		return nil, h.fail("export", err)
 	}

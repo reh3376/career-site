@@ -14,6 +14,12 @@
 // uses. No scope reaches an excluded response, a follow-up address, a
 // curator's note, the review history, or any other part of the site.
 //
+// A respondent's company is the one thing a token reads in two ways
+// (FR-PMD-17, ADR 0035). Every row carries `company_group`, an opaque
+// id the responses of one company share. `company_name` and
+// `company_key` say which company, and are on a row only for a token
+// holding `pmw.read.company`; without it they are left out, not refused.
+//
 // "Users" here are survey respondents, known only by the random id
 // issued when they submitted (`pmw_` and twelve characters). A request
 // names one as `respondent_id`; every row carries it as `user_id`, the
@@ -99,7 +105,9 @@ export type GetPmDataManifestResponse = Message<"career.v1.GetPmDataManifestResp
   consentVersions: string[];
 
   /**
-   * The datasets and their columns, in the order a row carries them.
+   * The datasets and the columns this token's rows carry, in the order
+   * a row carries them. A column whose scope the token lacks is not
+   * listed (the codebook describes every column, with its scope).
    *
    * @generated from field: repeated career.v1.PmDataDataset datasets = 6;
    */
@@ -192,6 +200,7 @@ export type PmDataDataset = Message<"career.v1.PmDataDataset"> & {
 
   /**
    * Column names, from the dataset's view, in order; user_id first.
+   * Without `pmw.read.company`, all but company_name and company_key.
    *
    * @generated from field: repeated string columns = 2;
    */
@@ -945,14 +954,17 @@ export type PmCodebookColumn = Message<"career.v1.PmCodebookColumn"> & {
   freeText: boolean;
 
   /**
-   * Whether it can identify a respondent or their firm on its own.
+   * Whether it can identify a respondent or their firm on its own:
+   * true for company_name and company_key.
    *
    * @generated from field: bool identifying = 12;
    */
   identifying: boolean;
 
   /**
-   * The token scope needed to read it.
+   * The token scope needed to read it: `pmw.read.company` for an
+   * identifying column, `pmw.read.curated` for every other. A token
+   * without a column's scope gets its rows without that column.
    *
    * @generated from field: string scope = 13;
    */

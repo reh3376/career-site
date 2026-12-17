@@ -41,6 +41,16 @@ describe("buildRequest", () => {
     expect(r2.wantsFollowup).toBe(true);
   });
 
+  it("sends the company cleaned, as the api will store it", () => {
+    const d = emptyDraft();
+    d.profile.company = "  The   Northfield\u00a0Builders \n Co. ";
+    expect(buildRequest(form, d, extra).profile.company).toBe("The Northfield Builders Co.");
+    // A draft saved before the question existed has no company at all.
+    const old = emptyDraft();
+    delete (old.profile as Partial<typeof old.profile>).company;
+    expect(buildRequest(form, old, extra).profile.company).toBe("");
+  });
+
   it("drops role_other unless the role is Other", () => {
     const d = emptyDraft();
     d.profile.role = "Project manager";

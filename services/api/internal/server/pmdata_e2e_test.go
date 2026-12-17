@@ -183,8 +183,10 @@ func newPmdWorld(t *testing.T, cfg handlers.ServiceAuthConfig) *pmdWorld {
 		Events:           &handlers.Events{},
 		DecisionTest:     &handlers.DecisionTest{},
 		Pilot:            &handlers.Pilot{},
-		PmWorkflow:       &handlers.PmWorkflow{},
-		Hiring:           &handlers.Hiring{},
+		// Real, so the company question can be driven from the form to
+		// the data API (pmcompany_e2e_test.go).
+		PmWorkflow: handlers.NewPmWorkflow(log, repo),
+		Hiring:     &handlers.Hiring{},
 	}).routes()
 
 	suffix, err := pmworkflow.NewPublicID()
@@ -288,6 +290,8 @@ func (w *pmdWorld) token(scopes ...string) (id, plaintext string) {
 	return id, plaintext
 }
 
+// allScopes is every scope that reads rows. The company scope is not
+// one of them: it adds columns, and the tests that need it ask for it.
 var allScopes = []string{servicetoken.ScopeCurated, servicetoken.ScopeUsable, servicetoken.ScopeTest}
 
 // submit stores one survey response under this world's form version,
@@ -301,7 +305,7 @@ func (w *pmdWorld) submit(test bool) string {
 	n := len(w.t.Name()) + int(time.Now().UnixNano()%1e6)
 	resp := pmworkflow.Response{
 		Consent: true, FormVersion: in.FormVersion, ConsentVersion: in.ConsentVersion,
-		Profile: pmworkflow.Profile{Role: "Project manager", FirmSize: "11-50"},
+		Profile: pmworkflow.Profile{Company: "Northfield Builders", Role: "Project manager", FirmSize: "11-50"},
 		Tasks: []pmworkflow.TaskAnswer{
 			{TaskID: "M01", KCR: "keep", Hours: &hours, Pain: &pain, Tools: "Spreadsheet"},
 			{Added: true, SectionID: "daily", Text: "Badge in visitors", KCR: "keep"},
@@ -485,7 +489,11 @@ func TestACreatedTokenIsShownOnceAndStoredAsAHash(t *testing.T) {
 func TestCreateRefusesATokenThatCouldNotBeUsedOrIsNotInTheVocabulary(t *testing.T) {
 	w := newPmdWorld(t, generous)
 	for name, msg := range map[string]map[string]any{
-		"no curated scope":  {"name": "x", "scopes": []string{servicetoken.ScopeTest}},
+		"no curated scope": {"name": "x", "scopes": []string{servicetoken.ScopeTest}},
+		// The company scope adds columns to rows another scope reads: on
+		// its own it reads nothing.
+		"company alone":     {"name": "x", "scopes": []string{servicetoken.ScopeCompany}},
+		"company and test":  {"name": "x", "scopes": []string{servicetoken.ScopeCompany, servicetoken.ScopeTest}},
 		"no scope at all":   {"name": "x"},
 		"an unknown scope":  {"name": "x", "scopes": []string{servicetoken.ScopeCurated, "pmw.write"}},
 		"a wildcard":        {"name": "x", "scopes": []string{"*"}},

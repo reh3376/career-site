@@ -11,6 +11,7 @@ import { pmwContactClient } from "@/lib/pm-workflow-client";
 
 import { Choice } from "../choice";
 import { FIELD } from "../field-style";
+import { testSuffix } from "../test-run";
 
 // The survey's own contact form (FSD FR-PMW-15). It writes through the
 // contact service under the survey's category, which the api stores
@@ -29,10 +30,13 @@ const ID_RE = /^pmw_[a-z2-7]{12}$/;
 export function ContactForm({
   initialAbout,
   initialId,
+  test,
   turnstileSiteKey,
 }: {
   initialAbout: About;
   initialId: string;
+  // The page was opened from the survey's test link.
+  test: boolean;
   turnstileSiteKey: string;
 }) {
   const [about, setAbout] = useState<About>(initialAbout);
@@ -69,6 +73,7 @@ export function ContactForm({
         message: body || "Please remove my response.",
         email: address,
         pmwRespondentId: about === "removal" ? cleanId : "",
+        pmwTest: test,
         turnstileToken: token,
       });
       setSent({ about, id: cleanId, reply: address });
@@ -100,7 +105,7 @@ export function ContactForm({
           </p>
         )}
         <p className="mt-4 text-sm">
-          <Link href="/pm_workflow" className="text-accent">
+          <Link href={`/pm_workflow${testSuffix(test)}`} className="text-accent">
             Back to the survey
           </Link>
         </p>

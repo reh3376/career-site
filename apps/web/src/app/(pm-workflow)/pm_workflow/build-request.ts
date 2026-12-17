@@ -1,3 +1,4 @@
+import { cleanCompany } from "./company";
 import type { Draft, PmwForm, TaskState, ToolState } from "./form-types";
 
 // Turns the form's draft into SubmitPmWorkflow's request.
@@ -50,6 +51,9 @@ export function buildRequest(
     formVersion: form.formVersion,
     consentVersion: form.consentVersion,
     profile: {
+      // Cleaned as the api will store it. The api checks it again and
+      // works out the grouping key; nothing here is trusted for either.
+      company: cleanCompany(d.profile.company ?? ""),
       role: d.profile.role,
       roleOther: d.profile.role === "Other" ? d.profile.roleOther.trim() : "",
       firmSize: d.profile.firmSize,

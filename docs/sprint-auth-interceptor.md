@@ -16,11 +16,11 @@ exist.
 
 ## What is true today, checked rather than assumed
 
-**Every method declares a level.** 199 of them, and none missing:
+**Every method declares a level.** 200 of them, and none missing:
 
 | level | methods |
 |---|---|
-| `AUTH_LEVEL_ADMIN` | 120 |
+| `AUTH_LEVEL_ADMIN` | 121 |
 | `AUTH_LEVEL_MEMBER` | 53 |
 | `AUTH_LEVEL_PUBLIC` | 19 |
 | `AUTH_LEVEL_SERVICE` | 7 |
@@ -31,9 +31,10 @@ and two public methods, and its test runs a seventh admin method. 116
 admin and no fourth level until later the same day, when the PM data API
 added the `SERVICE` level with six methods and four admin methods for
 its tokens: ADR 0034. A `SERVICE` method is satisfied by a scoped
-service token and by no session. Six `SERVICE` methods until
-2026-12-16, when the data API's codebook, `GetPmCodebook`, added a
-seventh. Of the 199, 191 are served.)
+service token and by no session. 120 admin until 2026-12-16, when the
+survey's company correction added one, and six `SERVICE` methods until
+the same day, when the data API's codebook, `GetPmCodebook`, added a
+seventh. Of the 200, 192 are served.)
 
 **Nothing reads those declarations.** There are no Connect interceptors
 in the codebase at all. Enforcement is hand-written, one call per handler
