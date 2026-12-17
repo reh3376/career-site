@@ -1,8 +1,16 @@
 # 0037. A grouped answer says nothing about fewer than k respondents, and one scope reads summaries only
 
 Status: Proposed 2026-12-17. Built as written. One point departs from the
-owner's specification (a small group's keys are left out, where the
-specification keeps them) and waits on the owner's decision.
+owner's specification (a small group's keys, and a value few gave in a
+`dist`, are left out, where the specification keeps the first and marks
+the second) and waits on the owner's decision.
+
+An independent review of the build on 2026-12-17, before anything was
+pushed, found four places where one answer said something about fewer
+than k respondents. They are fixed and are part of the decision below:
+a figure worked out from a column few respondents gave a value for, the
+count of groups left out, a role's typed text, and the codebook's list
+of form versions.
 
 ## Context
 
@@ -76,24 +84,47 @@ and it is in no share's total. There is no step in which a small
 group's figures exist and wait to be removed. A group's size is its
 respondents, not its rows: nine tasks from one person are one person.
 
-**The answer says how many groups it left out, unless that is itself
-an answer.** `suppression` carries `k` and `suppressedGroups`. When the
-whole question matches fewer than k respondents, none included, the
-answer has no rows and says `tooFew: true` and nothing else: not how
-many groups there were, and not a `totalCount` other than 0. Otherwise
-"one group left out" against "none" would tell a caller whether
-anybody at all matched a condition, which is how one person is found:
-narrow the `where` to them and ask.
+**A figure worked out from a column needs k respondents who gave the
+column a value.** A group is sized by its respondents, and a measure of
+a column is worked out from the ones who answered it, who can be fewer.
+Twenty marked a task and one said how long it takes: the mean of that
+group's hours is one person's answer in a group that passes the
+minimum. So in `g` every aggregate of a column is given only when at
+least k of the group's respondents have a value in it, and is null
+otherwise, the count of values included, which would say "one". A
+count of rows reads no column and is given as it is.
+
+**The answer says how many groups it left out when that is about k or
+more respondents.** `suppression` carries `k` and `suppressedGroups`.
+The count of groups left out is a figure about the respondents in them
+and is held to the rule every other figure is: it is given when those
+respondents, each counted once, number at least k, and is absent
+otherwise, as it is when nothing was left out. When the whole question
+matches fewer than k respondents, none included, the answer has no rows
+and says `tooFew: true` and nothing else: not a `totalCount` other than
+0. Without this, "one group left out" against "none" tells a caller
+whether anybody at all matched a condition, which is how one person is
+found: narrow the `where` to them and ask. The first build stopped that
+only for the whole question. A `where` of "this large group, or that
+one person" passed it, and the count of groups left out answered yes or
+no about the person in one request.
 
 **A share is of the groups shown.** `share` is a group's respondents
 over the respondents of every group in the answer before `having`. A
 group left out is not in the total, so a share cannot be turned back
 into the size of what was hidden.
 
-**A dist hides a count held by few.** `dist` returns the rows holding
-each value. A value that fewer than k of the group's respondents gave
-is in it with `"<k"` for its count: that somebody in a group of k or
-more gave an answer is not a secret, and how few did is.
+**A dist and a mode name only values k or more gave.** `dist` returns
+the rows holding each value at least k of the group's respondents
+gave. A value fewer gave is left out, name and count. The
+specification has it kept with `"<k"` for its count, and the first
+build did that. It is left out for the reason a small group's keys
+are: the name is an answer. A `dist` of years as a PM inside groups by
+firm size lists exactly the small combinations that grouping by both
+leaves out, and a `dist` of a column that can hold typed text hands the
+text back. A `mode` is the commonest of the same values, and null when
+there is none. This is the second half of the one departure from the
+specification, and the owner's to decide with the first.
 
 **A having cannot ask after small groups.** A condition that compares
 a `count_respondents` measure with a number under k is refused. It
@@ -121,11 +152,27 @@ without `pmw.read.curated`:
   not in a measure. A `where` on a respondent's id is how one person is
   subtracted from a total; a group key of a company's group says which
   responses are one firm's;
+- reads `role` as the answer chosen. A respondent who chooses Other
+  may type a role, and the views serve `Other: ` and the words. That is
+  free text in a column of fixed answers, so for this token the engine
+  reads the column as `Other` wherever a query names it: no key, dist
+  or mode hands the words back, and no condition can feel along them;
 - is told nothing by the manifest or the codebook about fewer than k
   respondents: no count under k, no form version fewer than k
   answered, and no time of a last submission or change among fewer
   than k. Those are answers too, and the procedures that describe the
-  data are the first thing such a token calls.
+  data are the first thing such a token calls. A form version is stored
+  with the first response under it, a test run or an excluded response
+  included, so that a version is listed says somebody answered it and
+  when it was first stored says when one respondent submitted. The
+  codebook lists to such a token the version the survey serves, which
+  is public, and each other version k or more accepted respondents
+  answered, with no first-stored time; a version it is not told of is
+  to it a version that does not exist.
+
+Each procedure that serves rows also refuses such a token itself,
+before it reads anything. The gate already does, from the contract;
+this is a second place that would have to be wrong.
 
 It is the one scope a token may hold without `pmw.read.curated`. Beside
 curated it adds nothing: a token that reads rows can already ask for a
@@ -218,21 +265,32 @@ be read as saying so:
 
 - **Subtraction.** Two answers that differ by one small group give
   that group away. The roles shown add up to 17 respondents and the
-  scope holds 21: the role left out has 4. A dist with one value hidden
-  and a count of the rest beside it gives the hidden count. A mean over
-  everyone, and the means of the groups shown, give the mean of the
-  group that was not.
+  scope holds 21: the role left out has 4. A mean over everyone, and
+  the means of the groups shown, give the mean of the group that was
+  not. Two figures of one answer subtract as two answers do: a count
+  of a column less the numbers in its dist is the rows of the values
+  the dist left out, and a sum beside them often says which values.
+  Hiding more values until the remainder covers k respondents would
+  not stop it (a count, a sum and a spread are three equations), so it
+  is said here and not half-prevented.
 - **Before and after.** The same question asked before and after one
   response arrives differs by that response.
 - **Narrowing.** Conditions on ordinary columns can still pick out one
   person in a small survey: one role, one firm size, one month. A
   question that matches them alone is answered "too few", but the same
-  conditions, negated, subtract them from a total. The count of groups
-  left out, taken with and without a condition, says the same of a
-  small group's existence.
+  conditions, negated, subtract them from a total, and one person added
+  to a group that shows moves its count by one.
 - **Extremes.** A group's `min` and `max` are values one respondent
   gave. The group is large enough that nothing says whose, and the
   value is still a person's.
+- **That something changed.** The snapshot hash moves, and a later
+  page warns, when a response the scope holds is judged, corrected or
+  withdrawn. Every token is told that something did, and not what.
+
+What one answer keeps to, taken alone, is narrower and is tested: no
+figure in it is worked out from fewer than k respondents, it names no
+group and no value fewer than k hold, and what it says it left out it
+says only of k or more.
 
 So `pmw.read.aggregate` is the least a holder needs to see figures, and
 it keeps a careless or curious holder from being handed a person. It is
@@ -241,9 +299,12 @@ of either kind goes only to a holder the owner would trust with the
 rule "summaries must not identify a respondent", and what is published
 from the figures is still checked against that rule by a person.
 
-**A caller cannot list the groups that exist.** With the keys left
-out, an answer does not say which roles had too few respondents, only
-how many did. A consumer that needs the full list of possible values
+**A caller cannot list the groups that exist, and is not always told
+an answer is incomplete.** With the keys left out, an answer does not
+say which roles had too few respondents, and says how many did only
+when they hold k respondents between them. An answer with no
+`suppressedGroups` covers everybody the question matched or all but
+fewer than k of them. A consumer that needs the full list of possible values
 reads it from the codebook.
 
 **Raising k hides more, at once.** `PMD_MIN_GROUP_SIZE` is read at
@@ -266,3 +327,11 @@ scope and carries on.
 work every grouped answer out a second way, from the export's rows, in
 code that shares nothing with the engine, and check that no group under
 k appears in any answer, by its figures or by its keys.
+
+**The tests did not find what a second reader did.** Every test and
+every mutation passed on the first build, and the review still found
+the four leaks above, because the reference the tests check against
+had been written from the same understanding as the engine: both sized
+a group and neither asked who had answered the column. A new scope, or
+a new way to ask, gets a read by someone who did not write it before it
+ships.
