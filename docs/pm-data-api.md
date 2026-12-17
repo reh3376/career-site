@@ -1140,7 +1140,12 @@ left out.
 - `dist` returns an object from each value, as text (`"keep"`,
   `"true"`, `"4"`), to the number of the group's rows that hold it.
   A value that fewer than k of the group's respondents gave is not in
-  it: not its name and not its number, and nothing marks where it was.
+  it: not its name and not its number, and nothing in the `dist` marks
+  where it was. A `count` of the same column beside it still says how
+  much is missing: the count, less the `dist`'s numbers, is the rows of
+  the values left out, and where one value of a short list is missing
+  that is its name and its number. It takes no intent, only the two
+  measures side by side.
   A value is sized by the respondents who gave it, not by its rows:
   nine tasks marked `remove` by one person are one person. Rows with no
   value are not in a `dist`; an empty string is, under `""`. A group
@@ -1237,8 +1242,12 @@ one, and nothing in this document should be read as saying it does:
   equations. A minimum size for what a question may match has been
   known since the 1970s not to withstand a caller who writes the
   conditions.
-- **Subtraction between answers.** If the roles shown hold 17
-  respondents and the scope holds 21, the role left out holds 4. The
+- **Subtraction, with nobody meaning it.** A total beside its parts
+  gives the part that is missing. If the roles shown hold 17
+  respondents and the scope holds 21, the role left out holds 4; a
+  `count` of a column beside its `dist` gives the rows of the values
+  the `dist` left out. A table printed with its total shows this to
+  every reader. The
   mean of everyone and the means of the groups shown give the mean of
   the group that was not. A `where` that matches one person is answered
   `tooFew`; the same condition under a `not`, taken from the whole, is
@@ -1265,9 +1274,10 @@ the manifest's count.
 
 So a token that reads summaries only is for a holder the owner trusts
 with the figures. It is never served a response, and can name no
-respondent's id, no company and no typed words in a question, and that
-keeps a small group out of a summary nobody meant to put it in. It
-does not keep a response from a holder set on having one: the question
+respondent's id, no company and no typed words in a question; and the
+minimum group size keeps a small group out of a summary nobody meant
+to put it in. It does not keep a response from a holder set on having
+one: the question
 above, asked of one column after another, rebuilds one respondent's
 answers wherever they chose from a list or gave a number. So it is not
 a way to hand figures to someone who must not be able to learn about a
@@ -2181,9 +2191,9 @@ those made real included, and to revoke `TOKEN_SUMMARY`.
   respondent's id, a company or anything a respondent typed. Give it
   only to a holder you trust, who needs the numbers and not the
   answers. It does not make the numbers anonymous: a holder who sets
-  out to can work out one respondent's answers from the figures, with
-  one question (5.9). So it is not for anyone outside, and what is
-  published from the figures is still yours to check. For the test
+  out to can work out a respondent's answers from the figures, one
+  question to an answer (5.9). So it is not for anyone outside, and
+  what is published from the figures is still yours to check. For the test
   plan it is a fourth token (`TOKEN_SUMMARY`).
 - **Company names**: leave it unticked unless the holder must read
   which company each respondent named. Without it a token still groups

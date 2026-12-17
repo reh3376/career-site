@@ -276,6 +276,20 @@ figure, and a consumer that publishes numbers the owner cannot check by
 hand is its own problem. Worth revisiting if the survey grows past a
 few hundred.
 
+**Leave out one more group when the ones left out hold fewer than k
+between them.** This is complementary suppression, the usual remedy
+for subtraction from a total: if one role of four is left out, the
+next smallest goes too, so the remainder is about k or more. The same
+would apply to a dist's values. It would close the accidental case
+(a table printed beside its total) and not the deliberate one. It was
+not built: it hides groups that pass the minimum, which a consumer
+will read as data missing; the totals it protects come from other
+questions as easily as from this one; and what to leave out second is
+a choice with no obvious answer at this size. It is a decision of its
+own for the owner, and the manifest's count for the scope is not
+withheld for the same reason: a question grouped by something everyone
+shares gives the same total.
+
 **A separate procedure for summaries.** It would make the scope a
 plain one-method scope. It would also be a second parser, a second set
 of conditions and a second audit shape for the same question. One
@@ -314,9 +328,12 @@ record did:
   on statistical databases has called this a tracker since Denning,
   Denning and Schwartz (1979), and its finding is that a minimum
   query-set size does not survive one.
-- **Subtraction between answers.** Two answers that differ by one
-  small group give that group away. The roles shown add up to 17
-  respondents and the scope holds 21: the role left out has 4. A mean
+- **Subtraction, with nobody meaning it.** A total beside its parts
+  gives the part that is missing, in two answers or in one. The roles
+  shown add up to 17 respondents and the scope holds 21: the role left
+  out has 4. A count of a column beside its dist gives the rows of the
+  values the dist left out, and where one value of a short list is
+  missing, its name and number. A mean
   over everyone, and the means of the groups shown, give the mean of
   the group that was not.
 - **Before and after.** The same question asked before and after one
@@ -344,9 +361,9 @@ taken from another, or from the manifest's count.
 
 So `pmw.read.aggregate` is the least a holder needs to see figures. Its
 holder is never served a response and can name no respondent's id, no
-company and no typed words in a question, and that keeps a careless or
-curious holder from being handed a person in a summary nobody meant to
-put one in. It does not keep a response from a holder set on having
+company and no typed words in a question; and the minimum group size
+keeps a careless or curious holder from being handed a person in a
+summary nobody meant to put one in. It does not keep a response from a holder set on having
 one: the one-answer question above, asked of one column after another,
 rebuilds a respondent's coded answers. It is not a guarantee against a
 holder who sets out to find one, and a token of either kind goes only
