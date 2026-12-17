@@ -9,15 +9,15 @@
     "botNames": [
       "dependabot[bot]"
     ],
-    "byAssistant": 624,
+    "byAssistant": 627,
     "byBot": 28,
     "byOwner": 47,
-    "commits": 1129,
+    "commits": 1133,
     "days": 90,
     "firstCommit": "2026-09-18",
     "lastCommit": "2026-12-16",
-    "merges": 430,
-    "nonMerge": 699,
+    "merges": 431,
+    "nonMerge": 702,
     "ownerNames": [
       "Roger Edward Henley II",
       "Roger Henley"
@@ -25,27 +25,27 @@
   },
   "lines": {
     "code": {
-      "files": 656,
+      "files": 660,
       "languages": [
         {
-          "files": 198,
+          "files": 199,
           "language": "Go",
-          "lines": 57564
+          "lines": 58141
         },
         {
-          "files": 189,
+          "files": 190,
           "language": "TSX",
-          "lines": 35287
+          "lines": 35580
         },
         {
-          "files": 87,
+          "files": 88,
           "language": "SQL",
-          "lines": 10684
+          "lines": 11165
         },
         {
-          "files": 92,
+          "files": 93,
           "language": "TypeScript",
-          "lines": 8886
+          "lines": 9097
         },
         {
           "files": 33,
@@ -68,15 +68,15 @@
           "lines": 268
         }
       ],
-      "lines": 124754
+      "lines": 126316
     },
     "config": {
-      "files": 36,
+      "files": 37,
       "languages": [
         {
-          "files": 19,
+          "files": 20,
           "language": "JSON",
-          "lines": 5516
+          "lines": 5628
         },
         {
           "files": 17,
@@ -84,7 +84,7 @@
           "lines": 2125
         }
       ],
-      "lines": 7641
+      "lines": 7753
     },
     "contract": {
       "files": 21,
@@ -92,21 +92,21 @@
         {
           "files": 21,
           "language": "Protobuf",
-          "lines": 11337
+          "lines": 11437
         }
       ],
-      "lines": 11337
+      "lines": 11437
     },
     "documentation": {
-      "files": 152,
+      "files": 153,
       "languages": [
         {
-          "files": 152,
+          "files": 153,
           "language": "Markdown",
-          "lines": 44032
+          "lines": 44455
         }
       ],
-      "lines": 44032
+      "lines": 44455
     },
     "generated": {
       "files": 86,
@@ -114,12 +114,12 @@
         {
           "files": 40,
           "language": "Go",
-          "lines": 63287
+          "lines": 63713
         },
         {
           "files": 21,
           "language": "TypeScript",
-          "lines": 34765
+          "lines": 34994
         },
         {
           "files": 1,
@@ -129,7 +129,7 @@
         {
           "files": 23,
           "language": "Python",
-          "lines": 4318
+          "lines": 4338
         },
         {
           "files": 1,
@@ -137,20 +137,20 @@
           "lines": 183
         }
       ],
-      "lines": 108352
+      "lines": 109027
     },
     "tests": {
-      "files": 153,
+      "files": 157,
       "languages": [
         {
-          "files": 124,
+          "files": 127,
           "language": "Go",
-          "lines": 27022
+          "lines": 28251
         },
         {
-          "files": 23,
+          "files": 24,
           "language": "TypeScript",
-          "lines": 2173
+          "lines": 2261
         },
         {
           "files": 6,
@@ -158,26 +158,26 @@
           "lines": 807
         }
       ],
-      "lines": 30002
+      "lines": 31319
     }
   },
   "structure": {
-    "adrs": 13,
+    "adrs": 14,
     "ciChecks": 15,
     "customChecks": 6,
-    "directDependencies": 27,
-    "goTests": 660,
-    "migrations": 84,
+    "directDependencies": 28,
+    "goTests": 670,
+    "migrations": 85,
     "pythonTests": 35,
-    "requirements": 272,
+    "requirements": 275,
     "requirementsDeferred": 1,
     "requirementsDropped": 1,
-    "requirementsNotBuilt": 85,
+    "requirementsNotBuilt": 88,
     "requirementsPartial": 14,
     "requirementsShipped": 171,
-    "rpcs": 208,
+    "rpcs": 209,
     "runtimeServices": 9,
     "services": 19,
-    "webTests": 155
+    "webTests": 162
   }
 }
