@@ -14127,7 +14127,7 @@ would say that somebody answered exactly so.
 | Field (JSON) | Type | JSON encoding | Rules | Description |
 |---|---|---|---|---|
 | `k` | `int32` | number |  | The minimum group size the answer was held to. |
-| `suppressedGroups` | `int32` | number |  | How many groups were left out for holding fewer than `k` respondents, when those groups hold at least `k` respondents between them. 0 when they hold fewer, as when none was left out: the count is a figure about the respondents left out, and is held to the rule every other figure is. Always 0 when `too_few` is true. |
+| `suppressedGroups` | `int32` | number |  | How many groups were left out for holding fewer than `k` respondents, told to a token that reads rows when those groups hold at least `k` respondents between them. 0 when they hold fewer, as when none was left out: the count is a figure about the respondents left out, and is held to the rule every other figure is. Always 0 for a token that reads summaries only: a key's possible values are a short list the codebook gives, so a count of the ones not shown says which of them a few respondents hold. Always 0 when `too_few` is true. |
 | `tooFew` | `bool` | boolean |  | True when fewer than `k` respondents match the query as a whole, none included. Then the answer has no rows, and says nothing more: not how many groups there were, and not whether anyone matched. |
 
 ### PmQueryColumn

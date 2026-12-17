@@ -336,10 +336,16 @@ func (h *PmData) QueryPm(
 		// one person beside a group large enough to show would be
 		// answered yes or no by this count alone. When the whole
 		// question matches fewer than the minimum, that is said instead.
+		//
+		// A token that reads summaries only is never told it. The values
+		// a key can hold are a short list the codebook gives, so a count
+		// equal to the values not shown says each of them is somebody's:
+		// the small groups named after all, by elimination. A token that
+		// reads rows could list them anyway.
 		switch {
 		case page.Matched < plan.MinGroup():
 			sup.TooFew = true
-		case page.LeftOutHeld >= plan.MinGroup():
+		case !summaries && page.LeftOutHeld >= plan.MinGroup():
 			sup.SuppressedGroups = int32(page.LeftOut)
 		}
 	}

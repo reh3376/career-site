@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -207,6 +208,60 @@ func TestATokenThatReadsSummariesOnlyReadsNoRow(t *testing.T) {
 	}
 	if denied != len(refusals)+1+len(closed) {
 		t.Errorf("%d refusals in the audit log, want %d: %v", denied, len(refusals)+1+len(closed), rowsLeft)
+	}
+}
+
+// How many groups an answer left out is told to a token that reads
+// rows, which could count them itself. A token that reads summaries
+// only is never told. The values a key can hold are a short list the
+// codebook gives, so a count equal to the values not shown says each of
+// them is somebody's: "keep is shown and three were left out" names
+// change, remove and unmarked as held by a few, which is the very
+// thing leaving a small group's keys out is for.
+func TestASummariesOnlyTokenIsNotToldHowManyGroupsWereLeftOut(t *testing.T) {
+	t.Parallel()
+	const k = 5
+	q := newGroupWorld(t, k)
+	_, only := q.token(servicetoken.ScopeAggregate)
+	cur := q.at("curated")
+	tried := 0
+	for _, g := range []gQuery{
+		{dataset: "tasks", keys: []gKey{{col: "kcr"}}, where: map[string]any{"col": "task_id", "op": "eq", "value": itemIDs(pmworkflow.KindTask, 1)[0]}},
+		{dataset: "tasks", keys: []gKey{{col: "role"}, {col: "kcr"}}},
+		{dataset: "tasks", keys: []gKey{{col: "task_id"}, {col: "kcr"}}},
+		{dataset: "tasks", keys: []gKey{{col: "respondent.years_pm"}, {col: "task_id"}}},
+		{dataset: "respondents", keys: []gKey{{col: "firm_size"}, {col: "years_pm"}}},
+		{dataset: "respondents", keys: []gKey{{col: "active_jobs", bins: []float64{2, 3}}}},
+	} {
+		g.measures, g.scope = []gMeasure{{fn: "count_respondents", as: "n"}}, "curated"
+		// The reference counts the groups left out when they hold at
+		// least k respondents between them: the cases worth asking.
+		shown, leftOut, _ := cur.groups(g.dataset, g.where, g.keys, g.measures, k)
+		if leftOut == 0 || len(shown) == 0 {
+			continue
+		}
+		tried++
+		for _, limit := range []int{500, 1} {
+			rows, pages := q.ask(q.plain, g.body(q.form, limit))
+			for i, p := range pages {
+				if sup, _ := p.json["suppression"].(map[string]any); sup["suppressedGroups"] != float64(leftOut) {
+					t.Errorf("%s, limit %d, page %d: a token that reads rows is told %v, want %d groups left out", g, limit, i+1, p.json["suppression"], leftOut)
+				}
+			}
+			sums, pages := q.ask(only, g.body(q.form, limit))
+			if !reflect.DeepEqual(sums, rows) || len(sums) != len(shown) {
+				t.Errorf("%s, limit %d: a summaries-only token is given %d groups, a token that reads rows %d, the reference %d", g, limit, len(sums), len(rows), len(shown))
+			}
+			for i, p := range pages {
+				if !reflect.DeepEqual(p.json["suppression"], map[string]any{"k": float64(k)}) {
+					t.Errorf("%s, limit %d, page %d: a summaries-only token is told %v of an answer that left out %d groups; want the minimum and nothing else",
+						g, limit, i+1, p.json["suppression"], leftOut)
+				}
+			}
+		}
+	}
+	if tried < 3 {
+		t.Fatalf("only %d of the groupings leave out groups holding %d respondents between them beside a group that shows: the fixture no longer asks the question", tried, k)
 	}
 }
 

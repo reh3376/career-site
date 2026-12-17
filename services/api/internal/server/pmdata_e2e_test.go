@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -115,6 +116,9 @@ type pmdWorld struct {
 	// addr is the address this world's calls come from.
 	addr   string
 	tokens []string
+	// rowless is the tokens made here that read summaries only, by
+	// their plaintext: what such a token is told differs in places.
+	rowless map[string]bool
 }
 
 // pmdPageSecret is the server secret the worlds here sign QueryPm's
@@ -293,6 +297,12 @@ func (w *pmdWorld) token(scopes ...string) (id, plaintext string) {
 		w.t.Fatalf("create returned no id or no token: %s", r.body)
 	}
 	w.tokens = append(w.tokens, id)
+	if !slices.Contains(scopes, servicetoken.ScopeCurated) {
+		if w.rowless == nil {
+			w.rowless = map[string]bool{}
+		}
+		w.rowless[plaintext] = true
+	}
 	return id, plaintext
 }
 

@@ -39,7 +39,10 @@ import (
 // What is left of the small groups is a count of how many there were
 // (Stats), and that is a figure about the respondents in them: it is
 // told only when they number at least k between them. So one group of
-// a few left out, and none, read the same.
+// a few left out, and none, read the same. The handler tells it to a
+// token that reads rows and never to one that reads summaries only: a
+// key's possible values are a short list, and a count of the ones not
+// shown would say which of them a few respondents hold.
 
 // GroupKey is one key of a group_by: a column as it stands, a time cut
 // to a bucket, or a number sorted into bins.
@@ -382,7 +385,7 @@ func (c *compiler) measure(g *grouping, m Measure, j int) (*Column, error) {
 		// is not a candidate, however many rows of theirs hold it.
 		out.Type, out.Operators = TypeEnum, labelOps
 		g.modes = append(g.modes, j)
-		g.cols = append(g.cols, "o"+n+".a AS m"+n)
+		g.cols = append(g.cols, "f"+n+".a AS m"+n)
 		return out, nil
 	case "dist":
 		// How many rows hold each value at least k of the group's
@@ -468,9 +471,9 @@ func (p *Plan) groups(asOf, k string) string {
 		n := strconv.Itoa(j)
 		// Of two values as common, the first by code point, so the
 		// answer does not depend on the order rows came in.
-		b.WriteString(", o" + n + " AS (SELECT DISTINCT ON (" + keys + ") " + keys + ", v AS a FROM " + cells(n) +
+		b.WriteString(", f" + n + " AS (SELECT DISTINCT ON (" + keys + ") " + keys + ", v AS a FROM " + cells(n) +
 			" ORDER BY " + keys + `, c DESC, v COLLATE "C")`)
-		join("o" + n)
+		join("f" + n)
 	}
 
 	// The one place a small group is dropped, and everything after reads

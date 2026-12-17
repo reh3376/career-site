@@ -1638,10 +1638,14 @@ export type PmSuppression = Message<"career.v1.PmSuppression"> & {
 
   /**
    * How many groups were left out for holding fewer than `k`
-   * respondents, when those groups hold at least `k` respondents
-   * between them. 0 when they hold fewer, as when none was left out:
-   * the count is a figure about the respondents left out, and is held
-   * to the rule every other figure is. Always 0 when `too_few` is true.
+   * respondents, told to a token that reads rows when those groups hold
+   * at least `k` respondents between them. 0 when they hold fewer, as
+   * when none was left out: the count is a figure about the respondents
+   * left out, and is held to the rule every other figure is. Always 0
+   * for a token that reads summaries only: a key's possible values are
+   * a short list the codebook gives, so a count of the ones not shown
+   * says which of them a few respondents hold. Always 0 when `too_few`
+   * is true.
    *
    * @generated from field: int32 suppressed_groups = 2;
    */

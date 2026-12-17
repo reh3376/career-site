@@ -632,7 +632,8 @@ func (q *qWorld) expectGroups(g gQuery, k int) (want []*gGroup, leftOut, matched
 // checkGroups asks a grouped query at a page size and holds every page
 // of the answer to the reference: the same groups, in the same order,
 // with the same figures, the same count of what was left out, and no
-// group under k anywhere.
+// group under k anywhere. A token that reads summaries only is held to
+// being told no count of what was left out, whatever it was.
 func (q *qWorld) checkGroups(what string, g gQuery, k, limit int) {
 	q.t.Helper()
 	want, leftOut, matched := q.expectGroups(g, k)
@@ -674,7 +675,7 @@ func (q *qWorld) checkGroups(what string, g gQuery, k, limit int) {
 			return
 		}
 		wantLeft, wantFew := float64(leftOut), matched < k
-		if wantFew {
+		if wantFew || q.rowless[token] {
 			wantLeft = 0
 		}
 		gotLeft, _ := sup["suppressedGroups"].(float64)

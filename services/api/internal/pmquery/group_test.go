@@ -226,7 +226,7 @@ func TestNoRequestTextReachesAGroupedStatement(t *testing.T) {
 func TestAGroupedStatementReadsOnlyTheViews(t *testing.T) {
 	s := groupSchema(t)
 	from := regexp.MustCompile(`(?i)\b(?:from|join)\s+(\S+)`)
-	steps := regexp.MustCompile(`^(b|g|s|h|t|w|q\)?|[do][0-9]+)\)?,?$`)
+	steps := regexp.MustCompile(`^(b|g|s|h|t|w|q\)?|[df][0-9]+)\)?,?$`)
 	parted := Request{Dataset: "tasks", Scope: "test", Select: []string{"task_id", "respondent.role"}, Where: leaf("pain", "gte", 4.0),
 		OrderBy: []OrderKey{{Col: "hours", Dir: "desc"}}, PartitionBy: []string{"respondent.role", "task_id"}, LimitPerGroup: 2}
 	for name, r := range map[string]Request{"grouped": fullGroup(), "partitioned": parted} {
@@ -272,7 +272,7 @@ func TestAGroupedStatementDropsSmallGroupsBeforeAnythingReadsThem(t *testing.T) 
 			}
 			return i
 		}
-		cut := regexp.MustCompile(`FROM g( LEFT JOIN [do][0-9]+ ON \([^)]*\))* WHERE g\.n >= \$[0-9]+::int\)`)
+		cut := regexp.MustCompile(`FROM g( LEFT JOIN [df][0-9]+ ON \([^)]*\))* WHERE g\.n >= \$[0-9]+::int\)`)
 		if len(cut.FindAllString(sql, -1)) != 1 {
 			t.Fatalf("%s does not cut the groups to the minimum exactly once:\n%s", what, sql)
 		}
@@ -382,7 +382,7 @@ func TestADistAndAModeNameOnlyValuesEnoughRespondentsGave(t *testing.T) {
 		}
 		of := func(n string) string { return strings.ReplaceAll(strings.ReplaceAll(cells, "%s", n), "$K", k[1]) }
 		dist := ", d2 AS (SELECT g1, g2, jsonb_object_agg(v, c) AS a " + of("2") + " GROUP BY g1, g2)"
-		mode := ", o3 AS (SELECT DISTINCT ON (g1, g2) g1, g2, v AS a " + of("3") + ` ORDER BY g1, g2, c DESC, v COLLATE "C")`
+		mode := ", f3 AS (SELECT DISTINCT ON (g1, g2) g1, g2, v AS a " + of("3") + ` ORDER BY g1, g2, c DESC, v COLLATE "C")`
 		for name, piece := range map[string]string{"dist": dist, "mode": mode} {
 			if !strings.Contains(st.sql, piece) {
 				t.Errorf("%s: the %s is not of values enough respondents gave; want\n%s\nin\n%s", what, name, piece, st.sql)
@@ -395,7 +395,7 @@ func TestADistAndAModeNameOnlyValuesEnoughRespondentsGave(t *testing.T) {
 		}
 		for _, join := range []string{
 			" LEFT JOIN d2 ON (g.g1 IS NOT DISTINCT FROM d2.g1 AND g.g2 IS NOT DISTINCT FROM d2.g2)",
-			" LEFT JOIN o3 ON (g.g1 IS NOT DISTINCT FROM o3.g1 AND g.g2 IS NOT DISTINCT FROM o3.g2)",
+			" LEFT JOIN f3 ON (g.g1 IS NOT DISTINCT FROM f3.g1 AND g.g2 IS NOT DISTINCT FROM f3.g2)",
 		} {
 			if !strings.Contains(st.sql, join) {
 				t.Errorf("%s does not join each to its own group, missing values and all: no %q in\n%s", what, join, st.sql)
