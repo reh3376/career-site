@@ -1,6 +1,6 @@
 # PM workflow review: specification
 
-Status: built and tested in a branch, not deployed. FSD §5.17 (FR-PMW-01..21) is the requirement record; this file is the design behind it.
+Status: deployed. The survey has been live at `/pm_workflow` since 2026-12-15 and its data API since 2026-12-16. Its requirements stay at Built until the owner has tested collection, access, storage and backup end to end and reviewed the pages live. FSD §5.17 (FR-PMW-01..21) is the requirement record, and §5.18 (FR-PMD) the data API's; this file is the design behind them.
 
 ## What it is
 
