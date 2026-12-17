@@ -17,7 +17,7 @@ class GetPmDataManifestRequest(_message.Message):
     def __init__(self) -> None: ...
 
 class GetPmDataManifestResponse(_message.Message):
-    __slots__ = ("token", "current_form_version", "current_consent_version", "form_versions", "consent_versions", "datasets", "counts", "max_updated_at", "limits")
+    __slots__ = ("token", "current_form_version", "current_consent_version", "form_versions", "consent_versions", "datasets", "counts", "max_updated_at", "limits", "codebook_version")
     TOKEN_FIELD_NUMBER: _ClassVar[int]
     CURRENT_FORM_VERSION_FIELD_NUMBER: _ClassVar[int]
     CURRENT_CONSENT_VERSION_FIELD_NUMBER: _ClassVar[int]
@@ -27,6 +27,7 @@ class GetPmDataManifestResponse(_message.Message):
     COUNTS_FIELD_NUMBER: _ClassVar[int]
     MAX_UPDATED_AT_FIELD_NUMBER: _ClassVar[int]
     LIMITS_FIELD_NUMBER: _ClassVar[int]
+    CODEBOOK_VERSION_FIELD_NUMBER: _ClassVar[int]
     token: PmDataToken
     current_form_version: str
     current_consent_version: str
@@ -36,7 +37,8 @@ class GetPmDataManifestResponse(_message.Message):
     counts: _containers.RepeatedCompositeFieldContainer[PmDataCount]
     max_updated_at: _timestamp_pb2.Timestamp
     limits: PmDataLimits
-    def __init__(self, token: _Optional[_Union[PmDataToken, _Mapping]] = ..., current_form_version: _Optional[str] = ..., current_consent_version: _Optional[str] = ..., form_versions: _Optional[_Iterable[str]] = ..., consent_versions: _Optional[_Iterable[str]] = ..., datasets: _Optional[_Iterable[_Union[PmDataDataset, _Mapping]]] = ..., counts: _Optional[_Iterable[_Union[PmDataCount, _Mapping]]] = ..., max_updated_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., limits: _Optional[_Union[PmDataLimits, _Mapping]] = ...) -> None: ...
+    codebook_version: str
+    def __init__(self, token: _Optional[_Union[PmDataToken, _Mapping]] = ..., current_form_version: _Optional[str] = ..., current_consent_version: _Optional[str] = ..., form_versions: _Optional[_Iterable[str]] = ..., consent_versions: _Optional[_Iterable[str]] = ..., datasets: _Optional[_Iterable[_Union[PmDataDataset, _Mapping]]] = ..., counts: _Optional[_Iterable[_Union[PmDataCount, _Mapping]]] = ..., max_updated_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., limits: _Optional[_Union[PmDataLimits, _Mapping]] = ..., codebook_version: _Optional[str] = ...) -> None: ...
 
 class PmDataToken(_message.Message):
     __slots__ = ("id", "name", "scopes", "expires_at")
@@ -69,20 +71,34 @@ class PmDataCount(_message.Message):
     def __init__(self, scope: _Optional[str] = ..., status: _Optional[str] = ..., respondents: _Optional[int] = ...) -> None: ...
 
 class PmDataLimits(_message.Message):
-    __slots__ = ("default_page_size", "max_page_size", "requests_per_minute", "exports_per_minute", "max_respondent_ids", "max_response_bytes")
+    __slots__ = ("default_page_size", "max_page_size", "requests_per_minute", "exports_per_minute", "max_respondent_ids", "max_response_bytes", "max_select_columns", "max_conditions", "max_condition_depth", "max_in_values", "max_order_keys", "max_query_millis", "page_token_seconds")
     DEFAULT_PAGE_SIZE_FIELD_NUMBER: _ClassVar[int]
     MAX_PAGE_SIZE_FIELD_NUMBER: _ClassVar[int]
     REQUESTS_PER_MINUTE_FIELD_NUMBER: _ClassVar[int]
     EXPORTS_PER_MINUTE_FIELD_NUMBER: _ClassVar[int]
     MAX_RESPONDENT_IDS_FIELD_NUMBER: _ClassVar[int]
     MAX_RESPONSE_BYTES_FIELD_NUMBER: _ClassVar[int]
+    MAX_SELECT_COLUMNS_FIELD_NUMBER: _ClassVar[int]
+    MAX_CONDITIONS_FIELD_NUMBER: _ClassVar[int]
+    MAX_CONDITION_DEPTH_FIELD_NUMBER: _ClassVar[int]
+    MAX_IN_VALUES_FIELD_NUMBER: _ClassVar[int]
+    MAX_ORDER_KEYS_FIELD_NUMBER: _ClassVar[int]
+    MAX_QUERY_MILLIS_FIELD_NUMBER: _ClassVar[int]
+    PAGE_TOKEN_SECONDS_FIELD_NUMBER: _ClassVar[int]
     default_page_size: int
     max_page_size: int
     requests_per_minute: int
     exports_per_minute: int
     max_respondent_ids: int
     max_response_bytes: int
-    def __init__(self, default_page_size: _Optional[int] = ..., max_page_size: _Optional[int] = ..., requests_per_minute: _Optional[int] = ..., exports_per_minute: _Optional[int] = ..., max_respondent_ids: _Optional[int] = ..., max_response_bytes: _Optional[int] = ...) -> None: ...
+    max_select_columns: int
+    max_conditions: int
+    max_condition_depth: int
+    max_in_values: int
+    max_order_keys: int
+    max_query_millis: int
+    page_token_seconds: int
+    def __init__(self, default_page_size: _Optional[int] = ..., max_page_size: _Optional[int] = ..., requests_per_minute: _Optional[int] = ..., exports_per_minute: _Optional[int] = ..., max_respondent_ids: _Optional[int] = ..., max_response_bytes: _Optional[int] = ..., max_select_columns: _Optional[int] = ..., max_conditions: _Optional[int] = ..., max_condition_depth: _Optional[int] = ..., max_in_values: _Optional[int] = ..., max_order_keys: _Optional[int] = ..., max_query_millis: _Optional[int] = ..., page_token_seconds: _Optional[int] = ...) -> None: ...
 
 class ListPmRespondentsRequest(_message.Message):
     __slots__ = ("scope", "updated_since", "form_version", "page_size", "page_token")
@@ -299,3 +315,76 @@ class PmCodebookItemVersion(_message.Message):
     options: _containers.RepeatedScalarFieldContainer[str]
     asks_product: bool
     def __init__(self, form_version: _Optional[str] = ..., item_id: _Optional[str] = ..., text: _Optional[str] = ..., change: _Optional[str] = ..., section_id: _Optional[str] = ..., group: _Optional[str] = ..., hours_unit: _Optional[str] = ..., options: _Optional[_Iterable[str]] = ..., asks_product: _Optional[bool] = ...) -> None: ...
+
+class QueryPmRequest(_message.Message):
+    __slots__ = ("dataset", "scope", "select", "where", "order_by", "limit", "page_token", "include_total", "form_version")
+    DATASET_FIELD_NUMBER: _ClassVar[int]
+    SCOPE_FIELD_NUMBER: _ClassVar[int]
+    SELECT_FIELD_NUMBER: _ClassVar[int]
+    WHERE_FIELD_NUMBER: _ClassVar[int]
+    ORDER_BY_FIELD_NUMBER: _ClassVar[int]
+    LIMIT_FIELD_NUMBER: _ClassVar[int]
+    PAGE_TOKEN_FIELD_NUMBER: _ClassVar[int]
+    INCLUDE_TOTAL_FIELD_NUMBER: _ClassVar[int]
+    FORM_VERSION_FIELD_NUMBER: _ClassVar[int]
+    dataset: str
+    scope: str
+    select: _containers.RepeatedScalarFieldContainer[str]
+    where: PmCondition
+    order_by: _containers.RepeatedCompositeFieldContainer[PmOrderKey]
+    limit: int
+    page_token: str
+    include_total: bool
+    form_version: str
+    def __init__(self, dataset: _Optional[str] = ..., scope: _Optional[str] = ..., select: _Optional[_Iterable[str]] = ..., where: _Optional[_Union[PmCondition, _Mapping]] = ..., order_by: _Optional[_Iterable[_Union[PmOrderKey, _Mapping]]] = ..., limit: _Optional[int] = ..., page_token: _Optional[str] = ..., include_total: _Optional[bool] = ..., form_version: _Optional[str] = ...) -> None: ...
+
+class PmCondition(_message.Message):
+    __slots__ = ("col", "op", "value")
+    AND_FIELD_NUMBER: _ClassVar[int]
+    OR_FIELD_NUMBER: _ClassVar[int]
+    NOT_FIELD_NUMBER: _ClassVar[int]
+    COL_FIELD_NUMBER: _ClassVar[int]
+    OP_FIELD_NUMBER: _ClassVar[int]
+    VALUE_FIELD_NUMBER: _ClassVar[int]
+    col: str
+    op: str
+    value: _struct_pb2.Value
+    def __init__(self, col: _Optional[str] = ..., op: _Optional[str] = ..., value: _Optional[_Union[_struct_pb2.Value, _Mapping]] = ..., **kwargs) -> None: ...
+
+class PmOrderKey(_message.Message):
+    __slots__ = ("col", "dir", "nulls")
+    COL_FIELD_NUMBER: _ClassVar[int]
+    DIR_FIELD_NUMBER: _ClassVar[int]
+    NULLS_FIELD_NUMBER: _ClassVar[int]
+    col: str
+    dir: str
+    nulls: str
+    def __init__(self, col: _Optional[str] = ..., dir: _Optional[str] = ..., nulls: _Optional[str] = ...) -> None: ...
+
+class QueryPmResponse(_message.Message):
+    __slots__ = ("columns", "rows", "row_count", "total_count", "next_page_token", "as_of", "snapshot_hash", "warnings")
+    COLUMNS_FIELD_NUMBER: _ClassVar[int]
+    ROWS_FIELD_NUMBER: _ClassVar[int]
+    ROW_COUNT_FIELD_NUMBER: _ClassVar[int]
+    TOTAL_COUNT_FIELD_NUMBER: _ClassVar[int]
+    NEXT_PAGE_TOKEN_FIELD_NUMBER: _ClassVar[int]
+    AS_OF_FIELD_NUMBER: _ClassVar[int]
+    SNAPSHOT_HASH_FIELD_NUMBER: _ClassVar[int]
+    WARNINGS_FIELD_NUMBER: _ClassVar[int]
+    columns: _containers.RepeatedCompositeFieldContainer[PmQueryColumn]
+    rows: _containers.RepeatedCompositeFieldContainer[_struct_pb2.Struct]
+    row_count: int
+    total_count: int
+    next_page_token: str
+    as_of: _timestamp_pb2.Timestamp
+    snapshot_hash: str
+    warnings: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, columns: _Optional[_Iterable[_Union[PmQueryColumn, _Mapping]]] = ..., rows: _Optional[_Iterable[_Union[_struct_pb2.Struct, _Mapping]]] = ..., row_count: _Optional[int] = ..., total_count: _Optional[int] = ..., next_page_token: _Optional[str] = ..., as_of: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., snapshot_hash: _Optional[str] = ..., warnings: _Optional[_Iterable[str]] = ...) -> None: ...
+
+class PmQueryColumn(_message.Message):
+    __slots__ = ("name", "type")
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    TYPE_FIELD_NUMBER: _ClassVar[int]
+    name: str
+    type: str
+    def __init__(self, name: _Optional[str] = ..., type: _Optional[str] = ...) -> None: ...

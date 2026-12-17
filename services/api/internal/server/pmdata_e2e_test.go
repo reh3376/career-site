@@ -38,7 +38,7 @@ import (
 // builds it: routes(), the interceptors NewGuards wires, the real
 // handlers and Postgres. Nothing is called directly, because each
 // promise this API makes is a promise about the whole path: that a
-// token opens seven procedures and no others, that a session opens none
+// token opens eight procedures and no others, that a session opens none
 // of them, that an excluded response cannot be reached by any request,
 // and that every call leaves a row naming the token that made it.
 
@@ -50,6 +50,7 @@ const (
 	pmdInstrument  = "/career.v1.PmDataService/GetPmInstrument"
 	pmdRemovals    = "/career.v1.PmDataService/ListPmRemovals"
 	pmdCodebook    = "/career.v1.PmDataService/GetPmCodebook"
+	pmdQuery       = "/career.v1.PmDataService/QueryPm"
 	adminCreate    = "/career.v1.AdminService/CreateServiceToken"
 	adminListToken = "/career.v1.AdminService/ListServiceTokens"
 	adminRevoke    = "/career.v1.AdminService/RevokeServiceToken"
@@ -116,6 +117,11 @@ type pmdWorld struct {
 	tokens []string
 }
 
+// pmdPageSecret is the server secret the worlds here sign QueryPm's
+// page tokens under. A test that needs a token of its own making (an
+// expired one, another query's) signs it with the same.
+var pmdPageSecret = []byte("pmd e2e page secret, not a real one")
+
 // generous is a budget no test here runs into by accident.
 var generous = handlers.ServiceAuthConfig{Enabled: true, PerMinute: 6000, ExportsPerMinute: 6000, Burst: 6000}
 
@@ -173,7 +179,7 @@ func newPmdWorld(t *testing.T, cfg handlers.ServiceAuthConfig) *pmdWorld {
 		ServiceGate:      guards.Gate,
 		Auth:             authHandler,
 		Admin:            admin,
-		PmData:           handlers.NewPmData(log, repo, serviceAuth),
+		PmData:           handlers.NewPmData(log, repo, serviceAuth, pmdPageSecret),
 		Member:           &handlers.Member{},
 		Contact:          &handlers.Contact{},
 		Activity:         &handlers.Activity{},
@@ -581,8 +587,8 @@ func TestAnAdminSessionOpensNoServiceProcedure(t *testing.T) {
 			t.Errorf("%s answered an admin session with %d %s", procedure, r.status, r.body)
 		}
 	}
-	if tried != 7 {
-		t.Fatalf("%d SERVICE procedures tried, want 7", tried)
+	if tried != 8 {
+		t.Fatalf("%d SERVICE procedures tried, want 8", tried)
 	}
 }
 
@@ -1194,11 +1200,15 @@ func TestEveryCallLeavesOneAuditRowAgainstItsToken(t *testing.T) {
 	w.call(pmdRemovals, map[string]any{}, bearer(token)...)
 	w.call(pmdCodebook, map[string]any{"dataset": "tasks"}, bearer(token)...)
 	w.call(pmdCodebook, map[string]any{"formVersion": "no-such-version"}, bearer(token)...)
+	w.call(pmdQuery, map[string]any{"dataset": "tasks", "formVersion": w.form}, bearer(token)...)
+	w.call(pmdQuery, map[string]any{"dataset": "tasks", "select": []string{"nope"}}, bearer(token)...)
+	w.call(pmdQuery, map[string]any{"dataset": "tasks", "select": []string{"company_name"}}, bearer(token)...)
 
 	want := []string{
 		"GetPmDataManifest ok", "ListPmRespondents ok", "GetPmRespondent ok", "GetPmRespondent not_found",
 		"ExportPmDataset ok", "ExportPmDataset permission_denied", "ExportPmDataset invalid_argument",
 		"GetPmInstrument ok", "ListPmRemovals ok", "GetPmCodebook ok", "GetPmCodebook not_found",
+		"QueryPm ok", "QueryPm invalid_argument", "QueryPm permission_denied",
 	}
 	if got := w.auditRows(id); !same(got, want) {
 		t.Fatalf("audit rows:\n  got  %v\n  want %v", got, want)
@@ -1366,12 +1376,12 @@ func TestTheKillSwitchRefusesEveryMethod(t *testing.T) {
 		tried++
 		// A body each procedure can take: the shape of a request is
 		// judged before the switch is (strictjson.go), so one body for
-		// all seven would be refused as malformed by most of them.
+		// all eight would be refused as malformed by most of them.
 		body := map[string]any{}
 		switch procedure {
 		case pmdGet:
 			body["respondentId"] = s.accepted
-		case pmdExport:
+		case pmdExport, pmdQuery:
 			body["dataset"] = "tasks"
 		}
 		r := w.call(procedure, body, bearer(token)...)
@@ -1382,12 +1392,12 @@ func TestTheKillSwitchRefusesEveryMethod(t *testing.T) {
 			t.Errorf("%s returned data while switched off: %s", procedure, r.body)
 		}
 	}
-	if tried != 7 {
-		t.Fatalf("%d SERVICE procedures tried, want 7", tried)
+	if tried != 8 {
+		t.Fatalf("%d SERVICE procedures tried, want 8", tried)
 	}
 	rows := w.auditRows(id)
-	if len(rows) != 7 {
-		t.Fatalf("%d audit rows, want 7: %v", len(rows), rows)
+	if len(rows) != 8 {
+		t.Fatalf("%d audit rows, want 8: %v", len(rows), rows)
 	}
 	for _, row := range rows {
 		if !strings.HasSuffix(row, " unavailable") {

@@ -567,7 +567,10 @@ func main() {
 	pmWorkflowHandler.SetCollectContact(cfg.PMWCollectContact)
 	// The PM data API reads what the review collects (FSD §5.18).
 	serviceAuth.SetEvents(eventWriter)
-	pmDataHandler := handlers.NewPmData(log, userRepo, serviceAuth)
+	// QueryPm's page tokens are signed with a key derived from the
+	// decision-link secret, which production sets and keeps: a token
+	// then survives a restart, and no new setting is needed for it.
+	pmDataHandler := handlers.NewPmData(log, userRepo, serviceAuth, cfg.DecisionTokenSecret)
 	// The requirement editor (FSD §5.15, Phase 0 step 5). The scorer is
 	// nil without a model, and a release then releases without a run.
 	hiringHandler := handlers.NewHiring(log, userRepo, hiringRepo, hiringSettings, jdScorer)

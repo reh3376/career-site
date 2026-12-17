@@ -156,12 +156,16 @@ var noTarget = map[string]bool{
 	// dataset, format, how many ids) is in the payload, and the actor
 	// is the token. GetPmRespondent names its respondent and is not
 	// here.
-	"/career.v1.PmDataService/GetPmDataManifest":  true,
-	"/career.v1.PmDataService/ListPmRespondents":  true,
-	"/career.v1.PmDataService/ExportPmDataset":    true,
-	"/career.v1.PmDataService/GetPmInstrument":    true,
-	"/career.v1.PmDataService/ListPmRemovals":     true,
-	"/career.v1.PmDataService/GetPmCodebook":      true,
+	"/career.v1.PmDataService/GetPmDataManifest": true,
+	"/career.v1.PmDataService/ListPmRespondents": true,
+	"/career.v1.PmDataService/ExportPmDataset":   true,
+	"/career.v1.PmDataService/GetPmInstrument":   true,
+	"/career.v1.PmDataService/ListPmRemovals":    true,
+	"/career.v1.PmDataService/GetPmCodebook":     true,
+	// A query is of as many respondents as match it. Its row keeps the
+	// dataset, the scope, a hash of the question and the columns it
+	// used.
+	"/career.v1.PmDataService/QueryPm":            true,
 	"/career.v1.AdminService/RevokeAgentSessions": true,
 	// Exports the whole pilot dataset; the table name is in the payload.
 	"/career.v1.PilotService/ExportPilot": true,

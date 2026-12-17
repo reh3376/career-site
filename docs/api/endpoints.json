@@ -3042,6 +3042,22 @@
       "client_streaming": false
     },
     {
+      "service": "career.v1.PmDataService",
+      "method": "QueryPm",
+      "path": "/api/career.v1.PmDataService/QueryPm",
+      "grpc_full_method": "/career.v1.PmDataService/QueryPm",
+      "internal": false,
+      "request": "career.v1.QueryPmRequest",
+      "response": "career.v1.QueryPmResponse",
+      "summary": "Answers a question about one dataset: the columns wanted, the rows that match a condition, in the order asked for, a page at a time.",
+      "auth": "service",
+      "allow_unverified": false,
+      "rate_limit_per_minute": 0,
+      "mfa_fresh": false,
+      "server_streaming": false,
+      "client_streaming": false
+    },
+    {
       "service": "career.v1.PmWorkflowService",
       "method": "GetPmWorkflowForm",
       "path": "/api/career.v1.PmWorkflowService/GetPmWorkflowForm",

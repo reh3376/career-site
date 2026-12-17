@@ -83,6 +83,10 @@ type ServiceAuthConfig struct {
 	// default, five (owner's decision, 2026-12-16); it is never below
 	// three, whatever is set.
 	MinGroupSize int
+	// QueryTimeout is the longest one statement of a QueryPm call may
+	// run. Zero is the default, two seconds. Not an environment
+	// setting: the test of the limit lowers it.
+	QueryTimeout time.Duration
 }
 
 // The smallest group a grouped query shows by default, and the floor no

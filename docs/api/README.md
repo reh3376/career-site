@@ -28,6 +28,7 @@ The site's API is a set of [ConnectRPC](https://connectrpc.com) services defined
 | enum | string name | e.g. `"type": "CONTENT_TYPE_PROJECT"`; unknown names are rejected |
 | `google.protobuf.Timestamp` | RFC 3339 string, UTC | `"2026-09-18T12:00:00Z"` |
 | `google.protobuf.FieldMask` | comma-separated paths | `"updateMask": "name,profile.seniority"` |
+| `google.protobuf.Value` | any JSON value | a string, a number, `true`, `false`, `null`, a list or an object, as the field's own text says |
 | `bytes` | base64 string | |
 | `oneof` | at most one member present | sending two is `invalid_argument` |
 | unset / default values | omitted from responses | clients must treat a missing field as the default (`""`, `0`, `false`, `[]`) |
@@ -131,7 +132,7 @@ curl -sS -X POST https://<host>/api/career.v1.SystemService/GetVersion \
 | [`DecisionTestService`](#decisiontestservice) | Runs one sitting of the decision test. | 5 |
 | [`HiringService`](#hiringservice) | Requirements as editable, versioned rows, the match record a run produced, the override of a judgment, the follow-up questions to the candidate, and the settings the framework reads. | 14 |
 | [`PilotService`](#pilotservice) | The pilot: one sitting per participant per instrument version. | 15 |
-| [`PmDataService`](#pmdataservice) | Reads the PM workflow review's curated datasets with a service token. | 7 |
+| [`PmDataService`](#pmdataservice) | Reads the PM workflow review's curated datasets with a service token. | 8 |
 | [`PmWorkflowService`](#pmworkflowservice) | Collects, curates and exports PM workflow review responses. | 10 |
 | [`SidecarService`](#sidecarservice) | Embedding, reranking, classification, and batch jobs. _(internal)_ | 9 |
 
@@ -6736,6 +6737,7 @@ Reads the PM workflow review's curated datasets with a service token.
 | [`GetPmInstrument`](#pmdataservice-getpminstrument) | `/api/career.v1.PmDataService/GetPmInstrument` | Unspecified | default | `GetPmInstrumentRequest` → `GetPmInstrumentResponse` | The instrument a form version served, as stored, so a task id such as W07 can be read back as the text the respondent saw. |
 | [`ListPmRemovals`](#pmdataservice-listpmremovals) | `/api/career.v1.PmDataService/ListPmRemovals` | Unspecified | default | `ListPmRemovalsRequest` → `ListPmRemovalsResponse` | The ids a holder of copies must drop: responses withdrawn at the respondent's request, and responses that were readable at a scope and no longer are. |
 | [`GetPmCodebook`](#pmdataservice-getpmcodebook) | `/api/career.v1.PmDataService/GetPmCodebook` | Unspecified | default | `GetPmCodebookRequest` → `GetPmCodebookResponse` | The codebook: what can be read and how to read it across form versions. |
+| [`QueryPm`](#pmdataservice-querypm) | `/api/career.v1.PmDataService/QueryPm` | Unspecified | default | `QueryPmRequest` → `QueryPmResponse` | Answers a question about one dataset: the columns wanted, the rows that match a condition, in the order asked for, a page at a time. |
 
 ### PmDataService.GetPmDataManifest
 
@@ -6764,6 +6766,7 @@ _No fields; send `{}`._
 | `counts` | [`PmDataCount`](#pmdatacount)[] | array of object |  | Respondents by scope and review status, for the token's scopes only. |
 | `maxUpdatedAt` | `Timestamp` | string (RFC 3339, UTC) |  | When a respondent the token can read last changed; unset when it can read none. Pass it as `updated_since` next time. |
 | `limits` | [`PmDataLimits`](#pmdatalimits) | object |  | The limits this API holds a caller to. |
+| `codebookVersion` | `string` | string |  | The version of the codebook that describes these datasets, as GetPmCodebook reports it. A holder that keeps the codebook can tell from this when to read it again. |
 
 <details><summary>Example request body</summary>
 
@@ -6989,6 +6992,114 @@ version, marked added, same, reworded, moved or removed in each.
   "formVersion": "string",
   "dataset": "string",
   "scope": "string"
+}
+```
+
+</details>
+
+### PmDataService.QueryPm
+
+`POST /api/career.v1.PmDataService/QueryPm` · **Auth:** Unspecified · **Rate limit:** default/min
+
+Answers a question about one dataset: the columns wanted, the rows
+that match a condition, in the order asked for, a page at a time.
+Every column, operator and sort it accepts is the codebook's, so
+what the codebook says a column allows is what this takes. Every
+page of one query reads the data as it stood at the first page's
+`as_of`.
+
+**Request** — [`QueryPmRequest`](#querypmrequest)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `dataset` | `string` | string | `string: in: "respondents" in: "tasks" in: "tools" in: "time_split" in: "open_answers" in: "answers"` | respondents, tasks, tools, time_split, open_answers or answers. |
+| `scope` | `string` | string | `string: in: "" in: "curated" in: "usable" in: "test" in: "synthetic"` | curated (the default), usable or test, as in ListPmRespondents. |
+| `select` | `string`[] | array of string | `repeated: max_items: 60 items: string: min_len: 1 max_len: 80` | The columns wanted, in the order wanted, up to 60: the dataset's own, or on a child dataset `respondent.<column>` for a column of the respondents dataset (`respondent.years_pm`). Empty means every column of the dataset the token may read. |
+| `where` | [`PmCondition`](#pmcondition) | object |  | Which rows; unset for all of them. |
+| `orderBy` | [`PmOrderKey`](#pmorderkey)[] | array of object | `repeated: max_items: 6` | The order, up to six keys, most significant first. The server adds the row's own identity after them, so the order is always total: the same rows come back in the same order whatever the page size. |
+| `limit` | `int32` | number | `int32: lte: 500 gte: 0` | Rows wanted in a page, up to 500; 0 means 100. |
+| `pageToken` | `string` | string | `string: max_len: 16000` | `next_page_token` from the page before; empty for the first page. It works only with the query it came from (`limit` and `include_total` may change), the same scope and the same service token, for an hour after the query's `as_of`. |
+| `includeTotal` | `bool` | boolean |  | True to have `total_count` in the response. |
+| `formVersion` | `string` | string | `string: max_len: 64` | Only rows of this form version; empty for all. The same as a condition on `form_version`. |
+
+**Response** — [`QueryPmResponse`](#querypmresponse)
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `columns` | [`PmQueryColumn`](#pmquerycolumn)[] | array of object |  | The columns of every row, in order. |
+| `rows` | [`google.protobuf.Struct`](#googleprotobufstruct)[] | array of object |  | One object per row, keyed by column name, in the order asked for. Every column is on every row: an empty text is "", a missing number or time is null. |
+| `rowCount` | `int32` | number |  | Rows in this page. |
+| `totalCount` | `int32` | number |  | _(oneof `_total_count`)_ Rows the query matches in all, as of `as_of`; only when `include_total` was true. |
+| `nextPageToken` | `string` | string |  | Pass back as `page_token` for the next page; empty on the last. |
+| `asOf` | `Timestamp` | string (RFC 3339, UTC) |  | The moment this query reads: the first page fixes it, and every later page leaves out any response that was stored, judged or corrected after it. |
+| `snapshotHash` | `string` | string |  | A short hash of `as_of`, the scope, its respondents by review status and their form versions. A summary can cite it to say what it was worked out from. It is the same on every page of a query unless a response the scope holds changed or left after `as_of`. |
+| `warnings` | `string`[] | array of string |  | Things the caller should know that are not errors: a value no answer can hold, or responses that changed while paging. |
+
+<details><summary>Example request body</summary>
+
+```json
+{
+  "dataset": "string",
+  "scope": "string",
+  "select": [
+    "string"
+  ],
+  "where": {
+    "and": [
+      {
+        "and": [
+          {}
+        ],
+        "or": [
+          {}
+        ],
+        "not": {},
+        "col": "string",
+        "op": "string",
+        "value": "string"
+      }
+    ],
+    "or": [
+      {
+        "and": [
+          {}
+        ],
+        "or": [
+          {}
+        ],
+        "not": {},
+        "col": "string",
+        "op": "string",
+        "value": "string"
+      }
+    ],
+    "not": {
+      "and": [
+        {}
+      ],
+      "or": [
+        {}
+      ],
+      "not": {},
+      "col": "string",
+      "op": "string",
+      "value": "string"
+    },
+    "col": "string",
+    "op": "string",
+    "value": "string"
+  },
+  "orderBy": [
+    {
+      "col": "string",
+      "dir": "string",
+      "nulls": "string"
+    }
+  ],
+  "limit": 0,
+  "pageToken": "string",
+  "includeTotal": true,
+  "formVersion": "string"
 }
 ```
 
@@ -13609,6 +13720,7 @@ What the calling token can read, and how.
 | `counts` | [`PmDataCount`](#pmdatacount)[] | array of object |  | Respondents by scope and review status, for the token's scopes only. |
 | `maxUpdatedAt` | `Timestamp` | string (RFC 3339, UTC) |  | When a respondent the token can read last changed; unset when it can read none. Pass it as `updated_since` next time. |
 | `limits` | [`PmDataLimits`](#pmdatalimits) | object |  | The limits this API holds a caller to. |
+| `codebookVersion` | `string` | string |  | The version of the codebook that describes these datasets, as GetPmCodebook reports it. A holder that keeps the codebook can tell from this when to read it again. |
 
 ### PmDataToken
 
@@ -13652,6 +13764,13 @@ The limits a caller is held to.
 | `exportsPerMinute` | `int32` | number |  | ExportPmDataset calls a token may make in a minute, within the above. |
 | `maxRespondentIds` | `int32` | number |  | The most respondent_ids one request may name. |
 | `maxResponseBytes` | `int32` | number |  | The largest response body, in bytes; past it, page or filter. |
+| `maxSelectColumns` | `int32` | number |  | The most columns one QueryPm `select` may name. |
+| `maxConditions` | `int32` | number |  | The most conditions (col, op, value) one QueryPm `where` may hold. |
+| `maxConditionDepth` | `int32` | number |  | How deep QueryPm's and, or and not may nest. |
+| `maxInValues` | `int32` | number |  | The most values one `in` or `nin` condition may list. |
+| `maxOrderKeys` | `int32` | number |  | The most keys one QueryPm `order_by` may hold. |
+| `maxQueryMillis` | `int32` | number |  | The longest one statement of a query may run, in milliseconds, before it is refused as too expensive. |
+| `pageTokenSeconds` | `int32` | number |  | How long a QueryPm page token works after its query's `as_of`, in seconds. |
 
 ### ListPmRespondentsRequest
 
@@ -13809,7 +13928,7 @@ One column of a dataset.
 | `type` | `string` | string |  | string, int, number, bool, time (RFC 3339, UTC) or enum. |
 | `nullable` | `bool` | boolean |  | Whether a value can be null. An empty string is a value: a question asked and left blank. |
 | `description` | `string` | string |  | What it holds. |
-| `allowedValues` | [`google.protobuf.Value`](#googleprotobufvalue)[] | array of object |  | The values it can hold, when there is a fixed list, in the form's order. A value outside it is not an error, only nothing matches. |
+| `allowedValues` | `Value`[] | array of any JSON value |  | The values it can hold, when there is a fixed list, in the form's order. A value outside it is not an error, only nothing matches. |
 | `ordered` | `bool` | boolean |  | Whether allowed_values has an order (a range, such as firm size) that comparisons and sorts follow rather than the alphabet. |
 | `sortable` | `bool` | boolean |  | Whether rows can be sorted on it. |
 | `filterable` | `bool` | boolean |  | Whether rows can be filtered on it. |
@@ -13845,6 +13964,74 @@ One item as one form version asked it.
 | `hoursUnit` | `string` | string |  | For a task, what its hours are counted in. |
 | `options` | `string`[] | array of string |  | For a profile field with a fixed list, the answers offered. |
 | `asksProduct` | `bool` | boolean |  | For a tool, whether the form asks which product. |
+
+### QueryPmRequest
+
+Asks a question of one dataset.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `dataset` | `string` | string | `string: in: "respondents" in: "tasks" in: "tools" in: "time_split" in: "open_answers" in: "answers"` | respondents, tasks, tools, time_split, open_answers or answers. |
+| `scope` | `string` | string | `string: in: "" in: "curated" in: "usable" in: "test" in: "synthetic"` | curated (the default), usable or test, as in ListPmRespondents. |
+| `select` | `string`[] | array of string | `repeated: max_items: 60 items: string: min_len: 1 max_len: 80` | The columns wanted, in the order wanted, up to 60: the dataset's own, or on a child dataset `respondent.<column>` for a column of the respondents dataset (`respondent.years_pm`). Empty means every column of the dataset the token may read. |
+| `where` | [`PmCondition`](#pmcondition) | object |  | Which rows; unset for all of them. |
+| `orderBy` | [`PmOrderKey`](#pmorderkey)[] | array of object | `repeated: max_items: 6` | The order, up to six keys, most significant first. The server adds the row's own identity after them, so the order is always total: the same rows come back in the same order whatever the page size. |
+| `limit` | `int32` | number | `int32: lte: 500 gte: 0` | Rows wanted in a page, up to 500; 0 means 100. |
+| `pageToken` | `string` | string | `string: max_len: 16000` | `next_page_token` from the page before; empty for the first page. It works only with the query it came from (`limit` and `include_total` may change), the same scope and the same service token, for an hour after the query's `as_of`. |
+| `includeTotal` | `bool` | boolean |  | True to have `total_count` in the response. |
+| `formVersion` | `string` | string | `string: max_len: 64` | Only rows of this form version; empty for all. The same as a condition on `form_version`. |
+
+### PmCondition
+
+One condition on a row. Exactly one of four forms: `and`, `or`,
+`not`, or `col` with `op`. They nest up to four deep, and one query
+holds up to fifty of the `col` form.
+
+Every condition is true or false, never unknown: a null matches no
+comparison, so `ne`, `nin` and `not` do match it.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `and` | [`PmCondition`](#pmcondition)[] | array of object |  | True when every one of these is. |
+| `or` | [`PmCondition`](#pmcondition)[] | array of object |  | True when any one of these is. |
+| `not` | [`PmCondition`](#pmcondition) | object |  | True when this is not. |
+| `col` | `string` | string | `string: max_len: 80` | The column to test: one of the dataset's, or on a child dataset `respondent.<column>`. The codebook says which columns can be filtered on, and which scope each needs. |
+| `op` | `string` | string | `string: max_len: 20` | eq, ne, in, nin, lt, lte, gt, gte, between, is_null, not_null, contains or starts_with. The codebook lists the ones each column takes. `contains` and `starts_with` ignore case; the rest do not. |
+| `value` | `Value` | any JSON value |  | What to compare with, typed as the column is: a string, a number, true or false, or a time as an RFC 3339 string. A list of up to 200 for `in` and `nin`, `[low, high]` for `between` (both ends included), and nothing for `is_null` and `not_null`. An enum the codebook marks `ordered` is compared by the place of the value in its `allowedValues`, not by its spelling. A time is compared to the second, as rows carry it: a fraction of a second is dropped from the stored time and from the value. |
+
+### PmOrderKey
+
+One key of an order.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `col` | `string` | string | `string: min_len: 1 max_len: 80` | The column to sort by, named as in `select`. |
+| `dir` | `string` | string | `string: in: "" in: "asc" in: "desc"` | asc (the default) or desc. |
+| `nulls` | `string` | string | `string: in: "" in: "last" in: "first"` | Where rows with no value go: last (the default) or first. |
+
+### QueryPmResponse
+
+One page of a query's answer.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `columns` | [`PmQueryColumn`](#pmquerycolumn)[] | array of object |  | The columns of every row, in order. |
+| `rows` | [`google.protobuf.Struct`](#googleprotobufstruct)[] | array of object |  | One object per row, keyed by column name, in the order asked for. Every column is on every row: an empty text is "", a missing number or time is null. |
+| `rowCount` | `int32` | number |  | Rows in this page. |
+| `totalCount` | `int32` | number |  | _(oneof `_total_count`)_ Rows the query matches in all, as of `as_of`; only when `include_total` was true. |
+| `nextPageToken` | `string` | string |  | Pass back as `page_token` for the next page; empty on the last. |
+| `asOf` | `Timestamp` | string (RFC 3339, UTC) |  | The moment this query reads: the first page fixes it, and every later page leaves out any response that was stored, judged or corrected after it. |
+| `snapshotHash` | `string` | string |  | A short hash of `as_of`, the scope, its respondents by review status and their form versions. A summary can cite it to say what it was worked out from. It is the same on every page of a query unless a response the scope holds changed or left after `as_of`. |
+| `warnings` | `string`[] | array of string |  | Things the caller should know that are not errors: a value no answer can hold, or responses that changed while paging. |
+
+### PmQueryColumn
+
+One column of a query's answer.
+
+| Field (JSON) | Type | JSON encoding | Rules | Description |
+|---|---|---|---|---|
+| `name` | `string` | string |  | The column's name, as asked for. |
+| `type` | `string` | string |  | string, int, number, bool, time or enum, as the codebook has it. |
 
 ### GetPmWorkflowFormRequest
 

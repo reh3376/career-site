@@ -26,7 +26,7 @@ import (
 // token's own words. The interceptor makes this unreachable; this is
 // what happens if a mount ever forgets the interceptor.
 func TestPmDataRefusesACallWithNoTokenOnTheContext(t *testing.T) {
-	h := NewPmData(slog.New(slog.NewTextHandler(io.Discard, nil)), nil, NewServiceAuth(nil, nil, ServiceAuthConfig{}))
+	h := NewPmData(slog.New(slog.NewTextHandler(io.Discard, nil)), nil, NewServiceAuth(nil, nil, ServiceAuthConfig{}), []byte("test page secret"))
 	ctx := context.Background()
 	for name, call := range map[string]func() error{
 		"manifest": func() error {
@@ -55,6 +55,10 @@ func TestPmDataRefusesACallWithNoTokenOnTheContext(t *testing.T) {
 		},
 		"codebook": func() error {
 			_, err := h.GetPmCodebook(ctx, connect.NewRequest(&v1.GetPmCodebookRequest{}))
+			return err
+		},
+		"query": func() error {
+			_, err := h.QueryPm(ctx, connect.NewRequest(&v1.QueryPmRequest{Dataset: "tasks"}))
 			return err
 		},
 	} {
@@ -103,12 +107,15 @@ func TestPmDataRefusesAResponseOverTheSizeCap(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	h := NewPmData(slog.New(slog.NewTextHandler(io.Discard, nil)), repo, NewServiceAuth(nil, repo, ServiceAuthConfig{}))
+	h := NewPmData(slog.New(slog.NewTextHandler(io.Discard, nil)), repo, NewServiceAuth(nil, repo, ServiceAuthConfig{}), []byte("test page secret"))
 	ctx = WithServiceCaller(ctx, &ServiceCaller{
 		ID: "abcdefgh2345", Scopes: []string{servicetoken.ScopeCurated, servicetoken.ScopeUsable}, ExpiresAt: time.Now().Add(time.Hour),
 	})
 	list := connect.NewRequest(&v1.ListPmRespondentsRequest{Scope: "usable", FormVersion: in.FormVersion})
 	export := connect.NewRequest(&v1.ExportPmDatasetRequest{Dataset: "tasks", Scope: "usable", RespondentIds: []string{id}})
+	query := func() *connect.Request[v1.QueryPmRequest] {
+		return connect.NewRequest(&v1.QueryPmRequest{Dataset: "respondents", Scope: "usable", FormVersion: in.FormVersion})
+	}
 
 	// Under the real cap both are served.
 	if r, err := h.ListPmRespondents(ctx, list); err != nil || r.Msg.GetRowCount() != 1 {
@@ -117,7 +124,14 @@ func TestPmDataRefusesAResponseOverTheSizeCap(t *testing.T) {
 	if r, err := h.ExportPmDataset(ctx, export); err != nil || r.Msg.GetRowCount() != 1 {
 		t.Fatalf("export under the cap: %v", err)
 	}
+	if r, err := h.QueryPm(ctx, query()); err != nil || r.Msg.GetRowCount() != 1 {
+		t.Fatalf("query under the cap: %v", err)
+	}
 	h.maxBytes = 64
+	_, err = h.QueryPm(ctx, query())
+	if connect.CodeOf(err) != connect.CodeResourceExhausted || !strings.Contains(err.Error(), "fewer rows with limit, or fewer columns with select") {
+		t.Errorf("query over the cap: %v", err)
+	}
 	_, err = h.ListPmRespondents(ctx, list)
 	if connect.CodeOf(err) != connect.CodeResourceExhausted || !strings.Contains(err.Error(), "page_size") {
 		t.Errorf("list over the cap: %v", err)
@@ -125,5 +139,114 @@ func TestPmDataRefusesAResponseOverTheSizeCap(t *testing.T) {
 	_, err = h.ExportPmDataset(ctx, export)
 	if connect.CodeOf(err) != connect.CodeResourceExhausted || !strings.Contains(err.Error(), "respondent_ids") {
 		t.Errorf("export over the cap: %v", err)
+	}
+}
+
+// A page token stops working an hour after its query's first page, by
+// this server's clock and to the second.
+func TestAQueryPageTokenLastsAnHour(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		if os.Getenv("CI") != "" {
+			t.Fatal("TEST_DATABASE_URL is unset in CI: the database-backed tests would skip silently")
+		}
+		t.Skip("TEST_DATABASE_URL not set; skipping the database-backed path")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	repo := users.New(pool)
+
+	in := pmworkflow.Current
+	suffix, _ := pmworkflow.NewPublicID()
+	in.FormVersion = "pmd-hour-" + strings.TrimPrefix(suffix, "pmw_")
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, `DELETE FROM pmw_respondents WHERE form_version = $1`, in.FormVersion)
+		_, _ = pool.Exec(ctx, `DELETE FROM pmw_instruments WHERE form_version = $1`, in.FormVersion)
+	})
+	for range 3 {
+		resp := pmworkflow.Response{
+			Consent: true, FormVersion: in.FormVersion, ConsentVersion: in.ConsentVersion,
+			Profile: pmworkflow.Profile{Company: "Northfield Builders"},
+			Tasks:   []pmworkflow.TaskAnswer{{TaskID: "M01", KCR: "keep"}},
+		}
+		if err := in.Check(&resp); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := repo.PMWInsert(ctx, &in, []byte(`{}`), &resp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := NewPmData(slog.New(slog.NewTextHandler(io.Discard, nil)), repo, NewServiceAuth(nil, repo, ServiceAuthConfig{}), []byte("test page secret"))
+	ctx = WithServiceCaller(ctx, &ServiceCaller{
+		ID: "abcdefgh2345", Scopes: []string{servicetoken.ScopeCurated, servicetoken.ScopeUsable}, ExpiresAt: time.Now().Add(time.Hour),
+	})
+	ask := func(token string) (*v1.QueryPmResponse, error) {
+		r, err := h.QueryPm(ctx, connect.NewRequest(&v1.QueryPmRequest{
+			Dataset: "respondents", Scope: "usable", FormVersion: in.FormVersion, Limit: 1, PageToken: token,
+		}))
+		if err != nil {
+			return nil, err
+		}
+		return r.Msg, nil
+	}
+	first, err := ask("")
+	if err != nil || first.GetNextPageToken() == "" {
+		t.Fatalf("the first page: %v", err)
+	}
+	asOf := first.GetAsOf().AsTime()
+
+	h.now = func() time.Time { return asOf.Add(time.Hour) }
+	second, err := ask(first.GetNextPageToken())
+	if err != nil || second.GetRowCount() != 1 || !second.GetAsOf().AsTime().Equal(asOf) {
+		t.Fatalf("at the hour exactly: %v", err)
+	}
+	h.now = func() time.Time { return asOf.Add(time.Hour + time.Second) }
+	_, err = ask(first.GetNextPageToken())
+	if connect.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "page token has expired") {
+		t.Errorf("a second past the hour: %v", err)
+	}
+	// The second page's token is as old as the first's: the hour is the
+	// query's, not the page's.
+	_, err = ask(second.GetNextPageToken())
+	if connect.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "page token has expired") {
+		t.Errorf("the second page's token, a second past the hour: %v", err)
+	}
+}
+
+// A condition nested past the limit is refused where the limit is
+// passed, not walked to the bottom first: a request of ten thousand
+// nested nots costs the server four steps.
+func TestAConditionNestedPastTheLimitIsNotWalked(t *testing.T) {
+	leaf := &v1.PmCondition{Col: "pain", Op: "is_null"}
+	nest := func(n int) *v1.PmCondition {
+		c := leaf
+		for range n {
+			c = &v1.PmCondition{Not: c}
+		}
+		return c
+	}
+	if c, err := condOf(nest(4), 1); err != nil || c.Not.Not.Not.Not.Col != "pain" {
+		t.Fatalf("four deep: %v", err)
+	}
+	// Under the fifth level sits a condition that is no condition at
+	// all. It is only reported if the walk reaches it.
+	bad := leaf
+	for range 3 {
+		bad = &v1.PmCondition{And: []*v1.PmCondition{bad, nil}}
+	}
+	deep := bad
+	for range 6 {
+		deep = &v1.PmCondition{Not: deep}
+	}
+	_, err := condOf(deep, 1)
+	if err == nil || !strings.Contains(err.Error(), "nest at most 4 deep") {
+		t.Fatalf("past the limit: %v, want the nesting refusal and not what lies below it", err)
+	}
+	if _, err := condOf(&v1.PmCondition{Or: []*v1.PmCondition{leaf, nil}}, 1); err == nil || !strings.Contains(err.Error(), "a condition is missing") {
+		t.Errorf("a missing condition within the limit: %v", err)
 	}
 }

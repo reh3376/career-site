@@ -34,7 +34,7 @@ func TestBuildCoversEveryDeclaredMethod(t *testing.T) {
 		{v1.AuthLevel_AUTH_LEVEL_MEMBER, 53},
 		{v1.AuthLevel_AUTH_LEVEL_PUBLIC, 19},
 		// The PM data API, reached with a service token (ADR 0034).
-		{v1.AuthLevel_AUTH_LEVEL_SERVICE, 7},
+		{v1.AuthLevel_AUTH_LEVEL_SERVICE, 8},
 	}
 	total := 0
 	for _, c := range cases {
@@ -155,7 +155,7 @@ func TestSummaryNamesEveryLevel(t *testing.T) {
 		t.Fatalf("Build: %v", err)
 	}
 	got := m.Summary()
-	for _, want := range []string{"200 methods", "admin=121", "member=53", "public=19", "service=7"} {
+	for _, want := range []string{"201 methods", "admin=121", "member=53", "public=19", "service=8"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("Summary() = %q, missing %q", got, want)
 		}
