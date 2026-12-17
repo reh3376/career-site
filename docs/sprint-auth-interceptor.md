@@ -34,8 +34,15 @@ its tokens: ADR 0034. A `SERVICE` method is satisfied by a scoped
 service token and by no session. 120 admin until 2026-12-16, when the
 survey's company correction added one, and six `SERVICE` methods until
 the same day, when the data API's codebook, `GetPmCodebook`, added a
-seventh, and its query procedure, `QueryPm`, an eighth: ADR 0036. Of the
-201, 193 are served.)
+seventh, and its query procedure, `QueryPm`, an eighth: ADR 0036. On
+2026-12-17 a second method option, `service_scope_or`, was added beside
+`service_scope`: the other scopes that open the same `SERVICE` method.
+Three methods carry `pmw.read.aggregate` in it, which is how a token
+that reads summaries only reaches the manifest, the codebook and
+`QueryPm` and nothing else: ADR 0037. The policy table refuses at boot
+one that names a scope outside the vocabulary, repeats the method's
+own, or sits on a method with no `service_scope`. No method was added.
+Of the 201, 193 are served.)
 
 **Nothing reads those declarations.** There are no Connect interceptors
 in the codebase at all. Enforcement is hand-written, one call per handler

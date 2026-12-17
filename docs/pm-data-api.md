@@ -9,12 +9,14 @@ below checked.
 The survey itself is at `/pm_workflow`. What it collects, how responses
 are judged and what the scopes mean are specified in
 [`fsd-pm-workflow.md`](fsd-pm-workflow.md); the requirements are
-FR-PMD-01 to 18 in [`FSD.md`](FSD.md) §5.18, the reasoning for a
+FR-PMD-01 to 21 in [`FSD.md`](FSD.md) §5.18, the reasoning for a
 token-only auth level is [ADR 0034](adr/0034-a-service-auth-level-for-programs.md),
 for serving a company as an opaque group
 [ADR 0035](adr/0035-a-company-is-served-as-an-opaque-group.md), and
 for how a query is answered
-[ADR 0036](adr/0036-a-query-is-compiled-against-the-codebook.md).
+[ADR 0036](adr/0036-a-query-is-compiled-against-the-codebook.md), and
+for what a grouped answer leaves out
+[ADR 0037](adr/0037-a-grouped-answer-says-nothing-about-a-small-group.md).
 The wire contract is [`proto/career/v1/pm_data.proto`](../proto/career/v1/pm_data.proto).
 
 Where to find what a tester asks first:
@@ -28,6 +30,8 @@ Where to find what a tester asks first:
 | Whether removals are served, and how far back they reach | 5.6 |
 | What each column holds and what can be asked of it; following a question across form versions | 5.7 and 6 |
 | Asking for some rows of a dataset: conditions, order, pages, and what a read sees while the data changes | 5.8 |
+| Asking for figures instead of rows: groups, measures, and the smallest group an answer will show | 5.9 |
+| A token that reads summaries and no response | 4 and 5.9 |
 | Rate and size limits | 9 |
 | Where a token's calls are recorded, and who can read that | 10 |
 | How to group responses by company, and who reads a company's name | 4 and 6.1 |
@@ -39,7 +43,7 @@ Where to find what a tester asks first:
 Eight read-only procedures under
 `https://rogerhenley.dev/api/career.v1.PmDataService/`. Each is an HTTP
 `POST` with a JSON body and a bearer token. A token is made by the site's
-owner, carries one to four scopes, and reads only the survey's datasets:
+owner, carries one to five scopes, and reads only the survey's datasets:
 it opens no other part of the site, and no session opens this API. Every
 call is recorded against the token that made it.
 
@@ -62,7 +66,9 @@ Only the site's owner can make a token, signed in as an admin, on
 `/admin/service-tokens`:
 
 1. Name it after who or what will hold it.
-2. Choose what it may read (section 4). Curated is always included.
+2. Choose its kind: one that reads responses, or one that reads
+   summaries only. For one that reads responses, choose what it may
+   read (section 4); Curated is always included.
 3. Choose how long it lasts: 30, 90 or 365 days.
 4. Create. The token is shown once. Copy it then; only a hash of it is
    stored, so nobody, the owner included, can show it again.
@@ -151,7 +157,7 @@ the admin console:
 | test run | Made from the test link, or marked as a test by the owner. `is_synthetic` is true. |
 | withdrawn | Deleted at the respondent's request. Nothing of it remains but its id. |
 
-A token holds one to four scopes. Three say which rows it reads, and a
+A token holds one to five scopes. Three say which rows it reads, and a
 request names the one it wants in its `scope` field:
 
 | Request `scope` | Token scope needed | Holds |
@@ -180,6 +186,28 @@ A request never names this scope, and it opens no row another scope
 does not. With only `curated` beside it, a token reads the company of
 accepted real responses and of nothing else.
 
+The fifth scope, `pmw.read.aggregate`, reads summaries only. It is the
+one scope a token may hold without `pmw.read.curated`, and a token that
+holds it alone:
+
+- calls `GetPmDataManifest`, `GetPmCodebook` and `QueryPm`, and is
+  refused the other five procedures (`403`);
+- sends `QueryPm` only as a grouped query (section 5.9), only at
+  `curated`, and names in it no column that is read as rows only:
+  `user_id`, anything a respondent typed, or a company column, the
+  group id included;
+- so is never served a response, a respondent's id, a company, or a
+  figure about fewer than five respondents.
+
+It is for a holder who should see numbers and never a response. It is
+least privilege, not anonymity: section 5.9 says what a holder could
+still work out by asking several questions.
+
+Held beside `pmw.read.curated` it adds nothing, since a token that
+reads rows can already ask for a summary of them. `pmw.read.usable`,
+`pmw.read.test` and `pmw.read.company` each add to what
+`pmw.read.curated` reads, and a token holds them only with it.
+
 ### What no scope can read
 
 These are not hidden behind a scope that could be granted. No request
@@ -199,8 +227,9 @@ reaches them, and section 11 tests that:
 
 ## 5. The eight procedures
 
-Every procedure needs a valid token holding `pmw.read.curated`, which
-every token does.
+Every procedure needs a valid token holding `pmw.read.curated`. Three
+of them, `GetPmDataManifest`, `GetPmCodebook` and `QueryPm`, are also
+open to a token that holds `pmw.read.aggregate` alone (section 4).
 
 ### 5.1 `GetPmDataManifest`
 
@@ -216,15 +245,16 @@ Response:
 | `token.name` | string | The name the owner gave it. |
 | `token.scopes` | string[] | The scopes it holds. |
 | `token.expiresAt` | time | When it stops working. |
+| `summariesOnly` | bool | True for a token that reads summaries only (section 4). Absent otherwise. |
 | `currentFormVersion` | string | The form the survey serves today. |
 | `currentConsentVersion` | string | The consent text it serves today. |
 | `codebookVersion` | string | The version of the codebook that describes the datasets (5.7). Fetch the codebook again when it changes. |
-| `formVersions` | string[] | Form versions among the respondents this token can read. |
-| `consentVersions` | string[] | Consent versions among them. |
-| `datasets[]` | `{name, columns[]}` | The six datasets and the columns this token's rows carry, in the order a CSV carries them. Without `pmw.read.company` that is every column but `company_name` and `company_key`. |
-| `counts[]` | `{scope, status, respondents}` | Respondents by scope and review status, only for scopes the token holds. Status is `accepted`, `hold` or `unreviewed`. |
-| `maxUpdatedAt` | time | When any readable respondent last changed. Absent when there are none. |
-| `limits` | object | `defaultPageSize` 100, `maxPageSize` 500, `requestsPerMinute`, `exportsPerMinute`, `maxRespondentIds` 1000, `maxResponseBytes` 8388608; and for `QueryPm` (5.8) `maxSelectColumns` 60, `maxConditions` 50, `maxConditionDepth` 4, `maxInValues` 200, `maxOrderKeys` 6, `maxQueryMillis` 2000, `pageTokenSeconds` 3600. |
+| `formVersions` | string[] | Form versions among the respondents this token can read. For a token that reads summaries only: the versions at least five accepted respondents answered. |
+| `consentVersions` | string[] | Consent versions among them, by the same rule. |
+| `datasets[]` | `{name, columns[]}` | The six datasets and the columns this token's rows carry, in the order a CSV carries them. Without `pmw.read.company` that is every column but `company_name` and `company_key`. For a token that reads summaries only: the columns it may name in a grouped query, which leaves out `user_id`, the company columns and everything a respondent typed. |
+| `counts[]` | `{scope, status, respondents}` | Respondents by scope and review status, only for scopes the token holds. Status is `accepted`, `hold` or `unreviewed`. A token that reads summaries only is told the `curated` count, and not even that when it is under the minimum group size. |
+| `maxUpdatedAt` | time | When any readable respondent last changed. Absent when there are none, and for a token that reads summaries only when there are fewer than five. |
+| `limits` | object | `defaultPageSize` 100, `maxPageSize` 500, `requestsPerMinute`, `exportsPerMinute`, `maxRespondentIds` 1000, `maxResponseBytes` 8388608; and for `QueryPm` (5.8) `maxSelectColumns` 60, `maxConditions` 50, `maxConditionDepth` 4, `maxInValues` 200, `maxOrderKeys` 6, `maxQueryMillis` 2000, `pageTokenSeconds` 3600, `maxPartitionKeys` 4; and for a grouped query (5.9) `minGroupSize` 5, `maxGroupKeys` 4, `maxMeasures` 10, `maxLimitPerGroup` 100, `maxBinEdges` 20. |
 
 ```json
 {
@@ -245,8 +275,32 @@ Response:
   "limits": {"defaultPageSize": 100, "maxPageSize": 500, "requestsPerMinute": 60,
              "exportsPerMinute": 10, "maxRespondentIds": 1000, "maxResponseBytes": 8388608,
              "maxSelectColumns": 60, "maxConditions": 50, "maxConditionDepth": 4, "maxInValues": 200,
-             "maxOrderKeys": 6, "maxQueryMillis": 2000, "pageTokenSeconds": 3600}
+             "maxOrderKeys": 6, "maxQueryMillis": 2000, "pageTokenSeconds": 3600,
+             "minGroupSize": 5, "maxGroupKeys": 4, "maxMeasures": 10, "maxLimitPerGroup": 100,
+             "maxBinEdges": 20, "maxPartitionKeys": 4}
 }
+```
+
+A token that reads summaries only is told less, and told so. Its
+`respondents` columns begin with `submitted_at`, not `user_id`, and the
+server this came from held two older form versions that fewer than five
+accepted respondents had answered, which are not named:
+
+```json
+{"token": {"id": "ywcbkeehtuio", "name": "g-live-summary",
+           "scopes": ["pmw.read.aggregate"], "expiresAt": "2026-12-18T05:46:43.018664Z"},
+ "summariesOnly": true,
+ "currentFormVersion": "pmw-2026-12-16.4",
+ "currentConsentVersion": "pmw-consent-2026-12-16.4",
+ "codebookVersion": "pmw-codebook-2",
+ "formVersions": ["pmw-2026-12-16.4"],
+ "consentVersions": ["pmw-consent-2026-12-16.4"],
+ "datasets": [{"name": "respondents",
+               "columns": ["submitted_at", "form_version", "consent_version", "...", "role", "firm_size", "..."]},
+              "..."],
+ "counts": [{"scope": "curated", "status": "accepted", "respondents": 25}],
+ "maxUpdatedAt": "2026-12-17T05:46:46.233370Z",
+ "limits": {"...": "as above"}}
 ```
 
 ### 5.2 `ListPmRespondents`
@@ -456,8 +510,8 @@ the manifest, and again when `codebookVersion` or the manifest's
 |---|---|---|
 | `codebookVersion` | string | `pmw-codebook-2`. Changes when a column is added or removed, or its type or rules change. Cache the rest by it. (`pmw-codebook-1` was the datasets before the company columns.) |
 | `formVersion` | string | The version the answer lists come from. |
-| `formVersions[]` | object | Every stored version, oldest first, then the one served now if nothing is stored under it yet. Each: `formVersion`, `consentVersion`, `firstServedAt` (absent for a version not yet stored), `lastSubmittedAt` and `respondents` at the request's scope (absent when none), and `current`, true for the one served now. |
-| `minGroupSize` | int | The fewest respondents a group of a grouped query may hold before its figures are hidden. 5 unless the owner changes it, and never below 3. |
+| `formVersions[]` | object | Every stored version, oldest first, then the one served now if nothing is stored under it yet. Each: `formVersion`, `consentVersion`, `firstServedAt` (absent for a version not yet stored), `lastSubmittedAt` and `respondents` at the request's scope (absent when none, and for a token that reads summaries only when fewer than five), and `current`, true for the one served now. |
+| `minGroupSize` | int | The fewest respondents a group of a grouped query may hold and be in an answer (5.9). 5 unless the owner changes it, and never below 3. |
 | `datasets[]` | object | `name`, `description` (what one row is) and `columns[]`, in the views' order. Every column is described to every token, with the scope it needs: the manifest lists the ones this token's rows carry. |
 | `items[]` | object | Every item any version has asked: `canonicalId`, `kind` and `versions[]`. |
 
@@ -479,9 +533,8 @@ A column:
 | `scope` | The token scope needed to read it: `pmw.read.company` for the two identifying columns, `pmw.read.curated` for every other. A token that lacks a column's scope gets rows without that column. |
 | `measures` | What a grouped query can take of it: `count` always; `sum mean min max median p25 p75 p90 stddev` of a number; `dist` of an enum, a bool or a number with a fixed list; `mode` of an enum; `min max` of a time. |
 
-`operators`, `groupable` and `measures` describe the query procedure
-that comes next, with filters, sorting and grouping. No procedure takes
-them yet; they are here so a caller can be written against them.
+`operators` are what `QueryPm` takes in a condition (5.8). `groupable`
+and `measures` are what it takes in a grouped query (5.9).
 
 An item:
 
@@ -585,6 +638,9 @@ hold and the scope it needs. Read the codebook first.
 | `pageToken` | string | From the previous page's `nextPageToken`, sent with the same question (below). |
 | `includeTotal` | bool | Also count every row the question matches, as `totalCount`. |
 | `formVersion` | string | Shorthand for a condition `form_version` `eq` this, joined to `where` with `and`. At most 64 characters. |
+| `partitionBy` | string[] | With `limitPerGroup`: the columns whose values divide the rows into partitions (below). At most 4, none of them typed text. |
+| `limitPerGroup` | int | 1 to 100. With `partitionBy`: the first so many rows of each partition, in `orderBy`'s order. |
+| `groupBy`, `measures`, `having` | | A grouped query: an answer of figures, not rows. Section 5.9. |
 
 | Response field | Type | |
 |---|---|---|
@@ -594,7 +650,7 @@ hold and the scope it needs. Read the codebook first.
 | `totalCount` | int | Rows the question matches as of `asOf`, on every page. Present only with `includeTotal`, and then present even when 0. |
 | `nextPageToken` | string | Absent on the last page. |
 | `asOf` | time | The moment this query reads, fixed by its first page and the same on every page. |
-| `snapshotHash` | string | 16 hex characters naming what the query read: `asOf`, the scope, and how many respondents the scope held at each review status and form version as of `asOf`. Cite it beside anything worked out from the rows. |
+| `snapshotHash` | string | 16 hex characters naming what the query read: `asOf`, the scope, and how many respondents the scope held at each review status and form version as of `asOf`. Cite it beside anything worked out from the rows. It is keyed with a secret the server holds: two can be compared, and no count can be worked out from one. |
 | `warnings[]` | string[] | Things that are allowed and probably not meant (below). Absent when there are none. |
 
 The tasks rated 4 or 5 by respondents who gave a firm size, largest
@@ -745,7 +801,7 @@ more. Send it as `pageToken` with the same question to get the next
 page:
 
 - The same question means the same `dataset`, `scope`, `select`,
-  `where`, `orderBy` and `formVersion`. Writing out a default (`asc`,
+  `where`, `orderBy`, `formVersion`, `partitionBy` and `limitPerGroup`. Writing out a default (`asc`,
   `nulls` `last`, scope `curated`) does not change it. `limit` and
   `includeTotal` are not part of the question and may change from page
   to page.
@@ -780,10 +836,31 @@ then:
 A read whose every page carries the first page's `snapshotHash` and no
 such warning is one consistent state.
 
+**The first rows of each partition.** "Each role's three most painful
+tasks" is a query of rows:
+
+```json
+{"dataset": "tasks", "scope": "test",
+ "select": ["respondent.role", "user_id", "task_id", "pain"],
+ "partitionBy": ["respondent.role"],
+ "orderBy": [{"col": "pain", "dir": "desc"}],
+ "limitPerGroup": 3}
+```
+
+The rows the question matches are divided by the values of the
+`partitionBy` columns, a missing value making a partition of its own;
+within each they are put in `orderBy`'s order, ties broken by the
+appended keys as always; the first `limitPerGroup` of each are kept.
+What is kept comes back in the query's order, in pages like any other
+rows, and `totalCount` counts the rows kept. Both fields are needed
+together, with an `orderBy`. It is a query of rows and is held to every
+rule of one: it has no `suppression`, and a token that reads summaries
+only cannot send it.
+
 **Columns that need a scope.** `company_name` and `company_key` need
 `pmw.read.company` (section 4). Named anywhere in a request, in
 `select`, a condition or `orderBy`, with or without `respondent.`, by a
-token that lacks it, the request is `403`:
+token that lacks it (`partitionBy` included), the request is `403`:
 `column company_name needs pmw.read.company`. With `select` empty, the
 two columns are simply not among those returned. `company_group` is
 any token's to select, filter and sort by.
@@ -813,12 +890,14 @@ any token's to select, filter and sort by.
 | 400 | `select names <column> twice`; `order_by names <column> twice` | |
 | 400 | `limit is 1 to 500` | |
 | 400 | the three page-token messages | Above. |
-| 400 | `unknown field "..."` | A field `QueryPm` does not have. That includes `groupBy`, `measures`, `having`, `limitPerGroup`, `partitionBy`, `shape` and `format`, which the owner's specification plans and this build does not have yet (section 13). |
+| 400 | `limit_per_group is 1 to 100, and partition_by needs it`; `limit_per_group keeps the first rows of each partition: name the partition's columns in partition_by, or group with group_by`; `limit_per_group keeps the first rows in order_by's order, so it needs an order_by` | One of the three fields without the others. Messages use the fields' wire names. |
+| 400 | `partition_by names at most 4 columns`; `partition_by names <column> twice`; `<column> is free text, which is not something to partition by` | |
+| 400 | `unknown field "..."` | A field `QueryPm` does not have. That includes `shape` and `format`, which the owner's specification plans and this build does not have yet (section 13). |
 | 429 | `query too expensive; narrow it` | A statement ran past 2 seconds. Add a condition or ask for fewer columns. It is not a rate limit: do not simply retry. |
 | 429 | `the response is over 8 MB; ask for fewer rows with limit, or fewer columns with select` | |
 
 A refused query returns no rows, and its message never holds a value
-from the data.
+from the data. A grouped query has refusals of its own (5.9).
 
 **The same query's second page.** The request is the one above with
 `"pageToken"` set to the first page's `nextPageToken`:
@@ -843,6 +922,350 @@ again:
  "asOf": "2026-12-17T03:59:40.158324Z", "snapshotHash": "ed310d7c5d0e14b2",
  "warnings": ["what this scope held at as_of has changed since this query's first page: a response was judged, corrected, withdrawn, or was still being stored; this query's pages can miss a row, so ask again from the start for a complete read"]}
 ```
+
+### 5.9 `QueryPm` in groups
+
+The same procedure answers with one row per group when the request
+says what to group by. "The mean pain of each task, by role" is one
+call, and the rows it is worked out from never leave the server.
+
+A grouped query is held to one rule above all the others: **it says
+nothing about fewer than five respondents.** The number is the
+manifest's `limits.minGroupSize` and every grouped answer's
+`suppression.k`; this section calls it k. Read "The minimum group
+size" below before relying on what an answer leaves out.
+
+| Request field | Type | |
+|---|---|---|
+| `groupBy` | key[] | 1 to 4 group keys (below). Naming one makes the query a grouped one. |
+| `measures` | measure[] | 1 to 10, each `{"fn", "col", "as"}`: what to work out for each group. Required with `groupBy`. |
+| `having` | condition | Which groups to keep, by their keys and measures. The condition forms of 5.8. |
+| `limitPerGroup` | int | 1 to 100. Keeps the first so many groups, in `orderBy`'s order, of each value of the first group key. Needs `orderBy`. |
+
+The rest of the request is 5.8's. `dataset`, `scope`, `formVersion`,
+`limit`, `pageToken` and `includeTotal` mean what they mean there.
+`where` picks the rows before they are grouped, and may name any
+column of the dataset the token may name. `orderBy` names group keys
+and measures. `select` is not taken: a grouped answer's columns are its
+keys and its measures.
+
+| Response field | Type | |
+|---|---|---|
+| `columns[]` | `{name, type}` | The group keys in the order sent, then the measures in the order sent. A key is named as the request named its column (`role`, `respondent.firm_size`, `submitted_at`); a measure by its `as`. |
+| `rows[]` | object[] | One object per group, keyed by those names. |
+| `rowCount` | int | Groups on this page. |
+| `totalCount` | int | Groups in the whole answer, after `having` and `limitPerGroup`. With `includeTotal`. It counts groups, never respondents. |
+| `suppression` | object | On every page. `k`: the minimum group size. `suppressedGroups`: how many groups were left out for holding fewer than k respondents; absent when none. `tooFew`: true when the whole question matched fewer than k respondents; then there are no rows and no `suppressedGroups`. |
+| `nextPageToken`, `asOf`, `snapshotHash`, `warnings[]` | | As 5.8. |
+
+Each role's respondents, share, mean pain, median hours and how its
+tasks were rated, at `curated`:
+
+```bash
+curl -sS "$PMD_BASE/api/career.v1.PmDataService/QueryPm" \
+  -H "Authorization: Bearer $PMD_TOKEN" \
+  -H "Content-Type: application/json" \
+  -H "Connect-Protocol-Version: 1" \
+  -d '{"dataset": "tasks", "scope": "curated", "groupBy": ["role"],
+       "measures": [{"fn": "count_respondents", "as": "respondents"},
+                    {"fn": "share", "as": "portion"},
+                    {"fn": "mean", "col": "pain", "as": "mean_pain"},
+                    {"fn": "median", "col": "hours", "as": "median_hours"},
+                    {"fn": "dist", "col": "pain", "as": "ratings"}],
+       "orderBy": [{"col": "mean_pain", "dir": "desc"}], "includeTotal": true}'
+```
+
+```json
+{"columns": [
+             {"name": "role", "type": "enum"},
+             {"name": "respondents", "type": "int"},
+             {"name": "portion", "type": "number"},
+             {"name": "mean_pain", "type": "number"},
+             {"name": "median_hours", "type": "number"},
+             {"name": "ratings", "type": "object"}],
+ "rows": [
+          {"role": "Project manager", "respondents": 17, "portion": 0.73913,
+           "mean_pain": 2.981132, "median_hours": 2,
+           "ratings": {"1": 5, "2": 15, "3": 14, "4": 14, "5": 5}},
+          {"role": "Senior PM / project executive", "respondents": 6, "portion": 0.26087,
+           "mean_pain": 2.894737, "median_hours": 3,
+           "ratings": {"1": "<k", "2": 5, "3": "<k", "4": "<k", "5": "<k"}}],
+ "rowCount": 2, "totalCount": 2,
+ "asOf": "2026-12-17T05:46:46.510652Z", "snapshotHash": "2ed6a8352362e151",
+ "suppression": {"k": 5, "suppressedGroups": 1}}
+```
+
+Two roles are shown. A third was left out for holding fewer than five
+respondents, and `suppressedGroups` is all the answer says of it: its
+name is nowhere in the response. The shares are of the respondents
+shown, 17 and 6 of 23. In the second role's `ratings`, a rating that
+fewer than five of its six respondents gave has `"<k"` for its count.
+(The response is from the local stack, where sixteen test runs were
+marked real and accepted for the run of section 11.14.)
+
+**Group keys.** A key is one of three forms:
+
+```json
+"role"
+{"col": "submitted_at", "bucket": "week"}
+{"col": "hours", "bins": [1, 5, 10]}
+```
+
+- **A column's name** groups by each value the column holds. The
+  column must be `groupable` in the codebook: every column but
+  `user_id` and the ones a respondent typed. On a child dataset,
+  `respondent.<column>` groups by a column of the row's respondent. A
+  number with no `bins` is grouped by each of its values, which suits
+  `pain` (1 to 5) and seldom suits `hours`.
+- **`bucket`** is for a time, and a time is always grouped by one:
+  `day`, `week`, `month` or `quarter`. Buckets are cut in UTC and a
+  week starts on Monday. The key is the bucket's first moment, as a
+  time: `"2026-12-01T00:00:00Z"` for December by `month`.
+- **`bins`** is for an `int` or a `number`: 1 to 20 edges, each larger
+  than the one before. `[1, 5, 10]` makes four bins, named `<1`, `1-5`,
+  `5-10` and `>=10`. A bin includes its lower edge and not its upper:
+  a value of exactly 5 is in `5-10`. The key is the bin's name, a
+  string; an edge that is a whole number is written without a decimal
+  point (`2.5-4`, not `2.5-4.0`). Bins sort by their place, not by
+  their names.
+
+A missing value is a group of its own, with the key `null`: tasks with
+no `hours` given are one group, like any other. An empty string is a
+value, as in 5.8, and its group's key is `""`. A column is a key at
+most once.
+
+**Measures.** Each is `{"fn": ..., "col": ..., "as": ...}`:
+
+| `fn` | `col` | For each group |
+|---|---|---|
+| `count` | none | Its rows. |
+| `count` | any column | Its rows in which the column has a value. |
+| `count_respondents` | none | Its respondents. On `respondents` that is its rows; on `tasks` a respondent with nine tasks in the group counts once. |
+| `sum`, `mean`, `min`, `max` | a number | Of the column's values. |
+| `median`, `p25`, `p75`, `p90` | a number | The 50th, 25th, 75th and 90th percentile, interpolated between the two nearest values. |
+| `stddev` | a number | The sample standard deviation: `null` for a group with one value. |
+| `min`, `max` | a time | The earliest and latest, to the second. |
+| `mode` | an enum | The commonest value. Of two as common, the first by Unicode code point. |
+| `dist` | an enum, a bool, or a number with a fixed list of values | An object: each value the group holds, and how many of its rows hold it (below). |
+| `share` | none | The group's respondents as a part of the respondents of every group in the answer (below). |
+
+Which of these a column takes is its `measures` in the codebook, and
+one it does not take is `400` naming the ones it does. A `string`
+column takes `count` and nothing else: to count what its values are,
+group by it. A measure with no value to work from (the mean of a group
+whose every `pain` is missing) is `null`. `mean`, `sum`, the
+percentiles, `stddev` and `share` are rounded to six decimal places,
+so the same data gives the same figure everywhere.
+
+`as` is the measure's name in the answer. It is required, is a
+lower-case letter followed by up to forty lower-case letters, digits
+and underscores, is not the name of a column of the dataset, and is not
+used twice.
+
+**The minimum group size.** A group is in an answer only if it holds
+at least k respondents. A smaller one is left out: not its figures and
+not its keys. Nothing can be done with it either. It cannot be sorted
+by, tested in `having`, or counted in a `share`. The rule holds at
+every scope, `test` included, and for every token.
+
+- **A group's size is its respondents, not its rows.** Forty tasks
+  from four people are a group of four, and are left out.
+- **`suppressedGroups` says how many groups were left out**, and not
+  which. The codebook lists every value a column can hold; an answer
+  does not say which of them had too few respondents to show.
+- **A question that fewer than k respondents match has one answer**,
+  whether it matched four or none: no rows, `totalCount` 0, and
+  `"suppression": {"k": 5, "tooFew": true}`. So narrowing `where` until
+  it describes one person, a role at one firm size in one month, gets
+  the answer that describing nobody gets. `tooFew` is about the whole
+  question; a question that matches k or more respondents and whose
+  every group is too small has no rows either, with `suppressedGroups`
+  saying how many.
+- **`having` may not ask after small groups.** A condition that
+  compares a `count_respondents` measure with a number under k is
+  `400`: no such group is ever in an answer, so the condition could
+  only mislead.
+
+**`share` and `dist`.** Both are worked out after small groups are
+left out.
+
+- `share` is the group's respondents over the respondents of every
+  group that holds at least k, before `having`. The shares of an
+  answer with no `having` and no `limitPerGroup` add up to 1. A group
+  that was left out is in nobody's share.
+- `dist` returns an object from each value, as text (`"keep"`,
+  `"true"`, `"4"`), to the number of the group's rows that hold it.
+  A value that fewer than k of the group's respondents gave is there
+  with `"<k"` in place of its number: that someone in the group gave
+  the answer is told, and how few did is not. Rows with no value are
+  not in a `dist`; an empty string is, under `""`.
+
+**`having`.** A condition over groups, where `where` is one over rows:
+
+```json
+{"and": [{"col": "respondents", "op": "gte", "value": 8},
+         {"col": "mean_pain", "op": "gt", "value": 3.5}]}
+```
+
+It names group keys and measures and nothing else, each by the name it
+has in the answer. A measure takes `eq`, `ne`, `in`, `nin`, `lt`,
+`lte`, `gt`, `gte`, `between`, `is_null` and `not_null`; a `mode`, and
+a key made of `bins`, take `eq`, `ne`, `in`, `nin`, `is_null` and
+`not_null`, a bin compared by its name (`"1-5"`); any other key takes
+its column's operators. A `dist` cannot be compared. As
+in 5.8 a condition is true or false: a measure that is `null` matches
+no comparison and matches its `not`.
+
+**Order and pages.** `orderBy` names group keys and measures, by the
+rules of 5.8: `dir`, `nulls`, numbers by size, ordered answers by
+place, text without regard to case. A `dist` has no order to sort by.
+After the keys asked for come the group keys, in the order `groupBy`
+gave them and with a `null` key last, so no two groups tie; with no
+`orderBy` that is the whole order. Pages work as in 5.8: a page token continues one question, for
+one service token, for an hour, and the question now includes
+`groupBy`, `measures`, `having` and `limitPerGroup`. Every page reads
+as of the first, so a response that arrives between pages changes no
+figure on the pages that remain.
+
+**`limitPerGroup`.** With two or more keys, the first key's values are
+the outer groups: `groupBy` `["role", "task_id"]` with `orderBy`
+`mean_pain` `desc` and `limitPerGroup` 3 is each role's three most
+painful tasks. With one key there is one group to each value, so it
+leaves nothing out, and the answer carries a warning that says so.
+
+**A token that reads summaries only.** A token whose one scope is
+`pmw.read.aggregate` (section 4) sends grouped queries and no other
+kind:
+
+- `scope` is `curated`, written or left out. Another is `403`.
+- A query with no `groupBy` is `403`, `this token reads summaries
+  only: ...`.
+- No part of a query may name a column that is read as rows only:
+  `user_id`, any column a respondent typed (`freeText` in the
+  codebook), `company_group`, `company_name` or `company_key`. Not in
+  `where`, not as a group key, not in a measure, with or without
+  `respondent.`. It is `403`, `column <name> is read as rows only, and
+  this token reads summaries only`. The manifest lists the columns
+  such a token may name.
+
+Everything else in this section is the same for it. A token that
+reads rows is held to the same minimum in its grouped answers, and may
+name any column in them that it may name in a query of rows.
+
+**What the minimum group size does not do.** It stops a figure from
+being about one or two people, which is how a summary of a small
+survey usually gives someone away. It does not make a set of answers
+anonymous, and a holder of any token should know where it stops:
+
+- **Subtraction.** If the roles shown hold 17 respondents and the
+  scope holds 21, the role left out holds 4. A `dist` with one value
+  hidden, beside a count of the rest, gives the hidden count. The mean
+  of everyone and the means of the groups shown give the mean of the
+  group that was not.
+- **Before and after.** The same question asked before and after one
+  response arrives differs by that response.
+- **Narrowing.** A `where` that matches one person is answered
+  `tooFew`. The same condition under a `not`, taken from the whole,
+  is that person. The same subtraction on `suppressedGroups` says
+  whether a small group exists.
+- **An extreme is one person's.** The `min` and `max` of a group are
+  values one of its respondents gave, and a `max` of `submitted_at` is
+  the second one of them submitted. Nothing says whose.
+
+So the owner's rule in section 7 still binds whoever holds the
+figures: a summary that is published must not let anyone identify a
+respondent, and that is checked by a person, not left to this rule.
+Print `suppression.k` beside any figure taken from a grouped answer.
+
+**Warnings.** Beside those of 5.8 (a value the codebook does not list;
+the data changed under a paged read): `limitPerGroup` with one group
+key.
+
+**Refusals particular to a grouped query.** `400` unless said
+otherwise. Messages use the fields' wire names, `group_by`,
+`limit_per_group` and `partition_by`.
+
+| Status | `message` | When |
+|---|---|---|
+| 400 | `a grouped query needs measures: what to work out for each group` | `groupBy` without `measures`. |
+| 400 | `measures and having belong to a grouped query: name what to group by in group_by` | Either without `groupBy`. |
+| 400 | `select is for a query of rows; ...` | `select` with `groupBy`. |
+| 400 | `partition_by is for a query of rows; ...` | `partitionBy` with `groupBy`. |
+| 400 | `group_by holds at most 4 keys`; `a grouped query takes at most 10 measures`; `group_by names <column> twice` | |
+| 400 | `<column> cannot be grouped by: a group of it would be one respondent` | `user_id`. |
+| 400 | `<column> is free text, and a grouped query cannot group by what a respondent typed` | |
+| 400 | `<column> is a time, and is grouped by a bucket: day, week, month, quarter` | A time with no `bucket`, or an unknown one. |
+| 400 | `bucket is for a time, and <column> is <type>`; `bins are for a number, and <column> is <type>`; `a group key takes bucket or bins, never both` | |
+| 400 | `bins for <column> are numbers, each larger than the one before`; `bins is a list of 1 to 20 numbers` | |
+| 400 | `a group key is a column's name, or an object with col and either bucket or bins`; `unknown field "..." in a group key; its fields are col, bucket and bins` | A key of another shape. |
+| 400 | `unknown measure "..."; the measures are ...` | |
+| 400 | `<column> does not take <fn>; it takes ...` | |
+| 400 | `<fn> needs a col to be worked out from`; `<fn> counts respondents and takes no col` | |
+| 400 | `a measure's name (as) is a lower-case letter, then up to forty lower-case letters, digits and underscores` | Missing or malformed `as`. |
+| 400 | `<name> is a column of <dataset>; a measure needs a name of its own`; `two columns of the answer would be named <name>; ...` | |
+| 400 | `"<name>" is neither a group key nor a measure of this query, which is all its having and order_by can name` | |
+| 400 | `<name> is a dist, which has no order to sort by`; `<name> cannot be used in a condition` | A `dist` in `orderBy` or `having`. |
+| 400 | `<name> counts respondents, and no group of fewer than 5 is ever in an answer: a condition may not compare it with a smaller number` | Above. |
+| 400 | `limit_per_group is 1 to 100`; `limit_per_group keeps the first groups in order_by's order, so it needs an order_by` | |
+| 403 | `this token reads summaries only: a query from it names what to group by in group_by, and what to work out in measures` | Above. |
+| 403 | `column <name> is read as rows only, and this token reads summaries only` | Above. |
+| 403 | `this token does not hold the scope pmw.read.<scope>` | A token that reads summaries only, at `usable` or `test`. |
+
+A refused query returns no groups, and its message never holds a value
+from the data.
+
+**More examples.** Tasks by the month they were submitted and by hours
+in bins, keeping the groups of at least k respondents:
+
+```json
+{"dataset": "tasks", "scope": "curated",
+ "groupBy": [{"col": "submitted_at", "bucket": "month"}, {"col": "hours", "bins": [1, 5, 10]}],
+ "measures": [{"fn": "count_respondents", "as": "respondents"}, {"fn": "count", "as": "tasks"}],
+ "having": {"col": "respondents", "op": "gte", "value": 5}}
+```
+
+```json
+{"columns": [
+             {"name": "submitted_at", "type": "time"},
+             {"name": "hours", "type": "string"},
+             {"name": "respondents", "type": "int"},
+             {"name": "tasks", "type": "int"}],
+ "rows": [
+          {"submitted_at": "2026-12-01T00:00:00Z", "hours": "<1", "respondents": 8, "tasks": 8},
+          {"submitted_at": "2026-12-01T00:00:00Z", "hours": "1-5", "respondents": 25, "tasks": 45},
+          {"submitted_at": "2026-12-01T00:00:00Z", "hours": "5-10", "respondents": 20, "tasks": 22},
+          {"submitted_at": "2026-12-01T00:00:00Z", "hours": null, "respondents": 25, "tasks": 25}],
+ "rowCount": 4,
+ "asOf": "2026-12-17T05:46:46.515676Z", "snapshotHash": "617730f49ecf41c4",
+ "suppression": {"k": 5}}
+```
+
+The bins come back in their order, with the tasks whose hours were not
+given last, under `null`. No task here took ten hours or more, so
+there is no `>=10` row, and `suppression` has no `suppressedGroups`
+because no group was left out. A respondent is counted in each bin one
+of their tasks falls in, so the `respondents` column adds up to more
+than the scope holds.
+
+A question that too few respondents match, here the tasks of a role
+that fewer than five respondents hold:
+
+```json
+{"dataset": "tasks", "scope": "curated", "groupBy": ["kcr"],
+ "measures": [{"fn": "count_respondents", "as": "respondents"}],
+ "where": {"col": "role", "op": "eq", "value": "Assistant PM / project engineer"},
+ "includeTotal": true}
+```
+
+```json
+{"columns": [{"name": "kcr", "type": "enum"}, {"name": "respondents", "type": "int"}],
+ "totalCount": 0,
+ "asOf": "2026-12-17T05:46:46.519791Z", "snapshotHash": "19656ebecaca35d3",
+ "suppression": {"k": 5, "tooFew": true}}
+```
+
+A role that nobody holds gets the same: nothing in the answer tells
+the two apart.
 
 ## 6. The datasets
 
@@ -1028,9 +1451,9 @@ statuses:
 
 | HTTP | `code` | When |
 |---|---|---|
-| 400 | `invalid_argument` | A bad field: unknown `scope`, `dataset` or `format`; `pageSize` outside 0 to 500; a `pageToken` this API did not issue; more than 1000 `respondentIds` or one that is not an id; `dataset: all` with `format: csv`; a `formVersion` over 64 characters; malformed JSON; an unknown field; the `Connect-Protocol-Version` header missing. For `QueryPm`, anything in 5.8's table of refusals: an unknown column or operator, a value of the wrong type, a page token for another question or past its hour. |
+| 400 | `invalid_argument` | A bad field: unknown `scope`, `dataset` or `format`; `pageSize` outside 0 to 500; a `pageToken` this API did not issue; more than 1000 `respondentIds` or one that is not an id; `dataset: all` with `format: csv`; a `formVersion` over 64 characters; malformed JSON; an unknown field; the `Connect-Protocol-Version` header missing. For `QueryPm`, anything in 5.8's table of refusals: an unknown column or operator, a value of the wrong type, a page token for another question or past its hour; and for a grouped query anything in 5.9's. |
 | 401 | `unauthenticated` | The token cannot be used. The message is always `invalid service token`, whether the header is missing, the token malformed, unknown, wrong, expired or revoked. |
-| 403 | `permission_denied` | The token is valid and does not hold the scope the request asked for, or (`QueryPm`) the scope a column it named needs. The message names the scope. |
+| 403 | `permission_denied` | The token is valid and does not hold the scope the request asked for, or (`QueryPm`) the scope a column it named needs. The message names the scope. For a token that reads summaries only: any procedure but the three it may call, a query of rows, or a column that is read as rows only (5.9). |
 | 404 | `not_found` | `GetPmRespondent`: no respondent readable by this token has that id. `GetPmInstrument`: no instrument stored under that version. |
 | 429 | `resource_exhausted` | Over a rate (section 9), a response over 8 MB, a request body over 1 MB, or a query that ran past 2 seconds (`query too expensive; narrow it`). A rate message ends `try again in N seconds`; only that one is a reason to wait and repeat. |
 | 503 | `unavailable` | The owner has switched the API off. Every procedure answers this to a valid token until it is switched back on. |
@@ -1059,6 +1482,9 @@ a call refused for its scope has still been counted against the rate.
 | `respondentIds` | 1000 an export | `400` |
 | Response size | 8 MB | `429` |
 | A query (5.8) | 60 columns, 50 conditions nested 4 deep, 200 values in a list, 6 sort keys, 500 rows a page | `400` |
+| Rows by partition (5.8) | 4 partition columns, 100 rows to a partition | `400` |
+| A grouped query (5.9) | 4 group keys, 10 measures, 20 bin edges, 100 groups to a value of the first key, 500 groups a page | `400` |
+| The smallest group a grouped query shows | 5 respondents, the manifest's `limits.minGroupSize` | Not an error: the group is left out, and `suppression` says how many were |
 | A query's statement | 2 seconds | `429`, `query too expensive; narrow it` |
 | A query's page token | 1 hour from the query's first page | `400` |
 | Request body | 1 MB | `429` |
@@ -1102,7 +1528,7 @@ So a tester checks the record by asking the owner (tests O1 and O2).
 | Action | The procedure, as `/career.v1.PmDataService/<Procedure>`. |
 | Outcome | `ok`, or the error code: `permission_denied`, `not_found`, `invalid_argument`, `resource_exhausted`, `unavailable`. |
 | Target | For `GetPmRespondent`, the one id asked for. |
-| What was asked | `ListPmRespondents`: scope, form version, page size. `ExportPmDataset`: dataset, scope, format, and how many respondent ids were named, not which. `GetPmInstrument`: form version. `ListPmRemovals`: scope, page size. `QueryPm`: dataset, scope, form version, page size, whether a total was asked for, and, once the question is understood, a SHA-256 of it (`query_hash`, the same on every page of one question) and the names of the columns it used (`columns`; `*` for a `select` left empty). |
+| What was asked | `ListPmRespondents`: scope, form version, page size. `ExportPmDataset`: dataset, scope, format, and how many respondent ids were named, not which. `GetPmInstrument`: form version. `ListPmRemovals`: scope, page size. `QueryPm`: dataset, scope, form version, page size, whether a total was asked for, and, once the question is understood, a SHA-256 of it (`query_hash`, the same on every page of one question) and the names of the columns it used (`columns`; `*` for a `select` left empty); `limit_per_group` when sent; whether rows or groups were served (`answer`) and how many (`rows_served`); and for a grouped query how many groups were left out for their size (`left_out`), which is the true number even when the caller was told only that too few matched. |
 | Rows returned | The response's `rowCount`, when it has one. |
 | Address | A salted hash of the caller's address, never the address. |
 
@@ -1111,6 +1537,9 @@ a condition: a value can be a respondent's own words or a company's
 name, so the record keeps which columns were asked about and not what
 was asked of them. A query refused before it was understood (an
 unknown column, a wrong type) has its outcome and no hash or columns.
+For a grouped query, never a group's key and never a measure's name: a
+name is the caller's own text, and the record keeps only the columns
+the measures were of.
 
 **What leaves no row.**
 
@@ -1147,6 +1576,7 @@ decoded and parsed `data` of an export.
 | `TOKEN_MAIN` | The token under test, holding `pmw.read.curated` and `pmw.read.test`. This is what the owner's specification gives an agent: the judged data, and test runs to check its own work against. |
 | `TOKEN_CURATED` | A token holding only `pmw.read.curated`. Needed for 11.5. |
 | `TOKEN_COMPANY` | A token holding `pmw.read.curated`, `pmw.read.test` and `pmw.read.company`. Needed only for the tests marked *company*. Whether a tester holds one is the owner's choice: it reads company names (section 12). |
+| `TOKEN_SUMMARY` | A token holding only `pmw.read.aggregate`, made with "Summaries only" chosen. Needed for tests G22 to G28 (11.14). |
 | The fixture | Four test runs, one in each state (11.2). Needs the owner once, before the run. |
 | Owner's help | For 11.10 only: revoking a token and reading the console. |
 
@@ -1495,7 +1925,7 @@ no rows, and its message holds no value from the data:
 | Q28 | `select` `["nope"]`; `["contact_email"]`; `["review_note"]`; `["id"]`; on `respondents`, `["pain"]` and `["respondent.role"]` | 400. The first five say `unknown column` and the name sent, the same words for a misspelling as for a column that exists only in a table. |
 | Q29 | `where` with `op` `"like"`; `note` `gt` `"a"`; `pain` `eq` `"4"`; `note` `eq` `4`; `submitted_at` `gt` `"2026-12-16"`; `pain` `eq` with no `value`; with `"value": null`; `pain` `is_null` with a value; `firm_size` `gte` `"huge"`; `pain` `between` `[1]`; `note` `contains` `"x"`; `{}`; a condition with both `col` and `not` | 400 each, the message saying what is wrong (5.8's table). |
 | Q30 | A condition nested 5 deep; 51 conditions; 61 columns in `select`; 7 `orderBy` keys; a column twice in `select`; `limit` 501 and -1; `dir` `"up"` | 400 each. Nested 4 deep, 50 conditions and `limit` 500 are 200. |
-| Q31 | `"groupBy": ["role"]`; `"format": "csv"`; `"orderby": []`; a condition with `"val": 1` | 400, `unknown field` and the field's name. |
+| Q31 | `"shape": "wide"`; `"format": "csv"`; `"orderby": []`; a condition with `"val": 1` | 400, `unknown field` and the field's name. |
 | Q32 | As a column, an operator, a direction and a dataset, each of: `user_id; DROP TABLE pmw_respondents`, `1=1 --`, `" OR ""="`; and as a `value` for `note` `eq` and `contains`: `' OR '1'='1`, `%`, `'; SELECT 1 --` | 400 for every one that is not a value. As a value: 200 and no rows, or `contains` `%` 400 for its length; a value is text to look for. Q1 still passes afterwards. |
 
 The record:
@@ -1506,12 +1936,135 @@ The record:
 | Q34 | *owner*: after Q8, the owner opens the token's calls and the audit log | One row per `QueryPm` call, refused ones included, with its outcome. A served query's row has the dataset, the scope, the page size, a 64-character `query_hash`, the same for every page of one question, and the names of the columns it used. No row holds `site walk`, `50%` or any other value sent in a condition, and none holds a respondent id. |
 | Q35 | L1 to L9 (11.11) over every `QueryPm` body, and over every page token decoded (the part before the `.` is base64url JSON) | As 11.11. A page token holds the sort key of the last row served and nothing its holder was not served. |
 
+### 11.14 Grouped queries
+
+These test `QueryPm` with `groupBy` (section 5.9). Read k from S1's
+`limits.minGroupSize`; the plan is written for 5.
+
+They need more test runs than 11.13, because a group must reach k
+respondents to be seen at all. Make eighteen (11.2), and keep their
+ids. Between them:
+
+- four roles, held by 8, 6, 3 and 1 of the runs, so that two roles are
+  shown and two are not;
+- `company` so that two companies have 7 and 6 runs, written three
+  ways each (`Example Builders`, `EXAMPLE BUILDERS`, `Example Builders,
+  Inc.`), and five companies have one run each;
+- `firmSize` and `yearsPm` varied, and each left out of at least two
+  runs;
+- four tasks a run, with `pain` 1 to 5 and left out of some, `hours`
+  from 0 to 8 including values exactly on 1, 3 and 5 and left out of
+  some, and `kcr` of `keep`, `change`, `remove` and left empty.
+
+No more than 20 test runs can be made in an hour from one address;
+plan the run around that. The local stack may hold other test runs, so
+narrow every query at `test` to your own: join each `where` below with
+`{"col": "user_id", "op": "in", "value": [your ids]}` under an `and`.
+"The export" is `ExportPmDataset` at `test` with `respondentIds` set to
+your ids.
+
+**Write your own reference.** From the export's rows and 5.9's rules,
+work out each answer yourself: filter by `where`, group, drop every
+group with fewer than k distinct `user_id`, work out the measures,
+apply `having`, sort. A grouped answer is checked against that, group
+for group and figure for figure to the sixth decimal place, along with
+`suppression` and `totalCount`. A test that says "matches the
+reference" means all of that.
+
+Reading:
+
+| Id | Send | Expect |
+|---|---|---|
+| G1 | On `tasks`: `groupBy` `["role"]`, measures `count_respondents` as `n`, `count` as `rows`, `share` as `portion`, `mean` of `pain` as `mean_pain`, with `includeTotal` | 200. `columns` is `role`, `n`, `rows`, `portion`, `mean_pain`, typed `enum`, `int`, `int`, `number`, `number`; every row has exactly those keys. Two rows, the roles of 8 and 6. `suppression` is `{"k": 5, "suppressedGroups": 2}`, `totalCount` 2. Neither of the other two roles' names is anywhere in the response. |
+| G2 | For each dataset and each column whose codebook `groupable` is true (leave the company columns to G23): group by it; a time by each of the four buckets; a number as itself, by `bins` `[1, 2.5, 4, 30]` and by `[0]` | Each matches the reference. |
+| G3 | For each dataset and each column, every `fn` in the column's codebook `measures`, up to ten at a time, grouped by `["role"]` and by `["firm_size", "role"]` | Each matches the reference, to the sixth decimal place. A `dist` is an object; a group with no value for a column has `null` for its `mean`, and `stddev` is `null` for one value. |
+| G4 | Two, three and four keys, some as `respondent.<column>` on a child dataset | Each matches the reference. |
+| G5 | On `tasks`: `groupBy` `[{"col": "hours", "bins": [1, 3, 5]}]` | The keys, in order, are `<1`, `1-3`, `3-5`, `>=5`, then `null` for tasks with no hours. A task with `hours` exactly 3 is counted in `3-5`. |
+| G6 | On `respondents`: `groupBy` `[{"col": "submitted_at", "bucket": b}]` for each bucket | One group, whose key is the first moment in UTC of today's day, of this week (a Monday), of this month and of this quarter. |
+
+The minimum group size:
+
+| Id | Send | Expect |
+|---|---|---|
+| G7 | At least 40 groupings across the six datasets, of one to three keys, `company_group` among them, with `count_respondents` as `n` | Work out every group from the export, including the small ones. No row of any answer has `n` under k. No answer has a row whose keys are those of a group of fewer than k respondents. No response body holds the `company_group` of a company with fewer than k runs. `suppressedGroups` is the number of small groups, each time. |
+| G8 | On `tasks`, grouped by `["task_id", "kcr"]` with `includeTotal`: `where` `user_id` `eq` an id nobody has (`pmw_aaaaaaaaaaaa`); then `user_id` `in` the first 1, 2, 3 and 4 of your ids; then the first 5 | The first five responses are identical apart from `asOf` and `snapshotHash`: no `rows`, no `rowCount`, `totalCount` 0, `suppression` exactly `{"k": 5, "tooFew": true}`. The sixth is answered: no `tooFew`, and it matches the reference. |
+| G9 | On `respondents`, grouped by `["role"]`, with `where` `role` `eq` the role three runs hold | `tooFew`, as G8. Not a row saying 3. |
+| G10 | On `respondents`, grouped by `["role"]`: `count_respondents` as `n` and `share` as `portion` | The shares add up to 1. Each is its `n` over the sum of the `n` shown, which is less than eighteen. |
+| G11 | On `respondents`, grouped by `["role"]`: `dist` of `job_size` and of `firm_size` | Matches the reference. At least one value is `"<k"`, and no number in either object is under k. |
+| G12 | A `having` on `n` (`count_respondents`): `lt` 4; `eq` 1; `in` `[7, 4]`; `between` `[0, 9]`; and `gte` 4 inside a `not` inside an `or` | 400 each, the message saying no group of fewer than 5 is ever in an answer. |
+| G13 | `having` `n` `gte` 5; `having` on a `count` measure `lt` 2 | 200 each. |
+
+Having, order and pages:
+
+| Id | Send | Expect |
+|---|---|---|
+| G14 | On `tasks` grouped by `["role", "task_id"]` with a `mean`, a `count_respondents`, a `share`, a `mode`, a `max` of `submitted_at` and a `stddev`: a `having` on each, one under a `not`, one on a key, one on `where` and `having` together; and on a `bins` key `in` `["1-3", ">=5"]` | Each matches the reference. A group whose measure is `null` is in the `not` of a comparison on it. |
+| G15 | Two groupings of at least twelve groups, ordered by each key and each measure, `asc` and `desc`, each with `nulls` `first`; and by two keys | The reference's order, ties broken by the group keys. A `bins` key sorts by its place. |
+| G16 | Two of G15's queries at `limit` 1, 2, 3 and 500, with `includeTotal` | The same groups in the same order at every size. `totalCount` and `suppression` are the same on every page. `nextPageToken` is absent exactly on the last page. |
+| G17 | G14's grouping with `orderBy` `role`, then `mean_pain` `desc`, and `limitPerGroup` 1 and 2; then with a `having` and `limit` 1 | Each role's first one, and first two, groups. `totalCount` counts the groups kept. |
+| G18 | `groupBy` `["role"]`, `orderBy` `n`, `limitPerGroup` 1 | 200, both roles, and a warning that with one group key it leaves nothing out. |
+| G19 | A `nextPageToken` from a `limit` 1 grouped query, resent with: another key; the keys in the other order; another measure; a measure renamed; another `having`; another `orderBy`; a `limitPerGroup`; `scope` `curated`; the grouping fields removed; another service token | 400 each, `page token does not match this query`. With another `limit`, or `includeTotal` changed: 200. |
+| G20 | Page 1 of a grouped query at `limit` 1; make a test run that falls in one of its groups; read the remaining pages; ask again | The pages together are the answer as it was before the run: same `asOf`, `totalCount` and `suppression`, no warning. Asked again, the run is counted. (Narrow this one by `form_version`, not by your ids, so the new run matches.) |
+
+Rows by partition:
+
+| Id | Send | Expect |
+|---|---|---|
+| G21 | On `tasks`, no `groupBy`: `partitionBy` `["role"]`, `orderBy` `pain` `desc`, `limitPerGroup` 3; `partitionBy` `["respondent.years_pm", "task_id"]` with 1; `partitionBy` `["user_id"]` with 2 and a `where`; each at `limit` 500 and 3, with `includeTotal` | The first rows of each partition in the query's order, worked out from the export: sort as 5.8 says, then keep the first so many of each partition. `totalCount` is the rows kept. No `suppression`: these are rows. |
+
+A token that reads summaries only. These need `TOKEN_SUMMARY`, and
+`TOKEN_CURATED` to read the rows its answers are checked against. Such
+a token reads only `curated`, the accepted real responses:
+
+- **On the local stack**, ask the owner to mark sixteen of the runs as
+  real and accept them, so that `curated` has a role of k respondents
+  and a role of fewer.
+- **On the live site, never move a test run into the real data.** Run
+  the tests against the accepted responses there are. With fewer than
+  k of them every grouped answer is `tooFew`, G22's `counts` is empty,
+  and that is the pass.
+
+| Id | Send | Expect |
+|---|---|---|
+| G22 | `TOKEN_SUMMARY`: S1 | 200. `summariesOnly` is true and `token.scopes` is `["pmw.read.aggregate"]`. `counts` has only `curated` rows, none with `respondents` under k. No dataset's `columns` lists `user_id`, a company column, or a column whose codebook `freeText` is true. |
+| G23 | `TOKEN_SUMMARY`: C1 | 200, the same `codebookVersion`. No form version has `respondents` under k. |
+| G24 | `TOKEN_SUMMARY`: grouped queries at `curated` over each dataset, with measures of every kind, bins, a bucket, `where`, `having`, an order and small pages | Each matches a reference worked out from `TOKEN_CURATED`'s export. Small groups are left out exactly as for any other token. |
+| G25 | `TOKEN_SUMMARY`: `{"dataset": "tasks"}`; with `select`; with `partitionBy`; with `measures` and no `groupBy`; a grouped query at `usable` and at `test`; C1 at `test` | 403 `permission_denied` each. The first four say the token reads summaries only; the others name the scope. |
+| G26 | `TOKEN_SUMMARY`, in a grouped query, each of `user_id`, `note`, `company_group`, `company_key`, `company_name`, `respondent.user_id`, `respondent.notes`, `respondent.company_group`: in `where`; in `where` under a `not` inside an `or`; as a group key; as the `col` of a `count` | 403 each, the message exactly `column <the name as sent> is read as rows only, and this token reads summaries only`. |
+| G27 | `TOKEN_SUMMARY`: `ListPmRespondents`, `GetPmRespondent` for an id from `TOKEN_CURATED`'s rows, `ExportPmDataset`, `GetPmInstrument`, `ListPmRemovals` | 403 `permission_denied` each. `TOKEN_CURATED` gets 200 for each. |
+| G28 | Search every response body `TOKEN_SUMMARY` received in G22 to G27, refusals included | No respondent id (`pmw_` and twelve characters), no `cg_` id, no company name, nothing a respondent typed, no `@`. Run the same search over `TOKEN_CURATED`'s export to prove it finds them there. |
+
+Company, refusals and the record:
+
+| Id | Send | Expect |
+|---|---|---|
+| G29 | With `TOKEN_MAIN`, on `respondents`: `groupBy` `["company_group"]` | Two rows, of 7 and 6. No response holds the `company_group` of a company with one run. |
+| G30 | The same with `groupBy` `["company_key"]`: with `TOKEN_MAIN`; *company*: with `TOKEN_COMPANY` | 403, `column company_key needs pmw.read.company`. With `TOKEN_COMPANY`, 200: the same two rows keyed by the companies' keys, held to the same minimum. |
+| G31 | Each row of 5.9's table of refusals, at least once: no `measures`; `select` with `groupBy`; five keys; eleven measures; `groupBy` `["user_id"]`, `["note"]`, `["role", "role"]`, `["submitted_at"]`; a `bucket` of `"year"`; a `bucket` on `pain`; `bins` on `role`; `bins` `[1, 3, 3]`; a key that is a number; a key with a field `bin`; an unknown `fn`; `mean` of `kcr`; `mode` of `note`; `mean` with no `col`; `count_respondents` with a `col`; no `as`; `as` `"Rows"`; `as` `"pain"`; two measures named alike; `having` without `groupBy`; `having` or `orderBy` on a column that is not in the answer; `orderBy` or `having` on a `dist`; `limitPerGroup` with no `orderBy`; `limitPerGroup` 101; a measure with a field `name` | 400 `invalid_argument` each, the message saying what is wrong. No response has `rows`, and none holds a respondent id. |
+| G32 | As a group key, a bucket, a measure's `fn`, `col` and `as`, a `having` column, an `orderBy` column and a `partitionBy` column, each of Q32's three strings; and `' OR '1'='1` as a `having` value on `role` | 400 for every one but the last, which is 200 with no rows. G1 still passes afterwards. |
+| G33 | S1 with `TOKEN_MAIN` | `limits` has `minGroupSize` 5, `maxGroupKeys` 4, `maxMeasures` 10, `maxLimitPerGroup` 100, `maxBinEdges` 20 and `maxPartitionKeys` 4. No `summariesOnly`. |
+| G34 | *owner*: after G1 and G8, the owner opens the token's calls and the audit log | A grouped query's row says `answer` `groups`, how many were served (`rows_served`) and how many were left out (`left_out`), with the hash and the columns of Q34. The row of a `tooFew` answer has the true number left out, which the caller was not told. No row holds a group's key, a measure's name, a value from a condition or a respondent id. |
+| G35 | *owner*: on `/admin/service-tokens`, make a token with "Summaries only" chosen; try to make one through the API with `pmw.read.aggregate` beside `pmw.read.usable` and no `pmw.read.curated` | The first holds exactly `pmw.read.aggregate`. The second is refused, saying the scope adds to what `pmw.read.curated` reads. |
+
+When the run is over, ask the owner to withdraw the eighteen runs,
+those made real included, and to revoke `TOKEN_SUMMARY`.
+
 ## 12. For the owner
 
 - **Make a token**: `/admin/service-tokens`. For a test of the API, two:
   one with Curated and Test runs ticked (`TOKEN_MAIN`), and one with
   Curated alone (`TOKEN_CURATED`). Tick Usable on the first only if the
   holder should read real responses before you have judged them.
+- **Responses, or summaries only**: the form asks which kind of token
+  to make. "Responses" is the kind above. "Summaries only" makes a
+  token that reads counts, averages and the like for groups of at
+  least five accepted respondents, and never a response, a
+  respondent's id, a company or anything a respondent typed. Give it
+  to a holder who needs the numbers and not the answers. It does not
+  make the numbers anonymous: by asking several questions and
+  subtracting, a holder can still learn about a small group (5.9), so
+  what is published from them is still yours to check. For the test
+  plan it is a fourth token (`TOKEN_SUMMARY`).
 - **Company names**: leave it unticked unless the holder must read
   which company each respondent named. Without it a token still groups
   by company, through a group id that does not say which. With it, the
@@ -1533,8 +2086,10 @@ The record:
   again when it is set back to `1`.
 - **Change the rates**: `PMD_RATE_PER_MIN` and `PMD_EXPORT_PER_MIN`.
 - **Change the smallest group** a grouped query will show:
-  `PMD_MIN_GROUP_SIZE`, 5 unless set, never below 3. Nothing groups
-  yet; the codebook reports it.
+  `PMD_MIN_GROUP_SIZE`, 5 unless set, never below 3, read when the
+  server starts. It holds every grouped answer, for every token, and a
+  larger number hides more. The manifest, the codebook and every
+  grouped answer report it.
 - **Before a token expires**, the page marks it within 14 days of its
   end. Make its replacement, hand it over, then revoke the old one.
 
@@ -1557,10 +2112,10 @@ Where the two disagree, this page describes the server.
 | With the API switched off, the manifest says so. | Every procedure answers `503 unavailable`, the manifest included. | One answer for everything is harder to get wrong than a manifest that half works. |
 | Failed authentication: ten per fifteen minutes per address. | Ten, refilled one every 90 seconds: the same rate, recovered gradually. While an address is locked out, a call with a valid token from it is refused too (`429`). | The refusal comes before any lookup, so it cannot know the token is good. |
 | Every call is recorded, including refusals. | Every call that carried a valid token is. A request refused for its shape before the token is read leaves no row (section 10). | There is no token yet to record it against. |
-| Curated is ticked by default when a token is made. | Every token holds `pmw.read.curated`; it cannot be left off. | Every procedure needs it, so a token without it could call nothing. |
+| Curated is ticked by default when a token is made. | Every token that reads responses holds `pmw.read.curated`; it cannot be left off one. A token made as "Summaries only" holds `pmw.read.aggregate` and nothing else. | A token that reads rows could call nothing without it. The summaries scope is the one that stands alone. |
 | Nothing about fields the server does not know. | Refused with `400` (section 3). | A misspelt field that is quietly ignored returns the wrong data with a `200`. |
 | The survey asks for no company, and no dataset has one. | From form version `pmw-2026-12-16.4` the survey requires the respondent's company. Every dataset ends with `company_group`, `company_name` and `company_key` (section 6.1); the last two need the token scope `pmw.read.company`. A test run submitted without a valid company is refused. | The owner's decisions of 2026-12-16: to tell survey takers apart and group them by company, and that a token reads an opaque group id, not the name, unless it is given the name. |
-| Three token scopes. | Four. `pmw.read.company` adds the two company columns to rows another scope reads, and is never named by a request. | The same decision. |
+| Three token scopes. | Five. `pmw.read.company` adds the two company columns to rows another scope reads, and is never named by a request. `pmw.read.aggregate` reads summaries only (section 4). | The same decision, and the owner's query specification of 2026-12-16. |
 
 Not different, and worth saying because a tester will check: the token
 format, the single `invalid service token` answer, `403` for a scope not
@@ -1580,7 +2135,7 @@ differences a tester holding it should expect.
 | Canonical ids are stable slugs, the mapping between versions confirmed by the owner. | `<kind>.<item id>`: `task.D01`, `profile.role`. | An item id is already never reused for a different item. A ledger of every id the form has served (`internal/pmworkflow/testdata/instrument_ids.json`) is checked by a test that refuses a reused or changed id, so the mapping is reviewed in the change that makes it. |
 | The request takes `formVersion` and `dataset`. | It also takes `scope`, the scope the form versions' counts are taken at. | Without it the counts would be at `curated` only, and a token holding `test` could not see its own test runs counted. |
 | A form version has `formVersion`, `firstServedAt`, `lastSubmittedAt` and `respondents`. | It also has `consentVersion` and `current`, and the version served now is listed before anyone has answered it, with no `firstServedAt`. | So a caller can tell a new version from an unanswered one. |
-| Column types include `object`. | No column is an `object`: none of the six datasets has one. | |
+| Column types include `object`. | No column of the six datasets is an `object`. A `dist` measure's column in a grouped answer is typed `object` (5.9). | |
 | `identifying` and the scope `pmw.read.company`. | Built: `company_name` and `company_key` are `identifying` and need the scope. A token without the scope is served rows without the two columns by every procedure that names no column; `QueryPm`, where a request can name one, answers the specified `403` (5.8). | A token that never asked for the columns should not be refused its export for them. |
 | A company's group is not mentioned. | `company_group`, an opaque id every token reads. | The owner's decision of 2026-12-16: a caller can group by company without being told which. |
 
@@ -1591,8 +2146,8 @@ differences a tester holding it should expect.
 
 | The specification | As built | Why |
 |---|---|---|
-| `groupBy`, `measures`, `having`, `limitPerGroup`, `partitionBy`, `shape`, `format`, and the scope `pmw.read.aggregate`. | Not built. A request that sends one of those fields is refused, `400` `unknown field`, never answered as if it had not been sent. Rows come back as JSON. | They are the specification's third and fifth steps. |
-| A page token must be sent with an identical query. | Identical in `dataset`, `scope`, `select`, `where`, `orderBy` and `formVersion`. `limit` and `includeTotal` may change between pages. | Neither changes which rows a question matches or their order, and a caller may reasonably want a smaller last page or the total late. |
+| `shape` and `format`. | Not built. A request that sends one of those fields is refused, `400` `unknown field`, never answered as if it had not been sent. Rows come back as JSON. | They are the specification's fifth step. |
+| A page token must be sent with an identical query. | Identical in `dataset`, `scope`, `select`, `where`, `orderBy`, `formVersion` and the grouping and partition fields. `limit` and `includeTotal` may change between pages. | Neither changes which rows a question matches or their order, and a caller may reasonably want a smaller last page or the total late. |
 | Tie-breakers are `user_id`, then `position` on child datasets. | `user_id`, `position` and the row's item id; on `answers`, `user_id`, `part_order`, `position`, `item_id`. | `position` alone does not tell rows of `answers` apart: it restarts in each part of the form. The item id makes a tie impossible. |
 | Text sorts by code point after `lower()`. | The same, on the text's first 256 characters. | It bounds the size of a page token, which carries the last row's sort key. |
 | Times are RFC 3339. | A query takes a time to the second, in a condition and in the order: a fraction of a second in the stored time or in the value is dropped. | Rows carry times to the second. A condition that compared finer than that could not be checked from the rows, and `eq` with a time copied from a row would find nothing; an order finer than that could not be worked out from them. |
@@ -1601,6 +2156,33 @@ differences a tester holding it should expect.
 | A value outside a column's allowed values. | Allowed for `eq`, `ne`, `in` and `nin`, with a warning; refused for an ordering comparison on an ordered enum. | The first matches nothing, which is an answer. The second has no place to compare from. |
 | Later pages skip responses withdrawn before `asOf` and filter withdrawals at read time. | A withdrawn response is deleted, so no page can serve it. | There is nothing left to filter. |
 | Rows changed after `asOf` are not read by later pages. | The same, and the response says so: a warning on every page from then on, and a `snapshotHash` that differs from the first page's. | A caller cannot otherwise tell a complete read from one that lost rows. |
-| `snapshotHash` is a hash of `asOf`, scope, counts by status and form versions. | The same, taken as of `asOf` on every page, so it moves when the scope's contents as of `asOf` change. | That is what lets it report a change. |
+| `snapshotHash` is a hash of `asOf`, scope, counts by status and form versions. | The same, taken as of `asOf` on every page, so it moves when the scope's contents as of `asOf` change. It is keyed with a secret the server holds. | That is what lets it report a change. Unkeyed, its input is a time the caller is told and a few small numbers, so the counts could be found by trying them, and a token that reads summaries only would learn how many respondents a scope holds. |
 | An expensive query is `429`. | When a statement passes 2 seconds, or the response 8 MB. No cost is estimated in advance. | At the survey's size no query comes near either. |
 | The audit row holds a hash of the query and the columns used. | The same, with the dataset, scope, page size and whether a total was asked for. A refused query's row has the outcome and no hash or columns. | A request the server did not understand has no trusted column names to record. |
+
+### Grouped queries, against the same specification
+
+`QueryPm` with `groupBy` (section 5.9) is the specification's third
+step. **The first row is a decision for the owner**: the build is
+stricter than the specification, on purpose, and can be made to match
+it.
+
+| The specification | As built | Why |
+|---|---|---|
+| A group of fewer than k respondents comes back with its keys, every measure `null` and `suppressed: true`. | It is left out of the answer: no row and no keys. `suppression.suppressedGroups` says how many were. | At this survey's size a small group's keys are an answer about a person. "The one respondent of this role, at a firm of this size, who marked this task remove" needs no figure beside it, and with four keys the keys of the small groups are close to the rows themselves. A token that reads summaries only would be reading them. Returning the keys as the specification has it is a small change in one place ([ADR 0037](adr/0037-a-grouped-answer-says-nothing-about-a-small-group.md)). |
+| A `where` that fewer than k respondents match returns every group suppressed. | No rows, `totalCount` 0 and `"suppression": {"k": 5, "tooFew": true}`, with no count of groups: the same answer whether a few matched or none. | A count of suppressed groups would tell a few from none, and that is how one person is found by narrowing a `where`. |
+| `suppression` is `{k, suppressedGroups}`. | Also `tooFew`. | The row above. |
+| `share` and `dist` are computed after suppression. | The same. A `share` is of respondents: the group's over those of every group shown, before `having`. A `dist` counts rows. | The specification does not say what a share is a share of. Respondents are what the minimum is about. |
+| A `dist` bucket below k is reported as `"<k"`. | The same, judged by the respondents who gave the value, not the rows that hold it. | Nine tasks from one person are one person. |
+| `having` cannot reference `count_respondents` with a value below k. | The same, for every comparison and under a `not`: `400`. | |
+| `limitPerGroup` applies to the first group key. | The same. It needs an `orderBy`, and with one key it leaves nothing out and says so in a warning. | "The first" needs an order. |
+| `partitionBy` for the first rows of each partition. | Built, on a query of rows (5.8): with `limitPerGroup` and `orderBy`, at most 4 columns, never typed text. | |
+| `pmw.read.aggregate`: grouped queries only, at `curated`; no row output, no free-text column and no company column in output. | The same, and stricter in one way: such a token may not name a column that is read as rows only anywhere in a query, `where` included, and `user_id` and `company_group` are among those columns. | A condition on a respondent's id, or on text only one person typed, is how one person is subtracted from a total. Output was never the only way out. |
+| Nothing about the manifest and codebook for such a token. | The manifest says `summariesOnly`, lists only the columns the token may name, and gives no count under k; the codebook gives no form version's count under k. | A count is an answer too. |
+| `pmw.read.company` requires a row scope. | The same, and so do `pmw.read.usable` and `pmw.read.test`. `pmw.read.aggregate` beside `pmw.read.curated` is allowed and adds nothing. | A token is made only with scopes that read something. |
+| Measures by column type. | As the codebook has listed them since its first version. A `string` column takes `count` only: there is no `dist` or `mode` of `task_id`. | Group by it instead. |
+| A key of `bins` is a string such as `"1-5"`, with `>=20` for the last. | The same, with `<a` for values under the first edge. | They have to go somewhere. |
+| A time key by `day`, `week`, `month` or `quarter`, weeks from Monday in UTC. | The same. The key is the bucket's first moment, as a time. | |
+| Nothing about precision. | Worked-out figures are rounded to six decimal places, and a mode's tie goes to the first value by code point. | So an answer does not depend on the server. |
+| Suppression applies at every scope. | The same, `test` included, and for every token: one that reads rows gets the same grouped answer as one that does not. | One rule to test. |
+| Nothing about what suppression cannot do. | Section 5.9 says it: two answers that differ by a small group give it away by subtraction, and the summaries scope is least privilege, not an anonymity guarantee. | A holder should not take it for one. |
