@@ -194,4 +194,17 @@ extend google.protobuf.MethodOptions {
   //
   // 50005 because 50003 is taken by the retired `mfa_fresh` above.
   string service_scope = 50005;
+  // Other scopes that open a SERVICE method as well as `service_scope`:
+  // a token holding `service_scope` or any one of these may call it.
+  //
+  // It exists for `pmw.read.aggregate`, the one scope a token may hold
+  // without `pmw.read.curated` (ADR 0037): the few methods a
+  // summaries-only token needs name it here, and every other method
+  // stays closed to it without having to say so. What such a token may
+  // then ask of the method is the handler's to decide.
+  //
+  // Only with `service_scope`, each from the same vocabulary and none
+  // of them `service_scope` itself; the server refuses to start
+  // otherwise.
+  repeated string service_scope_or = 50006;
 }

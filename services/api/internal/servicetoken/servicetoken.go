@@ -27,8 +27,9 @@ import (
 // granted (the table's CHECK holds the same list) or required (the
 // server refuses to start on a method that names one).
 //
-// They are additive on top of the first. Curated is what every method
-// requires, so it is what every token holds.
+// A token holds curated, or aggregate, or both: one of the two is what
+// every method requires (HoldsABase). The rest are additive on top of
+// curated and are never held without it (Grantable).
 const (
 	// ScopeCurated reads accepted, real responses.
 	ScopeCurated = "pmw.read.curated"
@@ -41,10 +42,48 @@ const (
 	// (ADR 0035). It adds columns, never rows: alone it reads nothing,
 	// and it is always held with curated.
 	ScopeCompany = "pmw.read.company"
+	// ScopeAggregate reads summaries of accepted, real responses and
+	// never a row: grouped queries only, with small groups left out
+	// (ADR 0037). It is the one scope a token may hold without curated,
+	// for a dashboard or a prompt that should not be able to read what
+	// one person answered.
+	ScopeAggregate = "pmw.read.aggregate"
 )
 
 // Scopes is the vocabulary, in the order the admin page offers it.
-var Scopes = []string{ScopeCurated, ScopeUsable, ScopeTest, ScopeCompany}
+var Scopes = []string{ScopeCurated, ScopeUsable, ScopeTest, ScopeCompany, ScopeAggregate}
+
+// Grantable says whether a set of scopes is one a token can be given,
+// and why not when it is not. The table's CHECK holds the same rule.
+//
+// Every method needs curated or aggregate, so a token with neither
+// could call nothing. Usable, test and company each widen what curated
+// reads, rows or columns; beside aggregate alone they would widen
+// nothing, and a token that looked as if it read test runs and did not
+// is a mistake waiting for whoever reads the token list.
+func Grantable(scopes []string) (ok bool, why string) {
+	for _, s := range scopes {
+		if !ValidScope(s) {
+			return false, "unknown scope"
+		}
+	}
+	rows := slices.Contains(scopes, ScopeCurated)
+	if !rows && !slices.Contains(scopes, ScopeAggregate) {
+		return false, "a token needs " + ScopeCurated + " or " + ScopeAggregate + ": no method can be called without one of them"
+	}
+	if !rows {
+		for _, s := range []string{ScopeUsable, ScopeTest, ScopeCompany} {
+			if slices.Contains(scopes, s) {
+				return false, s + " adds to what " + ScopeCurated + " reads, so a token holds it with " + ScopeCurated
+			}
+		}
+	}
+	return true, ""
+}
+
+// ReadsRows reports whether a token holding these scopes can read a
+// row. One that cannot holds aggregate alone and reads summaries only.
+func ReadsRows(scopes []string) bool { return slices.Contains(scopes, ScopeCurated) }
 
 // ValidScope reports whether s is in the vocabulary.
 func ValidScope(s string) bool { return slices.Contains(Scopes, s) }

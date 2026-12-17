@@ -41,6 +41,9 @@ type qCol struct {
 	ordered   bool
 	allowed   []string
 	ops       []string
+	// What a grouped query may do with it.
+	groupable, freeText bool
+	measures            []string
 }
 
 // qWorld is a seeded world and the reference to check answers against.
@@ -215,6 +218,18 @@ func newQueryWorld(t *testing.T) *qWorld {
 		}
 	}
 
+	q.load()
+	if len(q.rows["respondents"]) != 9 {
+		t.Fatalf("the usable scope holds %d of this world's respondents, want 9", len(q.rows["respondents"]))
+	}
+	return q
+}
+
+// load makes the world's tokens and reads what its answers are checked
+// against: the codebook, and every dataset's rows at the usable scope.
+func (q *qWorld) load() {
+	t, w := q.t, q.pmdWorld
+	t.Helper()
 	q.allID, q.all = w.token(servicetoken.ScopeCurated, servicetoken.ScopeUsable, servicetoken.ScopeTest, servicetoken.ScopeCompany)
 	q.plainID, q.plain = w.token(servicetoken.ScopeCurated, servicetoken.ScopeUsable, servicetoken.ScopeTest)
 
@@ -238,6 +253,11 @@ func newQueryWorld(t *testing.T) *qWorld {
 			for _, v := range anyList(cm["operators"]) {
 				col.ops = append(col.ops, v.(string))
 			}
+			col.groupable, _ = cm["groupable"].(bool)
+			col.freeText, _ = cm["freeText"].(bool)
+			for _, v := range anyList(cm["measures"]) {
+				col.measures = append(col.measures, v.(string))
+			}
 			q.cols[name][col.name] = col
 			q.order[name] = append(q.order[name], col.name)
 		}
@@ -251,10 +271,6 @@ func newQueryWorld(t *testing.T) *qWorld {
 	for _, row := range q.rows["respondents"] {
 		q.parents[row["user_id"].(string)] = row
 	}
-	if len(q.rows["respondents"]) != 9 {
-		t.Fatalf("the usable scope holds %d of this world's respondents, want 9", len(q.rows["respondents"]))
-	}
-	return q
 }
 
 func anyList(v any) []any {
@@ -266,7 +282,15 @@ func anyList(v any) []any {
 // export.
 func (q *qWorld) reference(dataset, scope string) []map[string]any {
 	q.t.Helper()
-	r := q.call(pmdExport, map[string]any{"dataset": dataset, "scope": scope, "format": "json"}, bearer(q.all)...)
+	// This world's respondents by id. The scope holds every world's, and
+	// with a dozen worlds seeded side by side that is more than one
+	// response may carry.
+	ids := make([]string, 0, len(q.ids))
+	for _, id := range q.ids {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	r := q.call(pmdExport, map[string]any{"dataset": dataset, "scope": scope, "format": "json", "respondentIds": ids}, bearer(q.all)...)
 	if r.status != http.StatusOK {
 		q.t.Fatalf("export %s at %s: %d %s", dataset, scope, r.status, r.body)
 	}

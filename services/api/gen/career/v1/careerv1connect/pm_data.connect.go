@@ -128,6 +128,11 @@ type PmDataServiceClient interface {
 	// what the codebook says a column allows is what this takes. Every
 	// page of one query reads the data as it stood at the first page's
 	// `as_of`.
+	//
+	// With `group_by` and `measures` it answers with one row per group
+	// instead: counts, means and the like. A group of fewer respondents
+	// than the minimum group size is never part of an answer. A token
+	// holding only `pmw.read.aggregate` may ask nothing else.
 	QueryPm(context.Context, *connect.Request[v1.QueryPmRequest]) (*connect.Response[v1.QueryPmResponse], error)
 }
 
@@ -283,6 +288,11 @@ type PmDataServiceHandler interface {
 	// what the codebook says a column allows is what this takes. Every
 	// page of one query reads the data as it stood at the first page's
 	// `as_of`.
+	//
+	// With `group_by` and `measures` it answers with one row per group
+	// instead: counts, means and the like. A group of fewer respondents
+	// than the minimum group size is never part of an answer. A token
+	// holding only `pmw.read.aggregate` may ask nothing else.
 	QueryPm(context.Context, *connect.Request[v1.QueryPmRequest]) (*connect.Response[v1.QueryPmResponse], error)
 }
 

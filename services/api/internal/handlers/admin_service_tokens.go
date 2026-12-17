@@ -71,11 +71,11 @@ func (a *Admin) CreateServiceToken(
 			scopes = append(scopes, s)
 		}
 	}
-	// Every method needs the curated scope, so a token without it could
-	// call nothing. Refused here, with the reason, and by the table.
-	if !slices.Contains(scopes, servicetoken.ScopeCurated) {
-		return nil, connect.NewError(connect.CodeInvalidArgument,
-			errors.New("a token needs the scope "+servicetoken.ScopeCurated+": no method can be called without it"))
+	// A token reads rows (curated, and whatever widens it) or summaries
+	// only (aggregate, alone). Anything else is refused here, with the
+	// reason, and by the table.
+	if ok, why := servicetoken.Grantable(scopes); !ok {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New(why))
 	}
 
 	id, plaintext, hash, err := servicetoken.New()

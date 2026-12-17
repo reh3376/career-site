@@ -2,11 +2,13 @@ package handlers
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -50,7 +52,10 @@ const pmdQueryTimeout = 2 * time.Second
 
 // query is a column as the query engine needs it described.
 func (c pmdCol) query(v *pmdVocab) pmquery.Column {
-	out := pmquery.Column{Name: c.name, Type: c.typ, Operators: c.operators(), Needs: c.scope}
+	out := pmquery.Column{
+		Name: c.name, Type: c.typ, Operators: c.operators(), Needs: c.scope,
+		Groupable: c.groupable(), Measures: c.measures(), FreeText: c.freeText, RowsOnly: c.rowsOnly(),
+	}
 	if c.values == nil {
 		return out
 	}
@@ -135,6 +140,58 @@ func condOf(in *v1.PmCondition, depth int) (*pmquery.Cond, error) {
 	return out, nil
 }
 
+// groupKeyOf reads one key of a group_by: a column's name, or an object
+// naming the column with a bucket or with bins. It is a JSON value and
+// not a message so that the plain case can be a plain string; the
+// price is that the strict decoder cannot refuse a misspelt field here,
+// so this does.
+func groupKeyOf(v *structpb.Value) (pmquery.GroupKey, error) {
+	shape := errors.New("a group key is a column's name, or an object with col and either bucket or bins")
+	text := func(f *structpb.Value) (string, error) {
+		s, ok := f.GetKind().(*structpb.Value_StringValue)
+		if !ok {
+			return "", shape
+		}
+		return s.StringValue, nil
+	}
+	switch k := v.GetKind().(type) {
+	case *structpb.Value_StringValue:
+		return pmquery.GroupKey{Col: k.StringValue}, nil
+	case *structpb.Value_StructValue:
+		var (
+			out pmquery.GroupKey
+			err error
+		)
+		for name, f := range k.StructValue.GetFields() {
+			switch name {
+			case "col":
+				out.Col, err = text(f)
+			case "bucket":
+				out.Bucket, err = text(f)
+			case "bins":
+				list, ok := f.GetKind().(*structpb.Value_ListValue)
+				if !ok || len(list.ListValue.GetValues()) == 0 || len(list.ListValue.GetValues()) > pmquery.MaxBinEdges {
+					return out, fmt.Errorf("bins is a list of 1 to %d numbers", pmquery.MaxBinEdges)
+				}
+				for _, e := range list.ListValue.GetValues() {
+					n, ok := e.GetKind().(*structpb.Value_NumberValue)
+					if !ok {
+						return out, fmt.Errorf("bins is a list of 1 to %d numbers", pmquery.MaxBinEdges)
+					}
+					out.Bins = append(out.Bins, n.NumberValue)
+				}
+			default:
+				return out, fmt.Errorf("unknown field %s in a group key; its fields are col, bucket and bins", strconv.Quote(truncateForError(name)))
+			}
+			if err != nil {
+				return out, err
+			}
+		}
+		return out, nil
+	}
+	return pmquery.GroupKey{}, shape
+}
+
 // QueryPm answers a question about one dataset.
 func (h *PmData) QueryPm(
 	ctx context.Context,
@@ -145,7 +202,7 @@ func (h *PmData) QueryPm(
 		return nil, err
 	}
 	m := req.Msg
-	scope, err := h.scopeFor(c, m.GetScope())
+	scope, summaries, err := h.queryScope(c, m.GetScope())
 	if err != nil {
 		return nil, err
 	}
@@ -166,12 +223,36 @@ func (h *PmData) QueryPm(
 	if err != nil {
 		return nil, bad("%s", err.Error())
 	}
+	having, err := condOf(m.GetHaving(), 1)
+	if err != nil {
+		return nil, bad("%s", err.Error())
+	}
 	q := pmquery.Request{
 		Dataset: m.GetDataset(), Scope: scope, Select: m.GetSelect(),
 		Where: where, FormVersion: m.GetFormVersion(),
+		Having: having, MinGroup: h.auth.Config().MinGroupSize, SummariesOnly: summaries,
+		LimitPerGroup: int(m.GetLimitPerGroup()), PartitionBy: m.GetPartitionBy(),
 	}
 	for _, k := range m.GetOrderBy() {
 		q.OrderBy = append(q.OrderBy, pmquery.OrderKey{Col: k.GetCol(), Dir: k.GetDir(), Nulls: k.GetNulls()})
+	}
+	// Counted before they are read: the engine refuses a list that is
+	// too long, and should not be handed a million keys to count.
+	if len(m.GetGroupBy()) > pmquery.MaxGroupKeys {
+		return nil, bad("group_by holds at most %d keys", pmquery.MaxGroupKeys)
+	}
+	if len(m.GetMeasures()) > pmquery.MaxMeasures {
+		return nil, bad("a grouped query takes at most %d measures", pmquery.MaxMeasures)
+	}
+	for _, k := range m.GetGroupBy() {
+		key, err := groupKeyOf(k)
+		if err != nil {
+			return nil, bad("%s", err.Error())
+		}
+		q.GroupBy = append(q.GroupBy, key)
+	}
+	for _, x := range m.GetMeasures() {
+		q.Measures = append(q.Measures, pmquery.Measure{Fn: x.GetFn(), Col: x.GetCol(), As: x.GetAlias()})
 	}
 
 	schema, err := h.querySchema(ctx)
@@ -233,20 +314,45 @@ func (h *PmData) QueryPm(
 	if more {
 		rows = rows[:limit]
 	}
+	// A group's row ends with how many respondents it holds, which is
+	// not part of the answer. The statement has already left out every
+	// group under the minimum; this is the same rule checked once more,
+	// by other code, at the last point a wrong answer could be stopped.
+	extra, sup := 0, (*v1.PmSuppression)(nil)
+	if plan.Grouped() {
+		extra, sup = 1, &v1.PmSuppression{K: int32(plan.MinGroup())}
+		if err := groupsHeld(page.Rows, plan.MinGroup(), page.Matched); err != nil {
+			return nil, h.fail("query", err)
+		}
+		// When the whole question matches fewer respondents than the
+		// minimum, how many groups there were is itself an answer: one
+		// says somebody matched, none says nobody did. Neither is said.
+		if page.Matched < plan.MinGroup() {
+			sup.TooFew = true
+		} else {
+			sup.SuppressedGroups = int32(page.LeftOut)
+		}
+	}
+	auditpolicy.Note(ctx, "answer", map[bool]string{false: "rows", true: "groups"}[plan.Grouped()])
+	auditpolicy.Note(ctx, "rows_served", strconv.Itoa(len(rows)))
+	if plan.Grouped() {
+		auditpolicy.Note(ctx, "left_out", strconv.Itoa(page.LeftOut))
+	}
 
 	out := &v1.QueryPmResponse{
 		RowCount:     int32(len(rows)),
 		AsOf:         timestamppb.New(page.AsOf.UTC()),
-		SnapshotHash: snapshotHash(page.AsOf, scope, page.Counts, page.Forms),
+		SnapshotHash: h.snapshotHash(page.AsOf, scope, page.Counts, page.Forms),
 		Warnings:     plan.Warnings,
+		Suppression:  sup,
 	}
 	for _, col := range plan.Columns {
 		out.Columns = append(out.Columns, &v1.PmQueryColumn{Name: col.Name, Type: col.Type})
 	}
 	n := len(plan.Columns)
 	for _, raw := range rows {
-		if len(raw) != n+plan.Keys() {
-			return nil, h.fail("query", fmt.Errorf("a row of %d values, want %d", len(raw), n+plan.Keys()))
+		if len(raw) != n+plan.Keys()+extra {
+			return nil, h.fail("query", fmt.Errorf("a row of %d values, want %d", len(raw), n+plan.Keys()+extra))
 		}
 		obj := make(map[string]any, n)
 		for i, col := range plan.Columns {
@@ -298,6 +404,24 @@ func (h *PmData) QueryPm(
 	return connect.NewResponse(out), nil
 }
 
+// groupsHeld is the minimum group size checked on the rows of a grouped
+// answer, each of which ends with how many respondents its group
+// holds. A row under k, a row that does not say, or any row at all
+// when the whole question matched fewer than k respondents, is an
+// error, and the handler then serves nothing.
+func groupsHeld(rows [][]any, k, matched int) error {
+	for _, raw := range rows {
+		var held int64
+		if len(raw) > 0 {
+			held, _ = raw[len(raw)-1].(int64)
+		}
+		if held < int64(k) || matched < k {
+			return errors.New("a group under the minimum group size reached the answer; nothing was served")
+		}
+	}
+	return nil
+}
+
 // snapshotHash names what a query read: the moment, the scope, how many
 // respondents the scope held at each review status, and their form
 // versions. Short enough to cite. It moves when a response the scope
@@ -309,13 +433,33 @@ func (h *PmData) QueryPm(
 // whose storing straddles the first page's moment is stamped before
 // as_of and was not there to read. A later page sees it. The count
 // moves, the hash with it, and the caller is told.
-func snapshotHash(asOf time.Time, scope string, counts map[string]int, forms []string) string {
+//
+// It is keyed. What it names is a moment the caller is told, a scope
+// it chose, and a few small numbers: unkeyed, anyone could try every
+// count until one gave the hash, and read off how many respondents a
+// scope holds. That is an answer a grouped query refuses to give about
+// a few (FR-PMD-20), and a token that reads summaries only is given
+// this hash with every answer. Keyed, it can be compared with another
+// and nothing can be worked out from it.
+func (h *PmData) snapshotHash(asOf time.Time, scope string, counts map[string]int, forms []string) string {
 	var b strings.Builder
 	b.WriteString(asOf.UTC().Format(time.RFC3339Nano) + "|" + scope)
 	for _, status := range []string{"accepted", "hold", "unreviewed"} {
 		fmt.Fprintf(&b, "|%s=%d", status, counts[status])
 	}
 	b.WriteString("|" + strings.Join(forms, ","))
-	sum := sha256.Sum256([]byte(b.String()))
-	return hex.EncodeToString(sum[:8])
+	mac := hmac.New(sha256.New, h.snap)
+	mac.Write([]byte(b.String()))
+	return hex.EncodeToString(mac.Sum(nil)[:8])
+}
+
+// snapshotLabel separates the key that names a snapshot from every
+// other use of the secret it is derived from.
+const snapshotLabel = "career-site pm data snapshot hash v1"
+
+// snapshotKey derives snapshotHash's key from a server secret.
+func snapshotKey(secret []byte) []byte {
+	mac := hmac.New(sha256.New, secret)
+	mac.Write([]byte(snapshotLabel))
+	return mac.Sum(nil)
 }

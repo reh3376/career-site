@@ -17,6 +17,7 @@ package authpolicy
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -53,6 +54,23 @@ type Policy struct {
 	// every SERVICE method and on no other, which BuildFrom enforces,
 	// and always one of the vocabulary in internal/servicetoken.
 	ServiceScope string
+	// ServiceScopeOr is the other scopes that open the method: a token
+	// holding ServiceScope or any of these may call it. Empty on most.
+	ServiceScopeOr []string
+}
+
+// Opens reports whether a token holding these scopes may call the
+// method.
+func (p Policy) Opens(held []string) bool {
+	// A method with no scope is one no token calls. Without this an
+	// empty scope among a token's would match it.
+	if p.ServiceScope == "" {
+		return false
+	}
+	if slices.Contains(held, p.ServiceScope) {
+		return true
+	}
+	return slices.ContainsFunc(p.ServiceScopeOr, func(s string) bool { return slices.Contains(held, s) })
 }
 
 // Lookup returns the policy for a procedure.
@@ -159,7 +177,13 @@ func BuildFrom(files *protoregistry.Files) (Map, error) {
 					continue
 				}
 
-				out[procedure] = Policy{Level: lvl, AllowUnverified: unverified, ServiceScope: scope}
+				also := declaredServiceScopeOr(m)
+				if bad := wrongScopeOr(scope, also); bad != "" {
+					badScope = append(badScope, procedure+" ("+bad+")")
+					continue
+				}
+
+				out[procedure] = Policy{Level: lvl, AllowUnverified: unverified, ServiceScope: scope, ServiceScopeOr: also}
 			}
 		}
 		return true
@@ -221,6 +245,36 @@ func declaredServiceScope(m protoreflect.MethodDescriptor) string {
 	}
 	v, _ := proto.GetExtension(opts, v1.E_ServiceScope).(string)
 	return v
+}
+
+// declaredServiceScopeOr reads the service_scope_or option.
+func declaredServiceScopeOr(m protoreflect.MethodDescriptor) []string {
+	opts := m.Options()
+	if opts == nil {
+		return nil
+	}
+	v, _ := proto.GetExtension(opts, v1.E_ServiceScopeOr).([]string)
+	return v
+}
+
+// wrongScopeOr says what is wrong with a method's service_scope_or, or
+// nothing. By the time it is asked, scope is in the vocabulary on a
+// SERVICE method and empty on every other.
+func wrongScopeOr(scope string, also []string) string {
+	if len(also) > 0 && scope == "" {
+		return "service_scope_or without service_scope"
+	}
+	for i, s := range also {
+		switch {
+		case !servicetoken.ValidScope(s):
+			return fmt.Sprintf("service_scope_or %q is not in the vocabulary", s)
+		case s == scope:
+			return fmt.Sprintf("service_scope_or repeats service_scope %q", s)
+		case slices.Contains(also[:i], s):
+			return fmt.Sprintf("service_scope_or names %q twice", s)
+		}
+	}
+	return ""
 }
 
 // declaredAllowUnverified reads the allow_unverified option.

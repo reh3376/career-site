@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"connectrpc.com/connect"
@@ -95,7 +94,7 @@ func (g *ServiceGate) check(ctx context.Context, procedure string) error {
 			"rate limit reached for this token; try again in %d seconds",
 			int(retry.Seconds())+1))
 	}
-	if !slices.Contains(c.Scopes, p.ServiceScope) {
+	if !p.Opens(c.Scopes) {
 		return connect.NewError(connect.CodePermissionDenied,
 			fmt.Errorf("this token does not hold the scope %s", p.ServiceScope))
 	}

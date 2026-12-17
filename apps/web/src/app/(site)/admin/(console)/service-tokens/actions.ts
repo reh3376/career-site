@@ -17,9 +17,13 @@ export type CreateState = {
   error?: string;
 };
 
-// The scopes a token can hold, in the contract's order. The first is
-// required: every method of the data API declares it.
+// The scopes a token that reads responses can hold, in the contract's
+// order. The first is on every such token: it is the scope that reads a
+// row, and the others add to what it reads.
 const SCOPES = ["pmw.read.curated", "pmw.read.usable", "pmw.read.test", "pmw.read.company"];
+// The scope of the other kind of token, which holds it alone: one that
+// reads summaries of groups and never a response.
+const SUMMARIES = "pmw.read.aggregate";
 const DAYS = [30, 90, 365];
 
 async function readError(resp: Response): Promise<string> {
@@ -42,7 +46,12 @@ export async function createServiceTokenAction(
   const name = String(formData.get("name") ?? "").trim().slice(0, 80);
   const reason = String(formData.get("reason") ?? "").trim().slice(0, 1000);
   const picked = new Set(formData.getAll("scopes").map(String));
-  const scopes = SCOPES.filter((s) => s === SCOPES[0] || picked.has(s));
+  // What was ticked under the other kind is not sent with it: a
+  // summaries-only token holds its one scope and nothing else.
+  const scopes =
+    formData.get("kind") === "summaries"
+      ? [SUMMARIES]
+      : SCOPES.filter((s) => s === SCOPES[0] || picked.has(s));
   const days = Number(formData.get("days") ?? 90);
   if (!name) return { error: "Give the token a name." };
   if (!DAYS.includes(days)) return { error: "A token lasts 30, 90 or 365 days." };

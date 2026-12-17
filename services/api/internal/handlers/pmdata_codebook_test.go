@@ -2,13 +2,18 @@ package handlers
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io"
+	"log/slog"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -271,5 +276,130 @@ func TestATokenIsWithheldWhatItsScopesDoNotCover(t *testing.T) {
 	// The scope adds columns and never rows: it is not a data scope.
 	if got := readable(&ServiceCaller{Scopes: []string{"pmw.read.curated", "pmw.read.company"}}); !slices.Equal(got, []string{"curated"}) {
 		t.Errorf("the company scope opened the data scopes %v", got)
+	}
+}
+
+// A token that reads summaries only is withheld every column that is
+// read as rows only: the respondent's id, everything a respondent
+// typed, and every company column. What is left is what it may group
+// by, measure and filter on, and none of it is free text.
+func TestATokenThatReadsSummariesOnlyIsWithheldWhatIsReadAsRows(t *testing.T) {
+	only := &ServiceCaller{Scopes: []string{"pmw.read.aggregate"}}
+	held := withheld(only)
+	vocab := &pmdVocab{formVersions: []string{"v1"}, consentVersions: []string{"c1"}, items: pmworkflow.Current.Codebook()}
+	for _, name := range []string{"user_id", "company_group", "company_name", "company_key", "notes", "note", "answer", "job_types", "support"} {
+		if !slices.Contains(held, name) {
+			t.Errorf("a token that reads summaries only is not withheld %s: %v", name, held)
+		}
+	}
+	for dataset, cols := range pmdColumns {
+		for _, c := range cols {
+			if (c.freeText || c.identifying || c.name == "user_id" || strings.HasPrefix(c.name, "company_")) != slices.Contains(held, c.name) {
+				t.Errorf("%s.%s: free text %t, identifying %t, needs %s, withheld %t", dataset, c.name, c.freeText, c.identifying, c.needs(), slices.Contains(held, c.name))
+			}
+			if c.rowsOnly() != slices.Contains(held, c.name) {
+				t.Errorf("%s.%s: read as rows only %t, withheld %t", dataset, c.name, c.rowsOnly(), slices.Contains(held, c.name))
+			}
+			// What the engine is told is what the handler withholds.
+			if q := c.query(vocab); q.RowsOnly != c.rowsOnly() || q.FreeText != c.freeText {
+				t.Errorf("%s.%s: the engine is told rows only %t, free text %t", dataset, c.name, q.RowsOnly, q.FreeText)
+			}
+		}
+	}
+	// It reads the curated scope, in summaries, and no other.
+	if got := readable(only); !slices.Equal(got, []string{"curated"}) {
+		t.Errorf("a token that reads summaries only reads the scopes %v", got)
+	}
+	// Beside the scope that reads rows, the summaries scope changes
+	// nothing.
+	both := &ServiceCaller{Scopes: []string{"pmw.read.curated", "pmw.read.aggregate"}}
+	if got := withheld(both); !slices.Equal(got, []string{"company_name", "company_key"}) {
+		t.Errorf("a token that reads rows and summaries is withheld %v", got)
+	}
+}
+
+// The last check before a grouped answer is served: every group's row
+// says it holds at least the minimum, and there are no rows at all
+// when the whole question matched fewer respondents than that.
+func TestAGroupUnderTheMinimumIsNeverServed(t *testing.T) {
+	row := func(n any) []any { return []any{"Project manager", 3.5, "Project manager", n} }
+	for name, c := range map[string]struct {
+		rows    [][]any
+		matched int
+		ok      bool
+	}{
+		"every group at or over":             {[][]any{row(int64(5)), row(int64(9))}, 14, true},
+		"no groups":                          {nil, 0, true},
+		"no groups, and a few matched":       {nil, 4, true},
+		"one group under":                    {[][]any{row(int64(9)), row(int64(4))}, 13, false},
+		"a group of none":                    {[][]any{row(int64(0))}, 13, false},
+		"a count that is not a count":        {[][]any{row("9")}, 13, false},
+		"a count that is missing":            {[][]any{row(nil)}, 13, false},
+		"a row of nothing":                   {[][]any{{}}, 13, false},
+		"a group though too few matched":     {[][]any{row(int64(5))}, 4, false},
+		"the count read from the wrong end":  {[][]any{{int64(9), "x", int64(2)}}, 13, false},
+		"a negative count":                   {[][]any{row(int64(-1))}, 13, false},
+		"an int of another width is refused": {[][]any{row(int32(9))}, 13, false},
+	} {
+		err := groupsHeld(c.rows, 5, c.matched)
+		if c.ok != (err == nil) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// The name a query gives what it read is keyed. Its input is a moment
+// the caller is told, a scope and a few small counts, so an unkeyed
+// hash could be matched by trying counts, and would tell a token that
+// reads summaries only how many respondents a scope holds.
+func TestTheSnapshotHashCannotBeWorkedOutFromItsCounts(t *testing.T) {
+	at := time.Date(2026, 12, 17, 9, 30, 0, 123456000, time.UTC)
+	counts := map[string]int{"accepted": 3}
+	forms := []string{"pmw-2026-12-16.4"}
+	// Built as the server builds them, so the key is the one a server
+	// would really hold.
+	build := func(secret string) *PmData {
+		return NewPmData(slog.New(slog.NewTextHandler(io.Discard, nil)), nil, NewServiceAuth(nil, nil, ServiceAuthConfig{}), []byte(secret))
+	}
+	one, other := build("one server's secret"), build("another server's secret")
+
+	got := one.snapshotHash(at, "curated", counts, forms)
+	if !regexp.MustCompile(`^[0-9a-f]{16}$`).MatchString(got) {
+		t.Fatalf("a snapshot hash of %q, want 16 hex characters", got)
+	}
+	if again := one.snapshotHash(at, "curated", map[string]int{"accepted": 3}, forms); again != got {
+		t.Errorf("the same state is named %s and %s", got, again)
+	}
+	if same := other.snapshotHash(at, "curated", counts, forms); same == got {
+		t.Errorf("two servers with different secrets name a state alike, %s: the hash is not keyed", got)
+	}
+	// Everything a caller is told or can guess, hashed without the key.
+	text := at.Format(time.RFC3339Nano) + "|curated|accepted=3|hold=0|unreviewed=0|" + forms[0]
+	plain := sha256.Sum256([]byte(text))
+	if hex.EncodeToString(plain[:8]) == got {
+		t.Errorf("the hash is the plain SHA-256 of what a caller can write down: %s", got)
+	}
+	keyed := func(key []byte) string {
+		mac := hmac.New(sha256.New, key)
+		mac.Write([]byte(text))
+		return hex.EncodeToString(mac.Sum(nil)[:8])
+	}
+	// The text above is what is hashed, or the two checks around this
+	// one would pass whatever the key.
+	if want := keyed(snapshotKey([]byte("one server's secret"))); want != got {
+		t.Errorf("the hash is %s, want %s: this test no longer knows what is hashed", got, want)
+	}
+	if keyed([]byte("one server's secret")) == got {
+		t.Error("the hash is keyed with the server's secret itself, which other things are keyed with too: it wants a key derived for this use")
+	}
+	for what, moved := range map[string]string{
+		"a count":        one.snapshotHash(at, "curated", map[string]int{"accepted": 4}, forms),
+		"the scope":      one.snapshotHash(at, "usable", counts, forms),
+		"the moment":     one.snapshotHash(at.Add(time.Microsecond), "curated", counts, forms),
+		"a form version": one.snapshotHash(at, "curated", counts, append([]string{"pmw-2026-12-15.3"}, forms...)),
+	} {
+		if moved == got {
+			t.Errorf("the hash does not move with %s", what)
+		}
 	}
 }

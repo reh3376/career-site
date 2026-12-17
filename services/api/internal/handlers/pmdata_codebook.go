@@ -130,6 +130,16 @@ func (c pmdCol) needs() string {
 
 func (c pmdCol) groupable() bool { return !c.freeText && c.name != "user_id" }
 
+// rowsOnly is a column a token that reads summaries only may not name
+// in any part of a query (FR-PMD-21): the respondent's id, which picks
+// out one person exactly; what a respondent typed, which can say
+// anything; and the company columns, the group id included, which say
+// who a group is.
+func (c pmdCol) rowsOnly() bool {
+	return c.name == "user_id" || c.freeText || c.identifying ||
+		slices.ContainsFunc(pmdCompany, func(x pmdCol) bool { return x.name == c.name })
+}
+
 // operators follows the query spec: every column takes equality, sets
 // and null tests; numbers, times and ordered enums take comparisons and
 // ranges; text takes a substring and a prefix, an enum a prefix.
@@ -349,7 +359,9 @@ func (h *PmData) GetPmCodebook(
 		return nil, err
 	}
 	m := req.Msg
-	scope, err := h.scopeFor(c, m.GetScope())
+	// The scope a query would be asked at, so a token that reads
+	// summaries only reads the codebook of the one scope it has.
+	scope, summaries, err := h.queryScope(c, m.GetScope())
 	if err != nil {
 		return nil, err
 	}
@@ -400,7 +412,10 @@ func (h *PmData) GetPmCodebook(
 		if v.stored != nil {
 			fv.FirstServedAt = timestamppb.New(v.stored.FirstServedAt.UTC())
 		}
-		if n, ok := counts[v.form]; ok {
+		// How many answered a version, and when the last of them did, are
+		// answers. A token that reads summaries only is given neither of
+		// a version fewer than the minimum group size answered.
+		if n, ok := counts[v.form]; ok && !(summaries && n.Respondents < h.auth.Config().MinGroupSize) {
 			fv.Respondents = int32(n.Respondents)
 			fv.LastSubmittedAt = timestamppb.New(n.LastSubmittedAt.UTC())
 		}

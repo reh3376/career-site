@@ -46,7 +46,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file career/v1/pm_data.proto.
  */
 export const file_career_v1_pm_data: GenFile = /*@__PURE__*/
-  fileDesc("ChdjYXJlZXIvdjEvcG1fZGF0YS5wcm90bxIJY2FyZWVyLnYxIhoKGEdldFBtRGF0YU1hbmlmZXN0UmVxdWVzdCL9AgoZR2V0UG1EYXRhTWFuaWZlc3RSZXNwb25zZRIlCgV0b2tlbhgBIAEoCzIWLmNhcmVlci52MS5QbURhdGFUb2tlbhIcChRjdXJyZW50X2Zvcm1fdmVyc2lvbhgCIAEoCRIfChdjdXJyZW50X2NvbnNlbnRfdmVyc2lvbhgDIAEoCRIVCg1mb3JtX3ZlcnNpb25zGAQgAygJEhgKEGNvbnNlbnRfdmVyc2lvbnMYBSADKAkSKgoIZGF0YXNldHMYBiADKAsyGC5jYXJlZXIudjEuUG1EYXRhRGF0YXNldBImCgZjb3VudHMYByADKAsyFi5jYXJlZXIudjEuUG1EYXRhQ291bnQSMgoObWF4X3VwZGF0ZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEicKBmxpbWl0cxgJIAEoCzIXLmNhcmVlci52MS5QbURhdGFMaW1pdHMSGAoQY29kZWJvb2tfdmVyc2lvbhgKIAEoCSJnCgtQbURhdGFUb2tlbhIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEg4KBnNjb3BlcxgDIAMoCRIuCgpleHBpcmVzX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIuCg1QbURhdGFEYXRhc2V0EgwKBG5hbWUYASABKAkSDwoHY29sdW1ucxgCIAMoCSJBCgtQbURhdGFDb3VudBINCgVzY29wZRgBIAEoCRIOCgZzdGF0dXMYAiABKAkSEwoLcmVzcG9uZGVudHMYAyABKAUi5wIKDFBtRGF0YUxpbWl0cxIZChFkZWZhdWx0X3BhZ2Vfc2l6ZRgBIAEoBRIVCg1tYXhfcGFnZV9zaXplGAIgASgFEhsKE3JlcXVlc3RzX3Blcl9taW51dGUYAyABKAUSGgoSZXhwb3J0c19wZXJfbWludXRlGAQgASgFEhoKEm1heF9yZXNwb25kZW50X2lkcxgFIAEoBRIaChJtYXhfcmVzcG9uc2VfYnl0ZXMYBiABKAUSGgoSbWF4X3NlbGVjdF9jb2x1bW5zGAcgASgFEhYKDm1heF9jb25kaXRpb25zGAggASgFEhsKE21heF9jb25kaXRpb25fZGVwdGgYCSABKAUSFQoNbWF4X2luX3ZhbHVlcxgKIAEoBRIWCg5tYXhfb3JkZXJfa2V5cxgLIAEoBRIYChBtYXhfcXVlcnlfbWlsbGlzGAwgASgFEhoKEnBhZ2VfdG9rZW5fc2Vjb25kcxgNIAEoBSLjAQoYTGlzdFBtUmVzcG9uZGVudHNSZXF1ZXN0EjgKBXNjb3BlGAEgASgJQim6SCZyJFIAUgdjdXJhdGVkUgZ1c2FibGVSBHRlc3RSCXN5bnRoZXRpYxIxCg11cGRhdGVkX3NpbmNlGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIdCgxmb3JtX3ZlcnNpb24YAyABKAlCB7pIBHICGEASHQoJcGFnZV9zaXplGAQgASgFQgq6SAcaBRj0AygAEhwKCnBhZ2VfdG9rZW4YBSABKAlCCLpIBXIDGIACIm4KGUxpc3RQbVJlc3BvbmRlbnRzUmVzcG9uc2USJQoEcm93cxgBIAMoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEhEKCXJvd19jb3VudBgDIAEoBSI6ChZHZXRQbVJlc3BvbmRlbnRSZXF1ZXN0EiAKDXJlc3BvbmRlbnRfaWQYASABKAlCCbpIBnIEEAEYKCJGChdHZXRQbVJlc3BvbmRlbnRSZXNwb25zZRIrCgpyZXNwb25kZW50GAEgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdCL6AQoWRXhwb3J0UG1EYXRhc2V0UmVxdWVzdBJZCgdkYXRhc2V0GAEgASgJQki6SEVyQ1ILcmVzcG9uZGVudHNSBXRhc2tzUgV0b29sc1IKdGltZV9zcGxpdFIMb3Blbl9hbnN3ZXJzUgdhbnN3ZXJzUgNhbGwSOAoFc2NvcGUYAiABKAlCKbpIJnIkUgBSB2N1cmF0ZWRSBnVzYWJsZVIEdGVzdFIJc3ludGhldGljEicKDnJlc3BvbmRlbnRfaWRzGAMgAygJQg+6SAySAQkQ6AciBHICGCgSIgoGZm9ybWF0GAQgASgJQhK6SA9yDVIAUgNjc3ZSBGpzb24iYgoXRXhwb3J0UG1EYXRhc2V0UmVzcG9uc2USFAoMY29udGVudF90eXBlGAEgASgJEhAKCGZpbGVuYW1lGAIgASgJEgwKBGRhdGEYAyABKAwSEQoJcm93X2NvdW50GAQgASgFIjcKFkdldFBtSW5zdHJ1bWVudFJlcXVlc3QSHQoMZm9ybV92ZXJzaW9uGAEgASgJQge6SARyAhhAIqoBChdHZXRQbUluc3RydW1lbnRSZXNwb25zZRIUCgxmb3JtX3ZlcnNpb24YASABKAkSFwoPY29uc2VudF92ZXJzaW9uGAIgASgJEisKCmRlZmluaXRpb24YAyABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EjMKD2ZpcnN0X3NlcnZlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiuQEKFUxpc3RQbVJlbW92YWxzUmVxdWVzdBI4CgVzY29wZRgBIAEoCUIpukgmciRSAFIHY3VyYXRlZFIGdXNhYmxlUgR0ZXN0UglzeW50aGV0aWMSKQoFc2luY2UYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEh0KCXBhZ2Vfc2l6ZRgDIAEoBUIKukgHGgUY9AMoABIcCgpwYWdlX3Rva2VuGAQgASgJQgi6SAVyAxiAAiJrChZMaXN0UG1SZW1vdmFsc1Jlc3BvbnNlEiUKBHJvd3MYASADKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCRIRCglyb3dfY291bnQYAyABKAUiiQEKFEdldFBtQ29kZWJvb2tSZXF1ZXN0Eh0KDGZvcm1fdmVyc2lvbhgBIAEoCUIHukgEcgIYQBIYCgdkYXRhc2V0GAIgASgJQge6SARyAhggEjgKBXNjb3BlGAMgASgJQim6SCZyJFIAUgdjdXJhdGVkUgZ1c2FibGVSBHRlc3RSCXN5bnRoZXRpYyLyAQoVR2V0UG1Db2RlYm9va1Jlc3BvbnNlEhgKEGNvZGVib29rX3ZlcnNpb24YASABKAkSFAoMZm9ybV92ZXJzaW9uGAIgASgJEjcKDWZvcm1fdmVyc2lvbnMYAyADKAsyIC5jYXJlZXIudjEuUG1Db2RlYm9va0Zvcm1WZXJzaW9uEhYKDm1pbl9ncm91cF9zaXplGAQgASgFEi4KCGRhdGFzZXRzGAUgAygLMhwuY2FyZWVyLnYxLlBtQ29kZWJvb2tEYXRhc2V0EigKBWl0ZW1zGAYgAygLMhkuY2FyZWVyLnYxLlBtQ29kZWJvb2tJdGVtItgBChVQbUNvZGVib29rRm9ybVZlcnNpb24SFAoMZm9ybV92ZXJzaW9uGAEgASgJEhcKD2NvbnNlbnRfdmVyc2lvbhgCIAEoCRIzCg9maXJzdF9zZXJ2ZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjUKEWxhc3Rfc3VibWl0dGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBITCgtyZXNwb25kZW50cxgFIAEoBRIPCgdjdXJyZW50GAYgASgIImQKEVBtQ29kZWJvb2tEYXRhc2V0EgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSLAoHY29sdW1ucxgDIAMoCzIbLmNhcmVlci52MS5QbUNvZGVib29rQ29sdW1uIqsCChBQbUNvZGVib29rQ29sdW1uEgwKBG5hbWUYASABKAkSDAoEdHlwZRgCIAEoCRIQCghudWxsYWJsZRgDIAEoCBITCgtkZXNjcmlwdGlvbhgEIAEoCRIuCg5hbGxvd2VkX3ZhbHVlcxgFIAMoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZRIPCgdvcmRlcmVkGAYgASgIEhAKCHNvcnRhYmxlGAcgASgIEhIKCmZpbHRlcmFibGUYCCABKAgSEQoJZ3JvdXBhYmxlGAkgASgIEhEKCW9wZXJhdG9ycxgKIAMoCRIRCglmcmVlX3RleHQYCyABKAgSEwoLaWRlbnRpZnlpbmcYDCABKAgSDQoFc2NvcGUYDSABKAkSEAoIbWVhc3VyZXMYDiADKAkiaAoOUG1Db2RlYm9va0l0ZW0SFAoMY2Fub25pY2FsX2lkGAEgASgJEgwKBGtpbmQYAiABKAkSMgoIdmVyc2lvbnMYAyADKAsyIC5jYXJlZXIudjEuUG1Db2RlYm9va0l0ZW1WZXJzaW9uIroBChVQbUNvZGVib29rSXRlbVZlcnNpb24SFAoMZm9ybV92ZXJzaW9uGAEgASgJEg8KB2l0ZW1faWQYAiABKAkSDAoEdGV4dBgDIAEoCRIOCgZjaGFuZ2UYBCABKAkSEgoKc2VjdGlvbl9pZBgFIAEoCRINCgVncm91cBgGIAEoCRISCgpob3Vyc191bml0GAcgASgJEg8KB29wdGlvbnMYCCADKAkSFAoMYXNrc19wcm9kdWN0GAkgASgIIosDCg5RdWVyeVBtUmVxdWVzdBJUCgdkYXRhc2V0GAEgASgJQkO6SEByPlILcmVzcG9uZGVudHNSBXRhc2tzUgV0b29sc1IKdGltZV9zcGxpdFIMb3Blbl9hbnN3ZXJzUgdhbnN3ZXJzEjgKBXNjb3BlGAIgASgJQim6SCZyJFIAUgdjdXJhdGVkUgZ1c2FibGVSBHRlc3RSCXN5bnRoZXRpYxIgCgZzZWxlY3QYAyADKAlCELpIDZIBChA8IgZyBBABGFASJQoFd2hlcmUYBCABKAsyFi5jYXJlZXIudjEuUG1Db25kaXRpb24SMQoIb3JkZXJfYnkYBSADKAsyFS5jYXJlZXIudjEuUG1PcmRlcktleUIIukgFkgECEAYSGQoFbGltaXQYBiABKAVCCrpIBxoFGPQDKAASHAoKcGFnZV90b2tlbhgHIAEoCUIIukgFcgMYgH0SFQoNaW5jbHVkZV90b3RhbBgIIAEoCBIdCgxmb3JtX3ZlcnNpb24YCSABKAlCB7pIBHICGEAizQEKC1BtQ29uZGl0aW9uEiMKA2FuZBgBIAMoCzIWLmNhcmVlci52MS5QbUNvbmRpdGlvbhIiCgJvchgCIAMoCzIWLmNhcmVlci52MS5QbUNvbmRpdGlvbhIjCgNub3QYAyABKAsyFi5jYXJlZXIudjEuUG1Db25kaXRpb24SFAoDY29sGAQgASgJQge6SARyAhhQEhMKAm9wGAUgASgJQge6SARyAhgUEiUKBXZhbHVlGAYgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlImoKClBtT3JkZXJLZXkSFgoDY29sGAEgASgJQgm6SAZyBBABGFASHwoDZGlyGAIgASgJQhK6SA9yDVIAUgNhc2NSBGRlc2MSIwoFbnVsbHMYAyABKAlCFLpIEXIPUgBSBGxhc3RSBWZpcnN0Io0CCg9RdWVyeVBtUmVzcG9uc2USKQoHY29sdW1ucxgBIAMoCzIYLmNhcmVlci52MS5QbVF1ZXJ5Q29sdW1uEiUKBHJvd3MYAiADKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EhEKCXJvd19jb3VudBgDIAEoBRIYCgt0b3RhbF9jb3VudBgEIAEoBUgAiAEBEhcKD25leHRfcGFnZV90b2tlbhgFIAEoCRIpCgVhc19vZhgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFQoNc25hcHNob3RfaGFzaBgHIAEoCRIQCgh3YXJuaW5ncxgIIAMoCUIOCgxfdG90YWxfY291bnQiKwoNUG1RdWVyeUNvbHVtbhIMCgRuYW1lGAEgASgJEgwKBHR5cGUYAiABKAkyugcKDVBtRGF0YVNlcnZpY2USfAoRR2V0UG1EYXRhTWFuaWZlc3QSIy5jYXJlZXIudjEuR2V0UG1EYXRhTWFuaWZlc3RSZXF1ZXN0GiQuY2FyZWVyLnYxLkdldFBtRGF0YU1hbmlmZXN0UmVzcG9uc2UiHIC1GASgtRgCqrUYEHBtdy5yZWFkLmN1cmF0ZWQSfAoRTGlzdFBtUmVzcG9uZGVudHMSIy5jYXJlZXIudjEuTGlzdFBtUmVzcG9uZGVudHNSZXF1ZXN0GiQuY2FyZWVyLnYxLkxpc3RQbVJlc3BvbmRlbnRzUmVzcG9uc2UiHIC1GASgtRgCqrUYEHBtdy5yZWFkLmN1cmF0ZWQSdgoPR2V0UG1SZXNwb25kZW50EiEuY2FyZWVyLnYxLkdldFBtUmVzcG9uZGVudFJlcXVlc3QaIi5jYXJlZXIudjEuR2V0UG1SZXNwb25kZW50UmVzcG9uc2UiHIC1GASgtRgCqrUYEHBtdy5yZWFkLmN1cmF0ZWQSdgoPRXhwb3J0UG1EYXRhc2V0EiEuY2FyZWVyLnYxLkV4cG9ydFBtRGF0YXNldFJlcXVlc3QaIi5jYXJlZXIudjEuRXhwb3J0UG1EYXRhc2V0UmVzcG9uc2UiHIC1GASgtRgCqrUYEHBtdy5yZWFkLmN1cmF0ZWQSdgoPR2V0UG1JbnN0cnVtZW50EiEuY2FyZWVyLnYxLkdldFBtSW5zdHJ1bWVudFJlcXVlc3QaIi5jYXJlZXIudjEuR2V0UG1JbnN0cnVtZW50UmVzcG9uc2UiHIC1GASgtRgCqrUYEHBtdy5yZWFkLmN1cmF0ZWQScwoOTGlzdFBtUmVtb3ZhbHMSIC5jYXJlZXIudjEuTGlzdFBtUmVtb3ZhbHNSZXF1ZXN0GiEuY2FyZWVyLnYxLkxpc3RQbVJlbW92YWxzUmVzcG9uc2UiHIC1GASgtRgCqrUYEHBtdy5yZWFkLmN1cmF0ZWQScAoNR2V0UG1Db2RlYm9vaxIfLmNhcmVlci52MS5HZXRQbUNvZGVib29rUmVxdWVzdBogLmNhcmVlci52MS5HZXRQbUNvZGVib29rUmVzcG9uc2UiHIC1GASgtRgCqrUYEHBtdy5yZWFkLmN1cmF0ZWQSXgoHUXVlcnlQbRIZLmNhcmVlci52MS5RdWVyeVBtUmVxdWVzdBoaLmNhcmVlci52MS5RdWVyeVBtUmVzcG9uc2UiHIC1GASgtRgCqrUYEHBtdy5yZWFkLmN1cmF0ZWRCpQEKDWNvbS5jYXJlZXIudjFCC1BtRGF0YVByb3RvUAFaQmdpdGh1Yi5jb20vcmVoMzM3Ni9jYXJlZXItc2l0ZS9zZXJ2aWNlcy9hcGkvZ2VuL2NhcmVlci92MTtjYXJlZXJ2MaICA0NYWKoCCUNhcmVlci5WMcoCCUNhcmVlclxWMeICFUNhcmVlclxWMVxHUEJNZXRhZGF0YeoCCkNhcmVlcjo6VjFiBnByb3RvMw", [file_buf_validate_validate, file_career_v1_options, file_google_protobuf_struct, file_google_protobuf_timestamp]);
+  fileDesc("ChdjYXJlZXIvdjEvcG1fZGF0YS5wcm90bxIJY2FyZWVyLnYxIhoKGEdldFBtRGF0YU1hbmlmZXN0UmVxdWVzdCKVAwoZR2V0UG1EYXRhTWFuaWZlc3RSZXNwb25zZRIlCgV0b2tlbhgBIAEoCzIWLmNhcmVlci52MS5QbURhdGFUb2tlbhIcChRjdXJyZW50X2Zvcm1fdmVyc2lvbhgCIAEoCRIfChdjdXJyZW50X2NvbnNlbnRfdmVyc2lvbhgDIAEoCRIVCg1mb3JtX3ZlcnNpb25zGAQgAygJEhgKEGNvbnNlbnRfdmVyc2lvbnMYBSADKAkSKgoIZGF0YXNldHMYBiADKAsyGC5jYXJlZXIudjEuUG1EYXRhRGF0YXNldBImCgZjb3VudHMYByADKAsyFi5jYXJlZXIudjEuUG1EYXRhQ291bnQSMgoObWF4X3VwZGF0ZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEicKBmxpbWl0cxgJIAEoCzIXLmNhcmVlci52MS5QbURhdGFMaW1pdHMSGAoQY29kZWJvb2tfdmVyc2lvbhgKIAEoCRIWCg5zdW1tYXJpZXNfb25seRgLIAEoCCJnCgtQbURhdGFUb2tlbhIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEg4KBnNjb3BlcxgDIAMoCRIuCgpleHBpcmVzX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIuCg1QbURhdGFEYXRhc2V0EgwKBG5hbWUYASABKAkSDwoHY29sdW1ucxgCIAMoCSJBCgtQbURhdGFDb3VudBINCgVzY29wZRgBIAEoCRIOCgZzdGF0dXMYAiABKAkSEwoLcmVzcG9uZGVudHMYAyABKAUi/QMKDFBtRGF0YUxpbWl0cxIZChFkZWZhdWx0X3BhZ2Vfc2l6ZRgBIAEoBRIVCg1tYXhfcGFnZV9zaXplGAIgASgFEhsKE3JlcXVlc3RzX3Blcl9taW51dGUYAyABKAUSGgoSZXhwb3J0c19wZXJfbWludXRlGAQgASgFEhoKEm1heF9yZXNwb25kZW50X2lkcxgFIAEoBRIaChJtYXhfcmVzcG9uc2VfYnl0ZXMYBiABKAUSGgoSbWF4X3NlbGVjdF9jb2x1bW5zGAcgASgFEhYKDm1heF9jb25kaXRpb25zGAggASgFEhsKE21heF9jb25kaXRpb25fZGVwdGgYCSABKAUSFQoNbWF4X2luX3ZhbHVlcxgKIAEoBRIWCg5tYXhfb3JkZXJfa2V5cxgLIAEoBRIYChBtYXhfcXVlcnlfbWlsbGlzGAwgASgFEhoKEnBhZ2VfdG9rZW5fc2Vjb25kcxgNIAEoBRIWCg5taW5fZ3JvdXBfc2l6ZRgOIAEoBRIWCg5tYXhfZ3JvdXBfa2V5cxgPIAEoBRIUCgxtYXhfbWVhc3VyZXMYECABKAUSGwoTbWF4X2xpbWl0X3Blcl9ncm91cBgRIAEoBRIVCg1tYXhfYmluX2VkZ2VzGBIgASgFEhoKEm1heF9wYXJ0aXRpb25fa2V5cxgTIAEoBSLjAQoYTGlzdFBtUmVzcG9uZGVudHNSZXF1ZXN0EjgKBXNjb3BlGAEgASgJQim6SCZyJFIAUgdjdXJhdGVkUgZ1c2FibGVSBHRlc3RSCXN5bnRoZXRpYxIxCg11cGRhdGVkX3NpbmNlGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIdCgxmb3JtX3ZlcnNpb24YAyABKAlCB7pIBHICGEASHQoJcGFnZV9zaXplGAQgASgFQgq6SAcaBRj0AygAEhwKCnBhZ2VfdG9rZW4YBSABKAlCCLpIBXIDGIACIm4KGUxpc3RQbVJlc3BvbmRlbnRzUmVzcG9uc2USJQoEcm93cxgBIAMoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEhEKCXJvd19jb3VudBgDIAEoBSI6ChZHZXRQbVJlc3BvbmRlbnRSZXF1ZXN0EiAKDXJlc3BvbmRlbnRfaWQYASABKAlCCbpIBnIEEAEYKCJGChdHZXRQbVJlc3BvbmRlbnRSZXNwb25zZRIrCgpyZXNwb25kZW50GAEgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdCL6AQoWRXhwb3J0UG1EYXRhc2V0UmVxdWVzdBJZCgdkYXRhc2V0GAEgASgJQki6SEVyQ1ILcmVzcG9uZGVudHNSBXRhc2tzUgV0b29sc1IKdGltZV9zcGxpdFIMb3Blbl9hbnN3ZXJzUgdhbnN3ZXJzUgNhbGwSOAoFc2NvcGUYAiABKAlCKbpIJnIkUgBSB2N1cmF0ZWRSBnVzYWJsZVIEdGVzdFIJc3ludGhldGljEicKDnJlc3BvbmRlbnRfaWRzGAMgAygJQg+6SAySAQkQ6AciBHICGCgSIgoGZm9ybWF0GAQgASgJQhK6SA9yDVIAUgNjc3ZSBGpzb24iYgoXRXhwb3J0UG1EYXRhc2V0UmVzcG9uc2USFAoMY29udGVudF90eXBlGAEgASgJEhAKCGZpbGVuYW1lGAIgASgJEgwKBGRhdGEYAyABKAwSEQoJcm93X2NvdW50GAQgASgFIjcKFkdldFBtSW5zdHJ1bWVudFJlcXVlc3QSHQoMZm9ybV92ZXJzaW9uGAEgASgJQge6SARyAhhAIqoBChdHZXRQbUluc3RydW1lbnRSZXNwb25zZRIUCgxmb3JtX3ZlcnNpb24YASABKAkSFwoPY29uc2VudF92ZXJzaW9uGAIgASgJEisKCmRlZmluaXRpb24YAyABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EjMKD2ZpcnN0X3NlcnZlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiuQEKFUxpc3RQbVJlbW92YWxzUmVxdWVzdBI4CgVzY29wZRgBIAEoCUIpukgmciRSAFIHY3VyYXRlZFIGdXNhYmxlUgR0ZXN0UglzeW50aGV0aWMSKQoFc2luY2UYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEh0KCXBhZ2Vfc2l6ZRgDIAEoBUIKukgHGgUY9AMoABIcCgpwYWdlX3Rva2VuGAQgASgJQgi6SAVyAxiAAiJrChZMaXN0UG1SZW1vdmFsc1Jlc3BvbnNlEiUKBHJvd3MYASADKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCRIRCglyb3dfY291bnQYAyABKAUiiQEKFEdldFBtQ29kZWJvb2tSZXF1ZXN0Eh0KDGZvcm1fdmVyc2lvbhgBIAEoCUIHukgEcgIYQBIYCgdkYXRhc2V0GAIgASgJQge6SARyAhggEjgKBXNjb3BlGAMgASgJQim6SCZyJFIAUgdjdXJhdGVkUgZ1c2FibGVSBHRlc3RSCXN5bnRoZXRpYyLyAQoVR2V0UG1Db2RlYm9va1Jlc3BvbnNlEhgKEGNvZGVib29rX3ZlcnNpb24YASABKAkSFAoMZm9ybV92ZXJzaW9uGAIgASgJEjcKDWZvcm1fdmVyc2lvbnMYAyADKAsyIC5jYXJlZXIudjEuUG1Db2RlYm9va0Zvcm1WZXJzaW9uEhYKDm1pbl9ncm91cF9zaXplGAQgASgFEi4KCGRhdGFzZXRzGAUgAygLMhwuY2FyZWVyLnYxLlBtQ29kZWJvb2tEYXRhc2V0EigKBWl0ZW1zGAYgAygLMhkuY2FyZWVyLnYxLlBtQ29kZWJvb2tJdGVtItgBChVQbUNvZGVib29rRm9ybVZlcnNpb24SFAoMZm9ybV92ZXJzaW9uGAEgASgJEhcKD2NvbnNlbnRfdmVyc2lvbhgCIAEoCRIzCg9maXJzdF9zZXJ2ZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjUKEWxhc3Rfc3VibWl0dGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBITCgtyZXNwb25kZW50cxgFIAEoBRIPCgdjdXJyZW50GAYgASgIImQKEVBtQ29kZWJvb2tEYXRhc2V0EgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSLAoHY29sdW1ucxgDIAMoCzIbLmNhcmVlci52MS5QbUNvZGVib29rQ29sdW1uIqsCChBQbUNvZGVib29rQ29sdW1uEgwKBG5hbWUYASABKAkSDAoEdHlwZRgCIAEoCRIQCghudWxsYWJsZRgDIAEoCBITCgtkZXNjcmlwdGlvbhgEIAEoCRIuCg5hbGxvd2VkX3ZhbHVlcxgFIAMoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZRIPCgdvcmRlcmVkGAYgASgIEhAKCHNvcnRhYmxlGAcgASgIEhIKCmZpbHRlcmFibGUYCCABKAgSEQoJZ3JvdXBhYmxlGAkgASgIEhEKCW9wZXJhdG9ycxgKIAMoCRIRCglmcmVlX3RleHQYCyABKAgSEwoLaWRlbnRpZnlpbmcYDCABKAgSDQoFc2NvcGUYDSABKAkSEAoIbWVhc3VyZXMYDiADKAkiaAoOUG1Db2RlYm9va0l0ZW0SFAoMY2Fub25pY2FsX2lkGAEgASgJEgwKBGtpbmQYAiABKAkSMgoIdmVyc2lvbnMYAyADKAsyIC5jYXJlZXIudjEuUG1Db2RlYm9va0l0ZW1WZXJzaW9uIroBChVQbUNvZGVib29rSXRlbVZlcnNpb24SFAoMZm9ybV92ZXJzaW9uGAEgASgJEg8KB2l0ZW1faWQYAiABKAkSDAoEdGV4dBgDIAEoCRIOCgZjaGFuZ2UYBCABKAkSEgoKc2VjdGlvbl9pZBgFIAEoCRINCgVncm91cBgGIAEoCRISCgpob3Vyc191bml0GAcgASgJEg8KB29wdGlvbnMYCCADKAkSFAoMYXNrc19wcm9kdWN0GAkgASgIIuUECg5RdWVyeVBtUmVxdWVzdBJUCgdkYXRhc2V0GAEgASgJQkO6SEByPlILcmVzcG9uZGVudHNSBXRhc2tzUgV0b29sc1IKdGltZV9zcGxpdFIMb3Blbl9hbnN3ZXJzUgdhbnN3ZXJzEjgKBXNjb3BlGAIgASgJQim6SCZyJFIAUgdjdXJhdGVkUgZ1c2FibGVSBHRlc3RSCXN5bnRoZXRpYxIgCgZzZWxlY3QYAyADKAlCELpIDZIBChA8IgZyBBABGFASJQoFd2hlcmUYBCABKAsyFi5jYXJlZXIudjEuUG1Db25kaXRpb24SMQoIb3JkZXJfYnkYBSADKAsyFS5jYXJlZXIudjEuUG1PcmRlcktleUIIukgFkgECEAYSGQoFbGltaXQYBiABKAVCCrpIBxoFGPQDKAASHAoKcGFnZV90b2tlbhgHIAEoCUIIukgFcgMYgH0SFQoNaW5jbHVkZV90b3RhbBgIIAEoCBIdCgxmb3JtX3ZlcnNpb24YCSABKAlCB7pIBHICGEASMgoIZ3JvdXBfYnkYCiADKAsyFi5nb29nbGUucHJvdG9idWYuVmFsdWVCCLpIBZIBAhAEEjAKCG1lYXN1cmVzGAsgAygLMhQuY2FyZWVyLnYxLlBtTWVhc3VyZUIIukgFkgECEAoSJgoGaGF2aW5nGAwgASgLMhYuY2FyZWVyLnYxLlBtQ29uZGl0aW9uEiIKD2xpbWl0X3Blcl9ncm91cBgNIAEoBUIJukgGGgQYZCgAEiYKDHBhcnRpdGlvbl9ieRgOIAMoCUIQukgNkgEKEAQiBnIEEAEYUCJWCglQbU1lYXN1cmUSFQoCZm4YASABKAlCCbpIBnIEEAEYFBIUCgNjb2wYAiABKAlCB7pIBHICGFASHAoFYWxpYXMYAyABKAlCCbpIBnIEEAEYKVICYXMizQEKC1BtQ29uZGl0aW9uEiMKA2FuZBgBIAMoCzIWLmNhcmVlci52MS5QbUNvbmRpdGlvbhIiCgJvchgCIAMoCzIWLmNhcmVlci52MS5QbUNvbmRpdGlvbhIjCgNub3QYAyABKAsyFi5jYXJlZXIudjEuUG1Db25kaXRpb24SFAoDY29sGAQgASgJQge6SARyAhhQEhMKAm9wGAUgASgJQge6SARyAhgUEiUKBXZhbHVlGAYgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlImoKClBtT3JkZXJLZXkSFgoDY29sGAEgASgJQgm6SAZyBBABGFASHwoDZGlyGAIgASgJQhK6SA9yDVIAUgNhc2NSBGRlc2MSIwoFbnVsbHMYAyABKAlCFLpIEXIPUgBSBGxhc3RSBWZpcnN0IrwCCg9RdWVyeVBtUmVzcG9uc2USKQoHY29sdW1ucxgBIAMoCzIYLmNhcmVlci52MS5QbVF1ZXJ5Q29sdW1uEiUKBHJvd3MYAiADKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EhEKCXJvd19jb3VudBgDIAEoBRIYCgt0b3RhbF9jb3VudBgEIAEoBUgAiAEBEhcKD25leHRfcGFnZV90b2tlbhgFIAEoCRIpCgVhc19vZhgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFQoNc25hcHNob3RfaGFzaBgHIAEoCRIQCgh3YXJuaW5ncxgIIAMoCRItCgtzdXBwcmVzc2lvbhgJIAEoCzIYLmNhcmVlci52MS5QbVN1cHByZXNzaW9uQg4KDF90b3RhbF9jb3VudCJGCg1QbVN1cHByZXNzaW9uEgkKAWsYASABKAUSGQoRc3VwcHJlc3NlZF9ncm91cHMYAiABKAUSDwoHdG9vX2ZldxgDIAEoCCIrCg1QbVF1ZXJ5Q29sdW1uEgwKBG5hbWUYASABKAkSDAoEdHlwZRgCIAEoCTL+BwoNUG1EYXRhU2VydmljZRKSAQoRR2V0UG1EYXRhTWFuaWZlc3QSIy5jYXJlZXIudjEuR2V0UG1EYXRhTWFuaWZlc3RSZXF1ZXN0GiQuY2FyZWVyLnYxLkdldFBtRGF0YU1hbmlmZXN0UmVzcG9uc2UiMoC1GASgtRgCqrUYEHBtdy5yZWFkLmN1cmF0ZWSytRgScG13LnJlYWQuYWdncmVnYXRlEnwKEUxpc3RQbVJlc3BvbmRlbnRzEiMuY2FyZWVyLnYxLkxpc3RQbVJlc3BvbmRlbnRzUmVxdWVzdBokLmNhcmVlci52MS5MaXN0UG1SZXNwb25kZW50c1Jlc3BvbnNlIhyAtRgEoLUYAqq1GBBwbXcucmVhZC5jdXJhdGVkEnYKD0dldFBtUmVzcG9uZGVudBIhLmNhcmVlci52MS5HZXRQbVJlc3BvbmRlbnRSZXF1ZXN0GiIuY2FyZWVyLnYxLkdldFBtUmVzcG9uZGVudFJlc3BvbnNlIhyAtRgEoLUYAqq1GBBwbXcucmVhZC5jdXJhdGVkEnYKD0V4cG9ydFBtRGF0YXNldBIhLmNhcmVlci52MS5FeHBvcnRQbURhdGFzZXRSZXF1ZXN0GiIuY2FyZWVyLnYxLkV4cG9ydFBtRGF0YXNldFJlc3BvbnNlIhyAtRgEoLUYAqq1GBBwbXcucmVhZC5jdXJhdGVkEnYKD0dldFBtSW5zdHJ1bWVudBIhLmNhcmVlci52MS5HZXRQbUluc3RydW1lbnRSZXF1ZXN0GiIuY2FyZWVyLnYxLkdldFBtSW5zdHJ1bWVudFJlc3BvbnNlIhyAtRgEoLUYAqq1GBBwbXcucmVhZC5jdXJhdGVkEnMKDkxpc3RQbVJlbW92YWxzEiAuY2FyZWVyLnYxLkxpc3RQbVJlbW92YWxzUmVxdWVzdBohLmNhcmVlci52MS5MaXN0UG1SZW1vdmFsc1Jlc3BvbnNlIhyAtRgEoLUYAqq1GBBwbXcucmVhZC5jdXJhdGVkEoYBCg1HZXRQbUNvZGVib29rEh8uY2FyZWVyLnYxLkdldFBtQ29kZWJvb2tSZXF1ZXN0GiAuY2FyZWVyLnYxLkdldFBtQ29kZWJvb2tSZXNwb25zZSIygLUYBKC1GAKqtRgQcG13LnJlYWQuY3VyYXRlZLK1GBJwbXcucmVhZC5hZ2dyZWdhdGUSdAoHUXVlcnlQbRIZLmNhcmVlci52MS5RdWVyeVBtUmVxdWVzdBoaLmNhcmVlci52MS5RdWVyeVBtUmVzcG9uc2UiMoC1GASgtRgCqrUYEHBtdy5yZWFkLmN1cmF0ZWSytRgScG13LnJlYWQuYWdncmVnYXRlQqUBCg1jb20uY2FyZWVyLnYxQgtQbURhdGFQcm90b1ABWkJnaXRodWIuY29tL3JlaDMzNzYvY2FyZWVyLXNpdGUvc2VydmljZXMvYXBpL2dlbi9jYXJlZXIvdjE7Y2FyZWVydjGiAgNDWFiqAglDYXJlZXIuVjHKAglDYXJlZXJcVjHiAhVDYXJlZXJcVjFcR1BCTWV0YWRhdGHqAgpDYXJlZXI6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_career_v1_options, file_google_protobuf_struct, file_google_protobuf_timestamp]);
 
 /**
  * Asks for the manifest; takes nothing.
@@ -91,14 +91,18 @@ export type GetPmDataManifestResponse = Message<"career.v1.GetPmDataManifestResp
   currentConsentVersion: string;
 
   /**
-   * Every form version among the respondents the token can read.
+   * Every form version among the respondents the token can read. For a
+   * token that reads summaries only: those at least the minimum group
+   * size of accepted respondents answered.
    *
    * @generated from field: repeated string form_versions = 4;
    */
   formVersions: string[];
 
   /**
-   * Every consent version among the respondents the token can read.
+   * Every consent version among the respondents the token can read,
+   * and for a token that reads summaries only those of the form
+   * versions listed.
    *
    * @generated from field: repeated string consent_versions = 5;
    */
@@ -115,6 +119,8 @@ export type GetPmDataManifestResponse = Message<"career.v1.GetPmDataManifestResp
 
   /**
    * Respondents by scope and review status, for the token's scopes only.
+   * A token that reads summaries only is given the curated count, and
+   * not that when it is under the minimum group size.
    *
    * @generated from field: repeated career.v1.PmDataCount counts = 7;
    */
@@ -122,7 +128,9 @@ export type GetPmDataManifestResponse = Message<"career.v1.GetPmDataManifestResp
 
   /**
    * When a respondent the token can read last changed; unset when it
-   * can read none. Pass it as `updated_since` next time.
+   * can read none, and for a token that reads summaries only when the
+   * scope holds fewer than the minimum group size. Pass it as
+   * `updated_since` next time.
    *
    * @generated from field: google.protobuf.Timestamp max_updated_at = 8;
    */
@@ -143,6 +151,16 @@ export type GetPmDataManifestResponse = Message<"career.v1.GetPmDataManifestResp
    * @generated from field: string codebook_version = 10;
    */
   codebookVersion: string;
+
+  /**
+   * True for a token that holds `pmw.read.aggregate` and not
+   * `pmw.read.curated`: it reads summaries and never a row. Of this
+   * API it may call this method, GetPmCodebook, and QueryPm with
+   * `group_by`, at the curated scope.
+   *
+   * @generated from field: bool summaries_only = 11;
+   */
+  summariesOnly: boolean;
 };
 
 /**
@@ -356,6 +374,49 @@ export type PmDataLimits = Message<"career.v1.PmDataLimits"> & {
    * @generated from field: int32 page_token_seconds = 13;
    */
   pageTokenSeconds: number;
+
+  /**
+   * The fewest respondents a group of a grouped query may hold and
+   * still be part of the answer. The server's setting; never under 3.
+   *
+   * @generated from field: int32 min_group_size = 14;
+   */
+  minGroupSize: number;
+
+  /**
+   * The most keys one QueryPm `group_by` may hold.
+   *
+   * @generated from field: int32 max_group_keys = 15;
+   */
+  maxGroupKeys: number;
+
+  /**
+   * The most measures one grouped query may ask for.
+   *
+   * @generated from field: int32 max_measures = 16;
+   */
+  maxMeasures: number;
+
+  /**
+   * The largest `limit_per_group` accepted.
+   *
+   * @generated from field: int32 max_limit_per_group = 17;
+   */
+  maxLimitPerGroup: number;
+
+  /**
+   * The most edges one `bins` group key may list.
+   *
+   * @generated from field: int32 max_bin_edges = 18;
+   */
+  maxBinEdges: number;
+
+  /**
+   * The most columns one `partition_by` may name.
+   *
+   * @generated from field: int32 max_partition_keys = 19;
+   */
+  maxPartitionKeys: number;
 };
 
 /**
@@ -863,14 +924,17 @@ export type PmCodebookFormVersion = Message<"career.v1.PmCodebookFormVersion"> &
 
   /**
    * When the last respondent at the request's scope submitted under it;
-   * unset when there are none.
+   * unset when there are none, and for a token that reads summaries
+   * only when there are fewer than the minimum group size.
    *
    * @generated from field: google.protobuf.Timestamp last_submitted_at = 4;
    */
   lastSubmittedAt?: Timestamp | undefined;
 
   /**
-   * Respondents at the request's scope who answered it.
+   * Respondents at the request's scope who answered it. A token that
+   * reads summaries only is given no count under the minimum group
+   * size.
    *
    * @generated from field: int32 respondents = 5;
    */
@@ -1024,7 +1088,10 @@ export type PmCodebookColumn = Message<"career.v1.PmCodebookColumn"> & {
   /**
    * The token scope needed to read it: `pmw.read.company` for an
    * identifying column, `pmw.read.curated` for every other. A token
-   * without a column's scope gets its rows without that column.
+   * without a column's scope gets its rows without that column. A
+   * token holding only `pmw.read.aggregate` reads no column as rows; in
+   * a grouped query it may name any column that is neither free text
+   * nor a company column.
    *
    * @generated from field: string scope = 13;
    */
@@ -1240,6 +1307,60 @@ export type QueryPmRequest = Message<"career.v1.QueryPmRequest"> & {
    * @generated from field: string form_version = 9;
    */
   formVersion: string;
+
+  /**
+   * What to group by, up to four keys; with it the answer is one row
+   * per group and `measures` is required. Each key is one of three
+   * forms. A column name, `"role"`, for a column the codebook marks
+   * `groupable`; on a child dataset `"respondent.<column>"` too.
+   * `{"col": "submitted_at", "bucket": "week"}` for a time: day, week
+   * (from Monday), month or quarter, in UTC; the key is the moment the
+   * bucket starts. `{"col": "hours", "bins": [0, 1, 5, 10, 20]}` for a
+   * number: the edges, rising, each bin holding its lower edge and not
+   * its upper; the key is a label such as `"1-5"`, `"<0"` or `">=20"`.
+   * Not with `select` or `partition_by`.
+   *
+   * @generated from field: repeated google.protobuf.Value group_by = 10;
+   */
+  groupBy: Value[];
+
+  /**
+   * What to work out for each group, up to ten. Only with `group_by`.
+   *
+   * @generated from field: repeated career.v1.PmMeasure measures = 11;
+   */
+  measures: PmMeasure[];
+
+  /**
+   * Which groups to keep: a condition whose columns are the group keys
+   * and the measures' names. Only with `group_by`. It sees only groups
+   * large enough to be shown, so it cannot be used to learn about a
+   * small one.
+   *
+   * @generated from field: career.v1.PmCondition having = 12;
+   */
+  having?: PmCondition | undefined;
+
+  /**
+   * Keeps only the first so many rows of each partition, in `order_by`
+   * order, 1 to 100; `order_by` is required with it. With `group_by`
+   * the partition is the first group key, so "the five most painful
+   * tasks for each role" is `group_by` role then task, ordered by the
+   * measure, with this at 5. Without `group_by` the partition is
+   * `partition_by`.
+   *
+   * @generated from field: int32 limit_per_group = 13;
+   */
+  limitPerGroup: number;
+
+  /**
+   * For rows, not groups: the columns whose every combination of
+   * values gets its own first `limit_per_group` rows. Up to four
+   * columns, none of them free text. Not with `group_by`.
+   *
+   * @generated from field: repeated string partition_by = 14;
+   */
+  partitionBy: string[];
 };
 
 /**
@@ -1248,6 +1369,51 @@ export type QueryPmRequest = Message<"career.v1.QueryPmRequest"> & {
  */
 export const QueryPmRequestSchema: GenMessage<QueryPmRequest> = /*@__PURE__*/
   messageDesc(file_career_v1_pm_data, 23);
+
+/**
+ * One thing to work out for each group of a grouped query.
+ *
+ * @generated from message career.v1.PmMeasure
+ */
+export type PmMeasure = Message<"career.v1.PmMeasure"> & {
+  /**
+   * count (rows, or with `col` rows where it has a value),
+   * count_respondents (distinct respondents; no `col`), sum, mean, min,
+   * max, median, p25, p75, p90, stddev (of a sample), share (the
+   * group's respondents over those of every group shown, 0 to 1; no
+   * `col`), dist (how many rows hold each value, as an object) or mode
+   * (the most common value). The codebook lists the ones each column
+   * takes.
+   *
+   * @generated from field: string fn = 1;
+   */
+  fn: string;
+
+  /**
+   * The column it is worked out from, named as in `select`. Empty for
+   * count_respondents and share, optional for count.
+   *
+   * @generated from field: string col = 2;
+   */
+  col: string;
+
+  /**
+   * The name of the measure's column in the answer, written `as` in
+   * JSON: a lower-case letter, then up to forty of lower-case letters,
+   * digits and underscores. Not the name of a column of the dataset,
+   * and not the same as another measure's.
+   *
+   * @generated from field: string alias = 3 [json_name = "as"];
+   */
+  alias: string;
+};
+
+/**
+ * Describes the message career.v1.PmMeasure.
+ * Use `create(PmMeasureSchema)` to create a new message.
+ */
+export const PmMeasureSchema: GenMessage<PmMeasure> = /*@__PURE__*/
+  messageDesc(file_career_v1_pm_data, 24);
 
 /**
  * One condition on a row. Exactly one of four forms: `and`, `or`,
@@ -1319,7 +1485,7 @@ export type PmCondition = Message<"career.v1.PmCondition"> & {
  * Use `create(PmConditionSchema)` to create a new message.
  */
 export const PmConditionSchema: GenMessage<PmCondition> = /*@__PURE__*/
-  messageDesc(file_career_v1_pm_data, 24);
+  messageDesc(file_career_v1_pm_data, 25);
 
 /**
  * One key of an order.
@@ -1354,7 +1520,7 @@ export type PmOrderKey = Message<"career.v1.PmOrderKey"> & {
  * Use `create(PmOrderKeySchema)` to create a new message.
  */
 export const PmOrderKeySchema: GenMessage<PmOrderKey> = /*@__PURE__*/
-  messageDesc(file_career_v1_pm_data, 25);
+  messageDesc(file_career_v1_pm_data, 26);
 
 /**
  * One page of a query's answer.
@@ -1372,7 +1538,8 @@ export type QueryPmResponse = Message<"career.v1.QueryPmResponse"> & {
   /**
    * One object per row, keyed by column name, in the order asked for.
    * Every column is on every row: an empty text is "", a missing number
-   * or time is null.
+   * or time is null. For a grouped query, one object per group: its
+   * keys, then its measures.
    *
    * @generated from field: repeated google.protobuf.Struct rows = 2;
    */
@@ -1387,7 +1554,9 @@ export type QueryPmResponse = Message<"career.v1.QueryPmResponse"> & {
 
   /**
    * Rows the query matches in all, as of `as_of`; only when
-   * `include_total` was true.
+   * `include_total` was true. For a grouped query, the groups in the
+   * answer across every page: never a count of respondents, and never
+   * counting a group that was left out.
    *
    * @generated from field: optional int32 total_count = 4;
    */
@@ -1426,6 +1595,14 @@ export type QueryPmResponse = Message<"career.v1.QueryPmResponse"> & {
    * @generated from field: repeated string warnings = 8;
    */
   warnings: string[];
+
+  /**
+   * For a grouped query: what was left out to keep any one respondent
+   * from being told apart. Unset for a query of rows.
+   *
+   * @generated from field: career.v1.PmSuppression suppression = 9;
+   */
+  suppression?: PmSuppression | undefined;
 };
 
 /**
@@ -1433,7 +1610,47 @@ export type QueryPmResponse = Message<"career.v1.QueryPmResponse"> & {
  * Use `create(QueryPmResponseSchema)` to create a new message.
  */
 export const QueryPmResponseSchema: GenMessage<QueryPmResponse> = /*@__PURE__*/
-  messageDesc(file_career_v1_pm_data, 26);
+  messageDesc(file_career_v1_pm_data, 27);
+
+/**
+ * What a grouped query left out. A group of fewer than `k` respondents
+ * is never in the answer: not its measures, and not its keys, which
+ * would say that somebody answered exactly so.
+ *
+ * @generated from message career.v1.PmSuppression
+ */
+export type PmSuppression = Message<"career.v1.PmSuppression"> & {
+  /**
+   * The minimum group size the answer was held to.
+   *
+   * @generated from field: int32 k = 1;
+   */
+  k: number;
+
+  /**
+   * How many groups were left out for holding fewer than `k`
+   * respondents. Always 0 when `too_few` is true.
+   *
+   * @generated from field: int32 suppressed_groups = 2;
+   */
+  suppressedGroups: number;
+
+  /**
+   * True when fewer than `k` respondents match the query as a whole,
+   * none included. Then the answer has no rows, and says nothing more:
+   * not how many groups there were, and not whether anyone matched.
+   *
+   * @generated from field: bool too_few = 3;
+   */
+  tooFew: boolean;
+};
+
+/**
+ * Describes the message career.v1.PmSuppression.
+ * Use `create(PmSuppressionSchema)` to create a new message.
+ */
+export const PmSuppressionSchema: GenMessage<PmSuppression> = /*@__PURE__*/
+  messageDesc(file_career_v1_pm_data, 28);
 
 /**
  * One column of a query's answer.
@@ -1449,7 +1666,8 @@ export type PmQueryColumn = Message<"career.v1.PmQueryColumn"> & {
   name: string;
 
   /**
-   * string, int, number, bool, time or enum, as the codebook has it.
+   * string, int, number, bool, time or enum, as the codebook has it;
+   * for a `dist` measure, object.
    *
    * @generated from field: string type = 2;
    */
@@ -1461,7 +1679,7 @@ export type PmQueryColumn = Message<"career.v1.PmQueryColumn"> & {
  * Use `create(PmQueryColumnSchema)` to create a new message.
  */
 export const PmQueryColumnSchema: GenMessage<PmQueryColumn> = /*@__PURE__*/
-  messageDesc(file_career_v1_pm_data, 27);
+  messageDesc(file_career_v1_pm_data, 29);
 
 /**
  * Reads the PM workflow review's curated datasets with a service token.
@@ -1562,6 +1780,11 @@ export const PmDataService: GenService<{
    * what the codebook says a column allows is what this takes. Every
    * page of one query reads the data as it stood at the first page's
    * `as_of`.
+   *
+   * With `group_by` and `measures` it answers with one row per group
+   * instead: counts, means and the like. A group of fewer respondents
+   * than the minimum group size is never part of an answer. A token
+   * holding only `pmw.read.aggregate` may ask nothing else.
    *
    * @generated from rpc career.v1.PmDataService.QueryPm
    */

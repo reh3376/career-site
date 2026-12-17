@@ -26,6 +26,22 @@ type Request struct {
 	Where       *Cond
 	OrderBy     []OrderKey
 	FormVersion string
+
+	// GroupBy makes it a grouped query: one row per group, of Measures,
+	// kept by Having. MinGroup is the fewest respondents a group may
+	// hold and be answered about (group.go).
+	GroupBy  []GroupKey
+	Measures []Measure
+	Having   *Cond
+	MinGroup int
+	// LimitPerGroup keeps the first so many rows of each partition, in
+	// OrderBy's order: of each value of the first group key, or for a
+	// query of rows of each combination of PartitionBy's columns.
+	LimitPerGroup int
+	PartitionBy   []string
+	// SummariesOnly is a token that may ask for summaries and nothing
+	// else: it must group, and may not name a column marked RowsOnly.
+	SummariesOnly bool
 }
 
 // Cond is one condition: exactly one of And, Or, Not, or Col with Op.
@@ -74,6 +90,11 @@ type Plan struct {
 	selects        []string
 	where          string
 	keys           []sortKey
+	// grp is set for a grouped query (group.go). part and perGroup are
+	// a query of rows that keeps the first perGroup of each partition.
+	grp      *grouping
+	part     []string
+	perGroup int
 	// args are the statement's parameters in the order they were made:
 	// the conditions' first, counted by whereArgs, then any the order
 	// needs. A count has no order, and the database refuses a parameter
@@ -116,6 +137,12 @@ type compiler struct {
 	leaves     int
 	warnings   []string
 	used       []string
+	// summaries is a request that may name no column marked RowsOnly.
+	summaries bool
+	// out is set while a grouped query's having and order are compiled:
+	// the names they may use are then the answer's columns, its group
+	// keys and measures, and no column of the dataset.
+	out map[string]ref
 }
 
 // Compile checks a request against the schema and writes its
@@ -130,7 +157,7 @@ func Compile(s *Schema, r Request, holds func(scope string) bool) (*Plan, error)
 	if err != nil {
 		return nil, invalid("scope must be curated, usable or test")
 	}
-	c := &compiler{ds: ds, parent: s.Datasets[s.Parent], holds: holds, orders: map[string]string{}}
+	c := &compiler{ds: ds, parent: s.Datasets[s.Parent], holds: holds, orders: map[string]string{}, summaries: r.SummariesOnly}
 	p := &Plan{Dataset: ds.Name, Scope: r.Scope}
 
 	// The rows, at the scope, and the parent's for a child dataset. The
@@ -141,6 +168,20 @@ func Compile(s *Schema, r Request, holds func(scope string) bool) (*Plan, error)
 	if ds != c.parent {
 		p.from += " JOIN (SELECT * FROM " + c.parent.View + " WHERE (" + filter + `)) r ON r."user_id" = d."user_id"`
 		p.snapshot = `r."updated_at"`
+	}
+
+	switch {
+	case len(r.GroupBy) > 0:
+		if err := c.group(p, r); err != nil {
+			return nil, err
+		}
+		p.args, p.Warnings, p.Used = c.args, c.warnings, c.used
+		p.Hash = hashOf(r)
+		return p, nil
+	case r.SummariesOnly:
+		return nil, &Error{Denied: true, msg: "this token reads summaries only: a query from it names what to group by in group_by, and what to work out in measures"}
+	case len(r.Measures) > 0 || r.Having != nil:
+		return nil, invalid("measures and having belong to a grouped query: name what to group by in group_by")
 	}
 
 	if len(r.Select) > MaxSelect {
@@ -169,32 +210,73 @@ func Compile(s *Schema, r Request, holds func(scope string) bool) (*Plan, error)
 		p.selects = append(p.selects, rf.sql)
 	}
 
+	if p.where, err = c.conditions(r); err != nil {
+		return nil, err
+	}
+	p.whereArgs = len(c.args)
+
+	if p.keys, err = c.order(r.OrderBy); err != nil {
+		return nil, err
+	}
+	if err := c.partition(p, r); err != nil {
+		return nil, err
+	}
+	// The row's own identity, after whatever was asked for: no two rows
+	// compare equal, so a page boundary never falls between twins.
+	for _, name := range ds.Key {
+		col := ds.column(name)
+		x := `d."` + col.Name + `"`
+		k := sortKey{expr: x, text: x + "::text", cast: cast(col.Type)}
+		if col.Type == TypeString || col.Type == TypeEnum {
+			k = sortKey{expr: x + ` COLLATE "C"`, text: x, cast: "text"}
+		}
+		p.keys = append(p.keys, k)
+	}
+
+	p.args, p.Warnings, p.Used = c.args, c.warnings, c.used
+	p.Hash = hashOf(r)
+	return p, nil
+}
+
+// conditions writes a request's where and its form_version shorthand
+// as one condition, empty when it has neither.
+func (c *compiler) conditions(r Request) (string, error) {
 	var conds []string
 	if r.Where != nil {
 		w, err := c.cond(r.Where, 1)
 		if err != nil {
-			return nil, err
+			return "", err
 		}
 		conds = append(conds, w)
 	}
 	if fv := r.FormVersion; fv != "" {
 		w, err := c.leaf(&Cond{Col: "form_version", Op: "eq", Value: fv, HasValue: true})
 		if err != nil {
-			return nil, err
+			return "", err
 		}
 		conds = append(conds, w)
 	}
-	p.where = strings.Join(conds, " AND ")
-	p.whereArgs = len(c.args)
+	return strings.Join(conds, " AND "), nil
+}
 
-	if len(r.OrderBy) > MaxOrderKeys {
+// order writes the sort keys a request's order_by asks for. What a
+// name means is resolve's to say: a column of the dataset, or for a
+// grouped query a column of its answer.
+func (c *compiler) order(in []OrderKey) ([]sortKey, error) {
+	if len(in) > MaxOrderKeys {
 		return nil, invalid("order_by holds at most %d keys", MaxOrderKeys)
 	}
-	var ordered []string
-	for _, k := range r.OrderBy {
+	var (
+		keys    []sortKey
+		ordered []string
+	)
+	for _, k := range in {
 		rf, err := c.resolve(k.Col)
 		if err != nil {
 			return nil, err
+		}
+		if rf.col.Type == TypeObject {
+			return nil, invalid("%s is a dist, which has no order to sort by", rf.name)
 		}
 		if slices.Contains(ordered, rf.sql) {
 			return nil, invalid("order_by names %s twice", rf.name)
@@ -217,23 +299,46 @@ func Compile(s *Schema, r Request, holds func(scope string) bool) (*Plan, error)
 		}
 		key := c.key(rf)
 		key.desc, key.nullsFirst = desc, first
-		p.keys = append(p.keys, key)
+		keys = append(keys, key)
 	}
-	// The row's own identity, after whatever was asked for: no two rows
-	// compare equal, so a page boundary never falls between twins.
-	for _, name := range ds.Key {
-		col := ds.column(name)
-		x := `d."` + col.Name + `"`
-		k := sortKey{expr: x, text: x + "::text", cast: cast(col.Type)}
-		if col.Type == TypeString || col.Type == TypeEnum {
-			k = sortKey{expr: x + ` COLLATE "C"`, text: x, cast: "text"}
-		}
-		p.keys = append(p.keys, k)
-	}
+	return keys, nil
+}
 
-	p.args, p.Warnings, p.Used = c.args, c.warnings, c.used
-	p.Hash = hashOf(r)
-	return p, nil
+// partition reads limit_per_group and partition_by on a query of rows:
+// the first so many rows of each combination of the partition's values,
+// in the order asked for.
+func (c *compiler) partition(p *Plan, r Request) error {
+	if r.LimitPerGroup == 0 && len(r.PartitionBy) == 0 {
+		return nil
+	}
+	if r.LimitPerGroup < 1 || r.LimitPerGroup > MaxLimitPerGroup {
+		return invalid("limit_per_group is 1 to %d, and partition_by needs it", MaxLimitPerGroup)
+	}
+	if len(r.PartitionBy) == 0 {
+		return invalid("limit_per_group keeps the first rows of each partition: name the partition's columns in partition_by, or group with group_by")
+	}
+	if len(r.PartitionBy) > MaxPartitionKeys {
+		return invalid("partition_by names at most %d columns", MaxPartitionKeys)
+	}
+	if len(r.OrderBy) == 0 {
+		return invalid("limit_per_group keeps the first rows in order_by's order, so it needs an order_by")
+	}
+	for _, name := range r.PartitionBy {
+		rf, err := c.resolve(name)
+		if err != nil {
+			return err
+		}
+		if rf.col.FreeText {
+			return invalid("%s is free text, which is not something to partition by", rf.name)
+		}
+		x := operand(rf)
+		if slices.Contains(p.part, x) {
+			return invalid("partition_by names %s twice", rf.name)
+		}
+		p.part = append(p.part, x)
+	}
+	p.perGroup = r.LimitPerGroup
+	return nil
 }
 
 func (c *compiler) arg(v any) string {
@@ -259,6 +364,13 @@ func (c *compiler) warn(format string, args ...any) {
 // held to a plain identifier; the request's spelling goes no further
 // than an error message.
 func (c *compiler) resolve(name string) (ref, error) {
+	if c.out != nil {
+		rf, ok := c.out[name]
+		if !ok {
+			return ref{}, invalid("%s is neither a group key nor a measure of this query, which is all its having and order_by can name", quote(name))
+		}
+		return rf, nil
+	}
 	d, alias, bare := c.ds, "d", name
 	if rest, ok := strings.CutPrefix(name, parentPrefix); ok {
 		if c.ds == c.parent {
@@ -269,6 +381,11 @@ func (c *compiler) resolve(name string) (ref, error) {
 	col := d.column(bare)
 	if col == nil {
 		return ref{}, invalid("unknown column %s", quote(name))
+	}
+	// Before the scope a column needs: a token that reads summaries only
+	// could not be given that scope, so it is not told to go and get it.
+	if c.summaries && col.RowsOnly {
+		return ref{}, &Error{Denied: true, msg: "column " + name + " is read as rows only, and this token reads summaries only"}
 	}
 	if col.Needs != "" && !c.holds(col.Needs) {
 		return ref{}, &Error{Denied: true, msg: "column " + name + " needs " + col.Needs}
@@ -339,6 +456,9 @@ func (c *compiler) leaf(n *Cond) (string, error) {
 	rf, err := c.resolve(n.Col)
 	if err != nil {
 		return "", err
+	}
+	if len(rf.col.Operators) == 0 {
+		return "", invalid("%s cannot be used in a condition", rf.name)
 	}
 	if !slices.Contains(rf.col.Operators, n.Op) {
 		return "", invalid("%s does not take %s; it takes %s", rf.name, n.Op, strings.Join(rf.col.Operators, ", "))
@@ -558,6 +678,12 @@ func scalar(rf ref, v any) (bound any, text string, err error) {
 		if !ok || f != math.Trunc(f) || math.Abs(f) > 1<<53 {
 			return nil, "", wrong("a whole number")
 		}
+		// A count of respondents, in a grouped query's having. No group
+		// under the minimum is there to be compared, and a condition
+		// written as if one were is refused and not quietly empty.
+		if least := rf.col.atLeast; least > 0 && f < float64(least) {
+			return nil, "", invalid("%s counts respondents, and no group of fewer than %d is ever in an answer: a condition may not compare it with a smaller number", rf.name, least)
+		}
 		return int64(f), strconv.FormatInt(int64(f), 10), nil
 	case TypeNumber:
 		f, ok := v.(float64)
@@ -623,6 +749,14 @@ func (p *Plan) Page(asOf time.Time, after []*string, rows int) (string, []any, e
 	if after != nil && len(after) != len(p.keys) {
 		return "", nil, errors.New("pmquery: a cursor of the wrong length")
 	}
+	if p.grp != nil {
+		q, args := p.groupPage(asOf, after, rows)
+		return q, args, nil
+	}
+	if p.perGroup > 0 {
+		q, args := p.partPage(asOf, after, rows)
+		return q, args, nil
+	}
 	args := slices.Clone(p.args)
 	add := func(v any) string {
 		args = append(args, v)
@@ -648,35 +782,35 @@ func (p *Plan) Page(asOf time.Time, after []*string, rows int) (string, []any, e
 		b.WriteString(" AND " + p.where)
 	}
 	if after != nil {
-		b.WriteString(" AND " + p.after(after, add))
+		b.WriteString(" AND " + keyset(p.keys, after, add))
 	}
 	b.WriteString(" ORDER BY " + strings.Join(order, ", "))
 	b.WriteString(" LIMIT " + add(rows) + "::int")
 	return b.String(), args, nil
 }
 
-// after is the keyset condition: the rows that sort after a key. With
+// keyset is the keyset condition: the rows that sort after a key. With
 // keys k1..kn and the last row's values v1..vn, a row is after when,
 // for some i, it equals the last row on every key before i and falls
 // after it on key i. Where a NULL falls depends on the key's own
 // "nulls first" or "nulls last", so each key writes its own "after".
-func (p *Plan) after(vals []*string, add func(any) string) string {
+func keyset(keys []sortKey, vals []*string, add func(any) string) string {
 	bound := make([]string, len(vals))
 	for i, v := range vals {
 		if v != nil {
 			// Bound as text and cast twice, so the driver never has to
 			// guess how a string becomes a number or a time.
-			bound[i] = add(*v) + "::text::" + p.keys[i].cast
+			bound[i] = add(*v) + "::text::" + keys[i].cast
 		}
 	}
 	equal := func(i int) string {
 		if vals[i] == nil {
-			return p.keys[i].expr + " IS NULL"
+			return keys[i].expr + " IS NULL"
 		}
-		return p.keys[i].expr + " = " + bound[i]
+		return keys[i].expr + " = " + bound[i]
 	}
 	var ors []string
-	for i, k := range p.keys {
+	for i, k := range keys {
 		var next string
 		switch {
 		case vals[i] == nil && k.nullsFirst:
@@ -707,6 +841,12 @@ func (p *Plan) after(vals []*string, add func(any) string) string {
 // Count writes the statement that counts every row the question
 // matches, as of asOf.
 func (p *Plan) Count(asOf time.Time) (string, []any) {
+	if p.grp != nil {
+		return p.groupCount(asOf)
+	}
+	if p.perGroup > 0 {
+		return p.partCount(asOf)
+	}
 	// Only the conditions' parameters: a count has no order to use the
 	// rest (Plan.args).
 	args := append(slices.Clone(p.args[:p.whereArgs]), asOf)
@@ -732,7 +872,27 @@ func hashOf(r Request) string {
 		Where       any      `json:"where"`
 		OrderBy     []key    `json:"orderBy"`
 		FormVersion string   `json:"formVersion"`
-	}{Dataset: r.Dataset, Scope: r.Scope, Select: r.Select, Where: canon(r.Where), FormVersion: r.FormVersion}
+		// Left out when not asked for, so a query of rows has the name
+		// it had before a query could group.
+		GroupBy       []GroupKey `json:"groupBy,omitempty"`
+		Measures      []Measure  `json:"measures,omitempty"`
+		Having        any        `json:"having,omitempty"`
+		MinGroup      int        `json:"minGroup,omitempty"`
+		LimitPerGroup int        `json:"limitPerGroup,omitempty"`
+		PartitionBy   []string   `json:"partitionBy,omitempty"`
+	}{
+		Dataset: r.Dataset, Scope: r.Scope, Select: r.Select, Where: canon(r.Where), FormVersion: r.FormVersion,
+		Measures: r.Measures, LimitPerGroup: r.LimitPerGroup, PartitionBy: r.PartitionBy,
+	}
+	if len(r.GroupBy) > 0 {
+		// The minimum group size is part of a grouped question: the same
+		// request under another minimum has another answer, and a page
+		// token must not carry one into the other.
+		q.GroupBy, q.MinGroup = r.GroupBy, minGroup(r.MinGroup)
+		if r.Having != nil {
+			q.Having = canon(r.Having)
+		}
+	}
 	for _, k := range r.OrderBy {
 		q.OrderBy = append(q.OrderBy, key{Col: k.Col, Desc: k.Dir == "desc", First: k.Nulls == "first"})
 	}

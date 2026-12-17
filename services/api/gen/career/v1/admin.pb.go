@@ -17946,10 +17946,11 @@ type CreateServiceTokenRequest struct {
 	// A name to know it by, for example `claude-cloud`. Two live tokens
 	// may share a name, which is how one is rotated.
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	// The scopes to grant. `pmw.read.curated` is required, since no
-	// method can be called without it; `pmw.read.usable` and
-	// `pmw.read.test` are each an explicit choice of more rows, and
-	// `pmw.read.company` of the columns that name a respondent's company.
+	// The scopes to grant. A token reads rows or summaries only. For
+	// rows, `pmw.read.curated`, and with it `pmw.read.usable` and
+	// `pmw.read.test`, each an explicit choice of more rows, and
+	// `pmw.read.company`, of the columns that name a respondent's
+	// company. For summaries only, `pmw.read.aggregate` and nothing else.
 	Scopes []string `protobuf:"bytes,2,rep,name=scopes,proto3" json:"scopes,omitempty"`
 	// Days until it expires: 30, 90 or 365. 0 means 90.
 	ExpiresInDays int32 `protobuf:"varint,3,opt,name=expires_in_days,json=expiresInDays,proto3" json:"expires_in_days,omitempty"`

@@ -51,6 +51,7 @@ service PmDataService {
     option (career.v1.auth) = AUTH_LEVEL_SERVICE;
     option (career.v1.audit) = AUDIT_LEVEL_RECORDED;
     option (career.v1.service_scope) = "pmw.read.curated";
+    option (career.v1.service_scope_or) = "pmw.read.aggregate";
   }
   // Lists respondents at one scope, oldest change first, a page at a
   // time, optionally only those changed since a moment.
@@ -99,6 +100,7 @@ service PmDataService {
     option (career.v1.auth) = AUTH_LEVEL_SERVICE;
     option (career.v1.audit) = AUDIT_LEVEL_RECORDED;
     option (career.v1.service_scope) = "pmw.read.curated";
+    option (career.v1.service_scope_or) = "pmw.read.aggregate";
   }
   // Answers a question about one dataset: the columns wanted, the rows
   // that match a condition, in the order asked for, a page at a time.
@@ -106,10 +108,16 @@ service PmDataService {
   // what the codebook says a column allows is what this takes. Every
   // page of one query reads the data as it stood at the first page's
   // `as_of`.
+  //
+  // With `group_by` and `measures` it answers with one row per group
+  // instead: counts, means and the like. A group of fewer respondents
+  // than the minimum group size is never part of an answer. A token
+  // holding only `pmw.read.aggregate` may ask nothing else.
   rpc QueryPm(QueryPmRequest) returns (QueryPmResponse) {
     option (career.v1.auth) = AUTH_LEVEL_SERVICE;
     option (career.v1.audit) = AUDIT_LEVEL_RECORDED;
     option (career.v1.service_scope) = "pmw.read.curated";
+    option (career.v1.service_scope_or) = "pmw.read.aggregate";
   }
 }
 
@@ -124,18 +132,26 @@ message GetPmDataManifestResponse {
   string current_form_version = 2;
   // The consent version the survey serves today.
   string current_consent_version = 3;
-  // Every form version among the respondents the token can read.
+  // Every form version among the respondents the token can read. For a
+  // token that reads summaries only: those at least the minimum group
+  // size of accepted respondents answered.
   repeated string form_versions = 4;
-  // Every consent version among the respondents the token can read.
+  // Every consent version among the respondents the token can read,
+  // and for a token that reads summaries only those of the form
+  // versions listed.
   repeated string consent_versions = 5;
   // The datasets and the columns this token's rows carry, in the order
   // a row carries them. A column whose scope the token lacks is not
   // listed (the codebook describes every column, with its scope).
   repeated PmDataDataset datasets = 6;
   // Respondents by scope and review status, for the token's scopes only.
+  // A token that reads summaries only is given the curated count, and
+  // not that when it is under the minimum group size.
   repeated PmDataCount counts = 7;
   // When a respondent the token can read last changed; unset when it
-  // can read none. Pass it as `updated_since` next time.
+  // can read none, and for a token that reads summaries only when the
+  // scope holds fewer than the minimum group size. Pass it as
+  // `updated_since` next time.
   google.protobuf.Timestamp max_updated_at = 8;
   // The limits this API holds a caller to.
   PmDataLimits limits = 9;
@@ -143,6 +159,11 @@ message GetPmDataManifestResponse {
   // GetPmCodebook reports it. A holder that keeps the codebook can tell
   // from this when to read it again.
   string codebook_version = 10;
+  // True for a token that holds `pmw.read.aggregate` and not
+  // `pmw.read.curated`: it reads summaries and never a row. Of this
+  // API it may call this method, GetPmCodebook, and QueryPm with
+  // `group_by`, at the curated scope.
+  bool summaries_only = 11;
 }
 
 // The calling token, without its secret.
@@ -206,6 +227,19 @@ message PmDataLimits {
   // How long a QueryPm page token works after its query's `as_of`, in
   // seconds.
   int32 page_token_seconds = 13;
+  // The fewest respondents a group of a grouped query may hold and
+  // still be part of the answer. The server's setting; never under 3.
+  int32 min_group_size = 14;
+  // The most keys one QueryPm `group_by` may hold.
+  int32 max_group_keys = 15;
+  // The most measures one grouped query may ask for.
+  int32 max_measures = 16;
+  // The largest `limit_per_group` accepted.
+  int32 max_limit_per_group = 17;
+  // The most edges one `bins` group key may list.
+  int32 max_bin_edges = 18;
+  // The most columns one `partition_by` may name.
+  int32 max_partition_keys = 19;
 }
 
 // Asks for a page of respondents.
@@ -433,9 +467,12 @@ message PmCodebookFormVersion {
   // served now before any response is stored under it.
   google.protobuf.Timestamp first_served_at = 3;
   // When the last respondent at the request's scope submitted under it;
-  // unset when there are none.
+  // unset when there are none, and for a token that reads summaries
+  // only when there are fewer than the minimum group size.
   google.protobuf.Timestamp last_submitted_at = 4;
-  // Respondents at the request's scope who answered it.
+  // Respondents at the request's scope who answered it. A token that
+  // reads summaries only is given no count under the minimum group
+  // size.
   int32 respondents = 5;
   // Whether it is the version the survey serves now.
   bool current = 6;
@@ -484,7 +521,10 @@ message PmCodebookColumn {
   bool identifying = 12;
   // The token scope needed to read it: `pmw.read.company` for an
   // identifying column, `pmw.read.curated` for every other. A token
-  // without a column's scope gets its rows without that column.
+  // without a column's scope gets its rows without that column. A
+  // token holding only `pmw.read.aggregate` reads no column as rows; in
+  // a grouped query it may name any column that is neither free text
+  // nor a company column.
   string scope = 13;
   // The measures a grouped query can take of it.
   repeated string measures = 14;
@@ -585,6 +625,75 @@ message QueryPmRequest {
   // Only rows of this form version; empty for all. The same as a
   // condition on `form_version`.
   string form_version = 9 [(buf.validate.field).string.max_len = 64];
+  // What to group by, up to four keys; with it the answer is one row
+  // per group and `measures` is required. Each key is one of three
+  // forms. A column name, `"role"`, for a column the codebook marks
+  // `groupable`; on a child dataset `"respondent.<column>"` too.
+  // `{"col": "submitted_at", "bucket": "week"}` for a time: day, week
+  // (from Monday), month or quarter, in UTC; the key is the moment the
+  // bucket starts. `{"col": "hours", "bins": [0, 1, 5, 10, 20]}` for a
+  // number: the edges, rising, each bin holding its lower edge and not
+  // its upper; the key is a label such as `"1-5"`, `"<0"` or `">=20"`.
+  // Not with `select` or `partition_by`.
+  repeated google.protobuf.Value group_by = 10 [(buf.validate.field).repeated.max_items = 4];
+  // What to work out for each group, up to ten. Only with `group_by`.
+  repeated PmMeasure measures = 11 [(buf.validate.field).repeated.max_items = 10];
+  // Which groups to keep: a condition whose columns are the group keys
+  // and the measures' names. Only with `group_by`. It sees only groups
+  // large enough to be shown, so it cannot be used to learn about a
+  // small one.
+  PmCondition having = 12;
+  // Keeps only the first so many rows of each partition, in `order_by`
+  // order, 1 to 100; `order_by` is required with it. With `group_by`
+  // the partition is the first group key, so "the five most painful
+  // tasks for each role" is `group_by` role then task, ordered by the
+  // measure, with this at 5. Without `group_by` the partition is
+  // `partition_by`.
+  int32 limit_per_group = 13 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 100
+  }];
+  // For rows, not groups: the columns whose every combination of
+  // values gets its own first `limit_per_group` rows. Up to four
+  // columns, none of them free text. Not with `group_by`.
+  repeated string partition_by = 14 [(buf.validate.field).repeated = {
+    max_items: 4
+    items: {
+      string: {
+        min_len: 1
+        max_len: 80
+      }
+    }
+  }];
+}
+
+// One thing to work out for each group of a grouped query.
+message PmMeasure {
+  // count (rows, or with `col` rows where it has a value),
+  // count_respondents (distinct respondents; no `col`), sum, mean, min,
+  // max, median, p25, p75, p90, stddev (of a sample), share (the
+  // group's respondents over those of every group shown, 0 to 1; no
+  // `col`), dist (how many rows hold each value, as an object) or mode
+  // (the most common value). The codebook lists the ones each column
+  // takes.
+  string fn = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 20
+  }];
+  // The column it is worked out from, named as in `select`. Empty for
+  // count_respondents and share, optional for count.
+  string col = 2 [(buf.validate.field).string.max_len = 80];
+  // The name of the measure's column in the answer, written `as` in
+  // JSON: a lower-case letter, then up to forty of lower-case letters,
+  // digits and underscores. Not the name of a column of the dataset,
+  // and not the same as another measure's.
+  string alias = 3 [
+    json_name = "as",
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 41
+    }
+  ];
 }
 
 // One condition on a row. Exactly one of four forms: `and`, `or`,
@@ -650,12 +759,15 @@ message QueryPmResponse {
   repeated PmQueryColumn columns = 1;
   // One object per row, keyed by column name, in the order asked for.
   // Every column is on every row: an empty text is "", a missing number
-  // or time is null.
+  // or time is null. For a grouped query, one object per group: its
+  // keys, then its measures.
   repeated google.protobuf.Struct rows = 2;
   // Rows in this page.
   int32 row_count = 3;
   // Rows the query matches in all, as of `as_of`; only when
-  // `include_total` was true.
+  // `include_total` was true. For a grouped query, the groups in the
+  // answer across every page: never a count of respondents, and never
+  // counting a group that was left out.
   optional int32 total_count = 4;
   // Pass back as `page_token` for the next page; empty on the last.
   string next_page_token = 5;
@@ -671,12 +783,31 @@ message QueryPmResponse {
   // Things the caller should know that are not errors: a value no
   // answer can hold, or responses that changed while paging.
   repeated string warnings = 8;
+  // For a grouped query: what was left out to keep any one respondent
+  // from being told apart. Unset for a query of rows.
+  PmSuppression suppression = 9;
+}
+
+// What a grouped query left out. A group of fewer than `k` respondents
+// is never in the answer: not its measures, and not its keys, which
+// would say that somebody answered exactly so.
+message PmSuppression {
+  // The minimum group size the answer was held to.
+  int32 k = 1;
+  // How many groups were left out for holding fewer than `k`
+  // respondents. Always 0 when `too_few` is true.
+  int32 suppressed_groups = 2;
+  // True when fewer than `k` respondents match the query as a whole,
+  // none included. Then the answer has no rows, and says nothing more:
+  // not how many groups there were, and not whether anyone matched.
+  bool too_few = 3;
 }
 
 // One column of a query's answer.
 message PmQueryColumn {
   // The column's name, as asked for.
   string name = 1;
-  // string, int, number, bool, time or enum, as the codebook has it.
+  // string, int, number, bool, time or enum, as the codebook has it;
+  // for a `dist` measure, object.
   string type = 2;
 }

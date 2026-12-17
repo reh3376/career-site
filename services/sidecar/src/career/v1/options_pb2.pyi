@@ -38,3 +38,5 @@ AUDIT_FIELD_NUMBER: _ClassVar[int]
 audit: _descriptor.FieldDescriptor
 SERVICE_SCOPE_FIELD_NUMBER: _ClassVar[int]
 service_scope: _descriptor.FieldDescriptor
+SERVICE_SCOPE_OR_FIELD_NUMBER: _ClassVar[int]
+service_scope_or: _descriptor.FieldDescriptor
